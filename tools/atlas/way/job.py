@@ -18,7 +18,7 @@ N=("r" if R else "p")+i.rstrip("R").lower()+"ink"; K=json.load(open(H+"/win/spot
 K.update(name=N,min_cpu=90,dollars=round(min(stop,max(.4,cost*1.45,.036*len(L))),2),rank=rank,price_max=9.9,gb_hour=30,group_cards=40,ahead_min=45,cards=2 if first and __import__("re").search(r"v\d+R?$",i) else max(1,min(8,n//25)),end=time.strftime("%Y-%m-%dT%H:%MZ",time.gmtime(time.time()+40*3600)))
 if again and os.path.exists(q:=f"{H}/win/spot/jobs/{N}/job.json"): q=json.load(open(q)); K.update({k:q[k] for k in ("rank","price_max","group_cards") if k in q})   # (what the queue keeper has set since stays)
 for f in K["files"]:
-    if f.get("store","").rpartition("/")[2] in ("ink11.tgz","ink12.tgz","ink13.tgz","ink14.tgz"): f.update(store="pkg/c/ink15.tgz",sha256="316ee8d37522c777a8a37426ad518adee8ad3b4390188c36729223b11a647dd1",size=166730)   # (14: the pieces' rims are kept, fade.py; 15: a label volume that a restart cut off is made up for)
+    if f.get("store","").rpartition("/")[2] in ("ink11.tgz","ink12.tgz","ink13.tgz","ink14.tgz","ink15.tgz"): f.update(store="pkg/c/ink19.tgz",sha256="32695930b0865afb23f73b5842d2ddbae20b6f5930bdf2cee54291d0502518c9",size=167067)   # (14: the pieces' rims are kept, fade.py; 15: a label volume that a restart cut off is made up for; 19: a piece without any ground to answer on fails no box)
 E=K["env"]; E.pop("TOP",None)
 if not R:
     if J.get("top"): E["TOP"]=str(J["top"])
