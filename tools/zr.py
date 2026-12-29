@@ -12,6 +12,7 @@ def bare(p):
 def files(p, S, B, z, y, x, d, h, w):
     """a box of such a zarr, read here: box takes ten times as long to start as to read one of these"""
     v = np.zeros((d, h, w), np.uint8); o = (z, y, x); e = [min(a + n, s) for a, n, s in zip(o, (d, h, w), S)]
+    if any(f <= max(a, 0) for a, f in zip(o, e)): return v   # (it lies wholly off the scan: beside the end of its last chunk the cuts below did not fit)
     for k in itertools.product(*(range(max(a, 0) // b, (f - 1) // b + 1) for a, f, b in zip(o, e, B))):
         try: c = np.fromfile(p + "/c/%d/%d/%d" % k, np.uint8)
         except FileNotFoundError: continue
