@@ -350,6 +350,13 @@ def inkfirst():   # a reading that has one card waits with its second until a jo
         turn(lambda: "z" in R.A and J().S.get("behind") == "z", 40); assert len(J().S["m"]) == 1; X[0] = .9
         turn(lambda: len(J().done) == 16 and len(R.A["z"].done) == 16, 150); w = sorted(m["rent"] for m in J().S["m"].values()); assert len(w) > 1 and w[0] < min(m["rent"] for m in R.A["z"].S["m"].values()) < w[1]
     finally: spot.limit = l; spot.Run.want = f
+def firstlook():   # but the second card of a first look (a reading of two pieces) goes before such a job
+    world(P(2, s=25), cards=2, rank=1, group="read"); D = spot.D; l = spot.limit; X = [.3]; spot.limit = lambda: X[0]; f = spot.Run.want; spot.Run.want = lambda s, j: min(j.J["cards"], sum(p not in j.done for p in j.P))
+    try:
+        turn(running, 40); q = {**spot.read(D + "/j.json"), "name": "z", "rank": 9, "cards": 1, "group": "ink"}; json.dump(q, open(D + "/k.json", "w")); spot.add(D + "/k.json", D + "/p.txt")
+        turn(lambda: "z" in R.A and R.A["z"].S.get("behind") == "t", 40); assert len(J().S["m"]) == 1; X[0] = .9
+        turn(lambda: len(J().done) == 2 and len(R.A["z"].done) == 2, 150); w = sorted(m["rent"] for m in J().S["m"].values()); assert len(w) == 2 and w[1] < min(m["rent"] for m in R.A["z"].S["m"].values())
+    finally: spot.limit = l; spot.Run.want = f
 def passes():   # what is left of the hour is too little for the first in line: the next one whose card fits goes; and when there is room for the first, it goes before the others
     world(P(2, s=3), cards=1, rank=5); D = spot.D; l = spot.limit; X = [.3]; spot.limit = lambda: X[0]; hold, spot.HOLD = spot.HOLD, 0; f = spot.V.offers; spot.V.offers = lambda J, g, od=False: [{**o, "min_bid": o["min_bid"] + .15 * (J["name"] == "z")} for o in f(J, g, od)]
     try:
@@ -410,7 +417,7 @@ def names():   # a package with our name in it goes nowhere, washed it does
     spot.SH.run = lambda m, c, data, t: (lambda r: (r.returncode, r.stdout.replace(b"\r", b"")))(subprocess.run([sys.executable, "-c", c.split("'", 1)[1].rpartition("'")[0].replace("/dev/null", "nul" if os.name == "nt" else "/dev/null")], input=data, stdout=subprocess.PIPE))   # (looked at on a machine: what only our own words find is found at home)
     for k, F, w in ((1, dict(a=b"by zorblat"), "account"), (2, dict(zorblat=b"\0"), "account"), (3, dict(a=K.encode()), "a key"), (5, dict(big=b"12 /x/zorblat/34\n" * (1 << 17)), "account"), (4, dict(a=b"well", ct=bytes(range(1, 256)) * 400, **{"n.i8": b"QRST" * (1 << 19)}, big=b"x" * (1 << 21)), "CLEAN")): q["files"] = [put(f"pkg/{k}.tgz", tar("", **F))]; p = (f"pkg/{k}.tgz", q["files"][0]["sha256"], None); r = spot.look([p], dict(label="there"))[p[0]]; assert w in r and (w == "CLEAN") == (spot.looked()[p[1]] == "CLEAN"), (w, r)
     assert "1 texts over 1 MB by their different words" in spot.table("looked.tsv")[-1][3]; job(open(g, "rb").read()); turn(full(3)); check(N(3)); assert not J().S["unseen"]
-ALL = [names, shut, twins, lookup, bigs, shared, fair, rooms, plain, pairs, drop, serve, boom, dies, outbid, fallback, cut, restart, away, away_outbid, badhost, unsent, hour, badpiece, mute, spoiled, resent, recopied, shorted, weak, inkfirst, storeoff, storedeaf, storeslow, bundle, refusal, saves, heir, anew, patient, orders, hang, babble, stray, gates, slow, first, renew, later, order, changed, linger, money, end, takes, relist, group, purse, line, rank, passes, holds, byhand, guest, lost, reads, chaos]
+ALL = [names, shut, twins, lookup, bigs, shared, fair, rooms, plain, pairs, drop, serve, boom, dies, outbid, fallback, cut, restart, away, away_outbid, badhost, unsent, hour, badpiece, mute, spoiled, resent, recopied, shorted, weak, inkfirst, firstlook, storeoff, storedeaf, storeslow, bundle, refusal, saves, heir, anew, patient, orders, hang, babble, stray, gates, slow, first, renew, later, order, changed, linger, money, end, takes, relist, group, purse, line, rank, passes, holds, byhand, guest, lost, reads, chaos]
 if __name__ == "__main__":
     os.makedirs(spot.D, exist_ok=True); MINE = open(T + "/test.pid", "w+b"); hold(MINE); left(False); say = spot.say; bad = 0
     for f in ALL:

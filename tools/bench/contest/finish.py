@@ -15,6 +15,8 @@ if W == "gather":
     for e in ("xyz.f4", "g.u8", *[f"{x}.u8" for x in OWN]):
         assert os.path.getsize(f"{MV}/s.{e}") == h * w * (12 if e == "xyz.f4" else 1), e; q = f"{D}/m/s.{e}"; os.path.lexists(q) and os.remove(q); os.symlink(f"{os.path.abspath(MV)}/s.{e}", q)
     L += OWN; g = np.fromfile(D + "/m/s.g.u8", "u1")
+    air = np.fromfile(D + "/m/s.air.u8", "u1") > 0; q = air & (g >= 2); atall = [int((air & (g == n)).sum()) for n in (3, 2, 1)]   # ground over air is bridged; where only a third was moved, the part below came with its grades as laid
+    if q.any(): g[q] = 1; os.remove(D + "/m/s.g.u8"); g.tofile(D + "/m/s.g.u8"); print(f"over air and still graded: {q.sum() * mm2:.1f} cm2, bridged now")
     for e in OLD:
         a = find(S, e + ".u8")
         if a is None: print("no layer", e); continue
@@ -24,12 +26,15 @@ if W == "gather":
     p = next((q for q in (f"/root/geo/{S}/g.u8", f"/root/in/{S}/geo-g.u8.zst") if os.path.exists(q)), None)   # the grades before geocheck's marks: ground marked for its shape alone gets its place back (lowgrade.py, DOUBT)
     if p:
         a = np.fromfile(p, "u1") if p[-1] == "8" else np.frombuffer(subprocess.run(["zstd", "-dcq", p], stdout=subprocess.PIPE, check=True).stdout, "u1")
-        if a.size == h * w: np.where((g == 1) & (a >= 2), 2, 0).astype("u1").tofile(D + "/m/s.pre.u8"); L.append("pre")
+        if a.size == h * w: np.where((g == 1) & (a >= 2) & ~air, 2, 0).astype("u1").tofile(D + "/m/s.pre.u8"); L.append("pre")
         else: print("grades before the marks: another size", a.size, h * w)
     else: print("no grades from before the marks")
     x = find(S, "x.u8")
     if x is not None: np.repeat(np.repeat(x.reshape(-(-h // 4), -(-w // 4)), 4, 0), 4, 1)[:h, :w].tofile(D + "/m/s.x4.u8"); L.append("x4")
-    J = find(S, "air.json"); J = json.loads(bytes(J)) if J is not None else {}; N = json.load(open(MV + "/s.air.json")); J.update(N); J.setdefault("wall", {"cm2": [0, 0], "followed": 0, "even_inside": 0, "rough": 0}); json.dump(J, open(D + "/lay/s.air.json", "w")); open(D + "/m/layers", "w").write(" ".join(L)); print(h, w, L)
+    J = find(S, "air.json"); J = json.loads(bytes(J)) if J is not None else {}; N = json.load(open(MV + "/s.air.json")); was = J.get("cm2") or {k: [round(n * mm2, 2)] for k, n in zip(("trusted", "likely"), atall)}; J.update(N); s_ = sum(v[0] for v in J["cm2"].values()); all_ = sum(atall) * mm2
+    if abs(all_ - s_) > .1 * all_ + 1:   # the mover counted the part that it moved: the whole strip by its layer, what had been followed there as the laying counted it
+        J["cm2"] = {k: [was[k][0], *J["cm2"][k][1:]] for k in ("trusted", "likely", "bridged")}; J["cm2"]["bridged"][0] = round(max(all_ - was["trusted"][0] - was["likely"][0], 0), 2); print(f"air: {s_:.0f} cm2 in the moved part, {all_:.0f} in the whole strip")
+    J.setdefault("wall", {"cm2": [0, 0], "followed": 0, "even_inside": 0, "rough": 0}); json.dump(J, open(D + "/lay/s.air.json", "w")); open(D + "/m/layers", "w").write(" ".join(L)); print(h, w, L)
 if W == "raw":
     D = sys.argv[2]; n = D + "/lay/n"; h, w = shape(n)
     for e in open(D + "/m/layers").read().split() + ["xyz"]:
