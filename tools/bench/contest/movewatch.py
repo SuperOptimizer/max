@@ -57,7 +57,7 @@ def main():
                 if there(f"out/{n}/figures.json"):
                     r=sp.run([PY,K+"/tools/bench/contest/movepass.py",f"in/{n}",f"out/{n}"],env={**E,"UM":scan(n)[1],"PASSNAME":"top-passed" if there(f"in/{n}/crop.json") else "PASSED"},stdout=sp.PIPE,stderr=sp.STDOUT,text=True); say(n,r.stdout.strip()[-600:])
                     if there(f"out/{n}/top-passed"): r=sp.run([PY,K+"/tools/bench/contest/topthird.py","back",f"in/{n}",f"out/{n}",f"{IN}/{n}"],stdout=sp.PIPE,stderr=sp.STDOUT,text=True); say(n,r.stdout.strip()[-600:]); os.rename(f"out/{n}/top-passed",f"out/{n}/"+("HELD" if r.returncode else "PASSED"))
-                    there(f"out/{n}/PASSED") and shutil.rmtree(f"out/{n}/work",ignore_errors=True)
+                    if there(f"out/{n}/PASSED"): shutil.rmtree(f"out/{n}/work",ignore_errors=True); open("SKIP","a").write(n+"\n")   # (its kit still lies there when out/NAME has been fetched and is gone)
                 else:
                     T[n]=T.get(n,0)+1; say(n,"stopped short, time",T[n])
                     if T[n]>2: open(f"out/{n}/FAILED","w").close(); say(n,"FAILED: left for a person to look at")
