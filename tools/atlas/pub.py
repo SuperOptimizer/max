@@ -85,7 +85,8 @@ def main():
     if not OK.fullmatch(D) or posixpath.normpath(D) != D or ".." in D: raise SystemExit("not a folder of the scheme: " + D)
     L = sorted(os.path.relpath(os.path.join(d, f), S).replace(os.sep, "/") for d, _, l in os.walk(S) for f in l if f[0] != "." and not f.endswith((".t", ".tmp", ".part"))); assert L, "nothing there"
     R = any("-RESERVED-" in f for f in L); W = "/segments/" in D or "/windings/" in D   # (an unwrap's or the votes' files do not say it in their names, only the folder does)
-    if R and "-RESERVED" not in D or not W and (R or D.endswith("-RESERVED.zarr")) != ("-RESERVED" in D): raise SystemExit("a part held back for the Grand Prize goes to a folder called ..-RESERVED, and nothing else does")
+    T = all(f in G for f in L)   # (READMEs and tables alone: their names cannot say it, and into such a folder they may go)
+    if R and "-RESERVED" not in D or not W and not T and (R or D.endswith("-RESERVED.zarr")) != ("-RESERVED" in D): raise SystemExit("a part held back for the Grand Prize goes to a folder called ..-RESERVED, and nothing else does")
     for f in L:
         if f.endswith(TEXT) and (m := BAD.search(open(f"{S}/{f}", "rb").read())): raise SystemExit(f"{f} holds {m[0][:12]!r}..: nothing went up")
     private(D)
