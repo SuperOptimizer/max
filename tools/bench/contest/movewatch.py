@@ -28,7 +28,10 @@ def scan(n):   # the scan's level is the one the strip's voxel belongs to: PHerc
     j=json.load(open(f"{IN}/{n}/strip.json")); u=re.sub(r"/\d+$","",j["scan"].rstrip("/")); m=re.search(r"-([\d.]+)um-",u); q=float(j["um"])/float(m[1]) if m else 1.; l=round(math.log2(q)); assert abs(q/2**l-1)<.02 and l>=0,(u,j["um"]); return f"{u}/{l}",str(j["um"])
 def start(n,help_):
     u,um=scan(n); D=f"{IN}/{n}"; e={**E,"NAME":"PHerc"+n if n[0].isdigit() else n,"UM":um,"STRETCH":E.get("STRETCH","14336"),"THREADS":E.get("THREADS","24"),"JOBS":E.get("JOBS","6"),"GB":E.get("GB","8"),"BEFORE":"laid afresh","THICK":f"in/{n}/thick.f4","OMP_NUM_THREADS":"1"}
-    if there(D+"/case.json") and there(D+"/slant.json"): e["LIKE"]=D
+    if there(D+"/case.json") and there(D+"/slant.json"):
+        e["LIKE"]=D
+        if there(f"in/{n}/crop.json"):   # (the kit's bounds, but the thickness on the rows cut out)
+            L=os.path.abspath(f"in/{n}/like"); os.makedirs(L,exist_ok=True); e["LIKE"]=L; [os.path.exists(L+"/"+f) or os.symlink(D+"/"+f,L+"/"+f) for f in ("scan.json","thick.json","slant.json","case.json")]; os.path.exists(L+"/thick.f4") or os.symlink(os.path.abspath(f"in/{n}/thick.f4"),L+"/thick.f4")
     if help_: e["HELP"]="1"
     if "RESERVED" in n: e["RESERVED"]="1"
     f=open(f"g-{n}{'.helper' if help_ else ''}.log","a"); return sp.Popen(["nice","-n","19",*SHARE,PY,"-u",K+"/tools/onface.py",f"in/{n}/s",f"out/{n}",u,f"in/{n}/centre-line-z-y-x.txt"],env=e,stdout=f,stderr=sp.STDOUT,start_new_session=True)
@@ -57,7 +60,7 @@ def main():
                 if there(f"out/{n}/figures.json"):
                     r=sp.run([PY,K+"/tools/bench/contest/movepass.py",f"in/{n}",f"out/{n}"],env={**E,"UM":scan(n)[1],"PASSNAME":"top-passed" if there(f"in/{n}/crop.json") else "PASSED"},stdout=sp.PIPE,stderr=sp.STDOUT,text=True); say(n,r.stdout.strip()[-600:])
                     if there(f"out/{n}/top-passed"): r=sp.run([PY,K+"/tools/bench/contest/topthird.py","back",f"in/{n}",f"out/{n}",f"{IN}/{n}"],stdout=sp.PIPE,stderr=sp.STDOUT,text=True); say(n,r.stdout.strip()[-600:]); os.rename(f"out/{n}/top-passed",f"out/{n}/"+("HELD" if r.returncode else "PASSED"))
-                    there(f"out/{n}/PASSED") and shutil.rmtree(f"out/{n}/work",ignore_errors=True)
+                    if there(f"out/{n}/PASSED"): shutil.rmtree(f"out/{n}/work",ignore_errors=True); open("SKIP","a").write(n+"\n")   # (its kit still lies there when out/NAME has been fetched and is gone)
                 else:
                     T[n]=T.get(n,0)+1; say(n,"stopped short, time",T[n])
                     if T[n]>2: open(f"out/{n}/FAILED","w").close(); say(n,"FAILED: left for a person to look at")

@@ -1,4 +1,4 @@
-"""wide.py plan [BOXES [PIECES [FEW]]]     the wide ground of docs/flat2d.md: for each strip that three readers have read, BOXES (40) of its boxes drawn over its whole length and height (every box as likely as its file is large, evenly along the list by z, y, x), PIECES by lot in each; a line `SCROLL UNWRAP BOX PIECES` to stdout for `cut.py`, the lines of all strips mixed.
+"""wide.py plan [BOXES [PIECES [FEW]]]     the wide ground of docs/flat-ink.md: for each strip that three readers have read, BOXES (40) of its boxes drawn over its whole length and height (every box as likely as its file is large, evenly along the list by z, y, x), PIECES by lot in each; a line `SCROLL UNWRAP BOX PIECES` to stdout for `cut.py`, the lines of all strips mixed.
 wide.py list OUT.lst ROLE=FOLDER ..    the training list of the banks in the FOLDERs: a scroll's share of the windows goes by the square root of its ground, at most TOP (.12) of all, a blank one at most .03; the banks of a scroll share by their ground. Prints cm2 and share."""
 import glob, math, os, re, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor

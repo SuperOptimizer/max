@@ -63,7 +63,7 @@ The coordinator may be stopped at any moment and started again: all it knows lie
 - **Too weak at the start:** the line, the memory, the processors or the card. Its host is not asked again for some days.
 - **Silent** for `"silent_max"` minutes (3.5), or for a quarter of the time its piece has run if that is more, at most 15. If a third of the other machines do not answer either, it is the line at home, and all wait. A job whose machine holds hours of work on its disk should say `"silent_max": 720`: a host can fall, start again and still have everything.
 - **It cannot send** what it made, for `"mute_max"` minutes (15 with its card idle, three times as long while it works).
-- **Hanging:** no line of output and nothing working for `"hang_max"` minutes. **Slow:** a pace far under the others', or its first piece takes three times what theirs took.
+- **Hanging:** no line of output and nothing working for `"hang_max"` minutes. Or a processor that is busy without end: the card is cold, and a piece has taken eight times as long as its like. After two such machines the piece is left out. **Slow:** a pace far under the others', or its first piece takes three times what theirs took.
 - **Nothing left to do.** `spot.py drop JOB LABEL` gives one back by hand; its pieces go to the others.
 
 ## The store
