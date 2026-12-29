@@ -1101,12 +1101,13 @@ static void cut_layers(void *v, int64_t r)
 static void cut_blank(void *v, int64_t r) { const cutting *c = v; const int64_t a = r * 64 * c->W, e = (c->H - r * 64 < 64 ? c->H - r * 64 : 64) * c->W; memset(c->w->v + a * NL, 0, (size_t)(e * NL)), memset(c->mask + a, 0, (size_t)e); }
 /* columns c - RIM .. c + C + RIM of the strip (a window more on either side: the same as the strip read whole); plan: only which chunks they need, written there */
 typedef struct { int64_t c, C, k, chunks, fresh; const char *out; FILE *plan; piece w; uint8_t *mask; double s, waited; pthread_t th; int on; } swath;
+static int64_t pixels(int64_t nodes) { return (int64_t)((double)(nodes - 1) * GD.node * GD.um / UMP + 1e-6) + 1; }   /* quick.py counts them the same way */
 static void *swath_cut(void *v)
 {
     swath *e = v;
     const double t0 = now(), step = GD.node * GD.um / UMP;
     nodes q;
-    cutting c = {.q = &q, .a = e->c - RIM, .W = e->C + 2 * RIM, .H = (int64_t)((double)(GD.h - 1) * step) + 1, .w = &e->w, .step = step};
+    cutting c = {.q = &q, .a = e->c - RIM, .W = e->C + 2 * RIM, .H = pixels(GD.h), .w = &e->w, .step = step};
     const int64_t R = (c.H + 63) / 64, all = GD.N[0] * GD.N[1] * GD.N[2];
     nodes_of(&q, (int64_t)floor((double)c.a / step) - PADN, (int64_t)ceil((double)(c.a + c.W) / step) + PADN);
     c.list = xm(8 * (size_t)all), e->chunks = e->fresh = 0;
@@ -1160,7 +1161,7 @@ static int64_t ground_open(void)   /* the strip's width in pixels */
     const size_t n = (size_t)(GD.N[0] * GD.N[1] * GD.N[2]);
     GD.c = calloc(n, sizeof *GD.c), GD.want = calloc(n, sizeof *GD.want), GD.got = calloc(n, 4);
     if (!GD.c || !GD.want || !GD.got) die("out of memory", nullptr);
-    return (int64_t)((double)(GD.w - 1) * GD.node * GD.um / UMP) + 1;
+    return pixels(GD.w);
 }
 static void plan_ground(int64_t C, const char *out)
 {
@@ -1185,7 +1186,7 @@ static void read_ground(int B, int64_t C, const char *out)
         if (k < n) { swath *a = &e[k & 1]; a->c = k * C, a->C = C, a->k = k, a->out = out, a->on = 1; if (pthread_create(&a->th, nullptr, swath_cut, a)) die("no thread", nullptr); }
         if (!z->on) continue;
         z->on = 0;
-        const int64_t H = (int64_t)((double)(GD.h - 1) * GD.node * GD.um / UMP) + 1, V = C + 2 * RIM;
+        const int64_t H = pixels(GD.h), V = C + 2 * RIM;
         bank s = {.H = H, .W = V};
         float *o = xm(4 * (size_t)(H * V));
         z->w.need = z->mask, read_piece(&s, &z->w, B, o, nullptr);
