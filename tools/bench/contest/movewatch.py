@@ -17,7 +17,9 @@ def ready(n):   # the kit as onface.py reads it; made beside the kit, nothing in
     if there(f"in/{n}/ready"): return
     D=f"{IN}/{n}"; os.makedirs(f"in/{n}/map",exist_ok=True); L=lambda a,b: (os.path.lexists(b) and os.remove(b),os.symlink(a,b)); L(D+"/unroll.map",f"in/{n}/map/unroll.map"); shutil.copy(D+"/s.centre.txt",f"in/{n}/centre-line-z-y-x.txt"); sp.run([PY,K+"/tools/bench/fib/takemap.py",f"in/{n}",f"in/{n}/s"],check=True,stdout=open(f"in/{n}/get.log","w"),stderr=sp.STDOUT)
     for e in ("hold","sure"): there(f"in/{n}/s.{e}.u8") and os.remove(f"in/{n}/s.{e}.u8")
-    for e,o in (*((e,e) for e in ("ct","rim","imp","kind","air")),("g0","g"),("g0pre","pre")): sp.run(["zstd","-d","-q","-f",f"{D}/s.{e}.u8.zst","-o",f"in/{n}/s.{o}.u8"],check=True)
+    for e,o in (*((e,e) for e in ("ct","rim","imp","kind","air")),("g0","g"),("g0pre","pre")):
+        if e=="rim" and not there(f"{D}/s.rim.u8.zst"): h,w=map(int,open(D+"/s.txt").read().split()[:2]); open(f"in/{n}/s.rim.u8","wb").truncate(h*w); say(n,"no layer rim in the kit: no step of the turn's number is known on it")   # (made from a public map)
+        else: sp.run(["zstd","-d","-q","-f",f"{D}/s.{e}.u8.zst","-o",f"in/{n}/s.{o}.u8"],check=True)
     L(D+"/thick.f4",f"in/{n}/thick.f4")
     if there(D+"/pre-not-exact"): import numpy as np; i=np.fromfile(f"in/{n}/s.imp.u8","u1"); p=np.memmap(f"in/{n}/s.pre.u8","u1","r+"); p[(i>0)&(p[:]==3)]=2; p.flush()
     if n in lines("TOP"): say(n,sp.run([PY,K+"/tools/bench/contest/topthird.py","crop",f"in/{n}",scan(n)[0]],check=True,stdout=sp.PIPE,text=True).stdout.strip())
