@@ -11,7 +11,7 @@ def find(S, e):   # a layer of the laying: plain in /root/S/lay, or packed in th
         if os.path.exists(p): return np.fromfile(p, "u1")
         if os.path.exists(p + ".zst"): return np.frombuffer(subprocess.run(["zstd", "-dcq", p + ".zst"], stdout=subprocess.PIPE, check=True).stdout, "u1")
 if W == "gather":
-    S, MV, D = sys.argv[2:5]; h, w = shape(MV + "/s"); shutil.copy(MV + "/s.txt", D + "/m/s.txt"); L = ["g"]
+    S, MV, D = sys.argv[2:5]; h, w = shape(MV + "/s"); T = next((q for q in (f"/root/{S}/lay/s.txt", f"/root/in/{S}/s.txt") if os.path.exists(q) and shape(q[:-4]) == (h, w)), MV + "/s.txt"); shutil.copy(T, D + "/m/s.txt"); L = ["g"]   # the laying's own corner: the mover writes 0 0, and with that fibstep.py looks a place's turn up beside it
     for e in ("xyz.f4", "g.u8", *[f"{x}.u8" for x in OWN]):
         assert os.path.getsize(f"{MV}/s.{e}") == h * w * (12 if e == "xyz.f4" else 1), e; q = f"{D}/m/s.{e}"; os.path.lexists(q) and os.remove(q); os.symlink(f"{os.path.abspath(MV)}/s.{e}", q)
     L += OWN; g = np.fromfile(D + "/m/s.g.u8", "u1")
