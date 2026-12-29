@@ -10,4 +10,4 @@ t "fibres read"; grep -E "^(trusted|most likely|bridged|trusted, up)" m/fibstep.
 [ -e m/s.flat.npz ] || $P /root/pkg/trueflat.py lay m/s m/s > logs/flat.log 2>&1 || { t "FLAT FAILED"; exit 1; }; tail -n 2 logs/flat.log
 [ -e lay/s.g0.u8 ] || { $P /root/pkg/trueflat.py put m/s m/s lay/n $(cat m/layers) >> logs/flat.log 2>&1 && $P /root/pkg/finish.py raw $D || { t "PUT FAILED"; exit 1; }; }; tail -n 1 logs/flat.log; t "on the true sheet: $(cat lay/s.txt)"
 $P /root/pkg/finish.py tables $S $D || { t "TABLES FAILED"; exit 1; }; $P max/tools/bench/p3/levelsteps.py lay/s umb0.txt lay/levelsteps.tsv > lay/levelsteps.txt 2>&1
-bash /root/pkg/geomark.sh $S$V $UM || exit 1; $P /root/pkg/finish.py say $D | tee lay/finish.txt; t "FINISH DONE"
+DOUBT=1 bash /root/pkg/geomark.sh $S$V $UM || exit 1; $P /root/pkg/finish.py say $D | tee lay/finish.txt; t "FINISH DONE"

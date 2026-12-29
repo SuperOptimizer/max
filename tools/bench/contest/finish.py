@@ -21,6 +21,12 @@ if W == "gather":
         assert a.size == h * w, (e, a.size); a = a.copy()
         if e == "sure": a[g < 2] = 0
         a.tofile(f"{D}/m/s.{e}.u8"); L.append(e)
+    p = next((q for q in (f"/root/geo/{S}/g.u8", f"/root/in/{S}/geo-g.u8.zst") if os.path.exists(q)), None)   # the grades before geocheck's marks: ground marked for its shape alone gets its place back (lowgrade.py, DOUBT)
+    if p:
+        a = np.fromfile(p, "u1") if p[-1] == "8" else np.frombuffer(subprocess.run(["zstd", "-dcq", p], stdout=subprocess.PIPE, check=True).stdout, "u1")
+        if a.size == h * w: np.where((g == 1) & (a >= 2), 2, 0).astype("u1").tofile(D + "/m/s.pre.u8"); L.append("pre")
+        else: print("grades before the marks: another size", a.size, h * w)
+    else: print("no grades from before the marks")
     x = find(S, "x.u8")
     if x is not None: np.repeat(np.repeat(x.reshape(-(-h // 4), -(-w // 4)), 4, 0), 4, 1)[:h, :w].tofile(D + "/m/s.x4.u8"); L.append("x4")
     J = find(S, "air.json"); J = json.loads(bytes(J)) if J is not None else {}; N = json.load(open(MV + "/s.air.json")); J.update(N); J.setdefault("wall", {"cm2": [0, 0], "followed": 0, "even_inside": 0, "rough": 0}); json.dump(J, open(D + "/lay/s.air.json", "w")); open(D + "/m/layers", "w").write(" ".join(L)); print(h, w, L)

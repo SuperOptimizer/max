@@ -8,7 +8,7 @@ def part(t):
     O, h, w, a = t; P = np.asarray(np.memmap(O + ".xyz.f4", "f4", "r", shape=(h, w, 3))[:, a:a + B]); q = np.where(np.isfinite(P), np.rint(P * S), 0).astype("i4"); return enc(np.diff(np.diff(q, axis=1, prepend=0), axis=0, prepend=0))
 def small(t): return zs.ZstdCompressor(12).compress(np.fromfile(t, "u1").tobytes())
 def pack(O, F, NP=8):
-    h, w = [int(v) for v in open(O + ".txt").read().split()[:2]]; ex = [e for e in ("g", "two", "grit", "ct", "sup", "kind", "x", "sure", "hold", "air", "held", "jump", "rim", "imp", "moved", "state") if os.path.exists(f"{O}.{e}.u8")]
+    h, w = [int(v) for v in open(O + ".txt").read().split()[:2]]; ex = [e for e in ("g", "two", "grit", "ct", "sup", "kind", "x", "sure", "hold", "air", "held", "jump", "rim", "imp", "odd", "moved", "state") if os.path.exists(f"{O}.{e}.u8")]
     with Pool(NP) as p: X = p.map(part, [(O, h, w, a) for a in range(0, w, B)], 1); U = p.map(small, [f"{O}.{e}.u8" for e in ex], 1)
     J = dict(txt=open(O + ".txt").read(), h=h, w=w, block=B, scale=S, xyz=[len(x) for x in X], maps={e: len(u) for e, u in zip(ex, U)})
     with open(F, "wb") as f: f.write((json.dumps(J) + "\n").encode()); [f.write(x) for x in X + U]
