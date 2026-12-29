@@ -117,7 +117,7 @@ def main():
     if "cols" in opt:   # (a part of the strip: its columns alone, as a strip of their own)
         c = [max(0, min(w, round(float(v) * 1e4 / (nd * um)))) for v in opt["cols"].split(":")]; W = w; g = out + "/part"; np.memmap(G + ".xyz.f4", "f4", "r", shape=(h, W, 3))[:, c[0]:c[1]].tofile(g + ".xyz.f4"); [np.memmap(f"{G}.{e}.u8", "u1", "r", shape=(h, W))[:, c[0]:c[1]].tofile(f"{g}.{e}.u8") for e in ("g", "grit") if os.path.exists(f"{G}.{e}.u8")]; w = c[1] - c[0]; open(g + ".txt", "w").write(f"{h} {w}\n"); G = g
     ctd = opt.get("ct", out + "/ct"); C = Chunks(u, ctd, int(opt.get("lines", "32"))); A = ["--shape", ",".join(map(str, C.sh)), "--um", str(um), "--core", side, "--strip", str(SW), "--jobs", str(min(J, 64)), *(["--zmin", opt["above"]] if "above" in opt else [])]; say(f"nodes {h} x {w}, scan {C.sh}, {um} um, face to {side}")
-    n = -(-(int((w - 1) * nd * um / UM) + 1) // SW); pl = subprocess.Popen([F2, "plan", G, out + "/plan", *A], stdout=subprocess.DEVNULL); rd = subprocess.Popen(["true"] if opt.get("stage") == "fetch" else [F2, "whole", ck, G, out + "/raw", "--net", NET, "--logit", "1", "--views", opt.get("views", "4"), "--ct", ctd, "--batch", opt.get("batch", "32"), "--hop", str(hop), *A], stdout=open(out + "/read.log", "w"), stderr=subprocess.STDOUT)
+    px = lambda k: int((k - 1) * nd * um / UM + 1e-6) + 1; n = -(-px(w) // SW); pl = subprocess.Popen([F2, "plan", G, out + "/plan", *A], stdout=subprocess.DEVNULL); rd = subprocess.Popen(["true"] if opt.get("stage") == "fetch" else [F2, "whole", ck, G, out + "/raw", "--net", NET, "--logit", "1", "--views", opt.get("views", "4"), "--ct", ctd, "--batch", opt.get("batch", "32"), "--hop", str(hop), *A], stdout=open(out + "/read.log", "w"), stderr=subprocess.STDOUT)
     while not os.path.exists(out + "/plan") and pl.poll() is None: time.sleep(.05)
     p = open(out + "/plan", "rb"); Q = []
     def need(m):
@@ -140,13 +140,14 @@ def main():
     pl.wait(); th.join(); t1 = time.time(); say(f"scan fetched: {len(C.have)} chunks, {ct.GOT[1] / 1e9:.2f} GB with the nodes")
     if opt.get("stage") == "fetch": json.dump([t1 - t0, ct.GOT[1]], open(out + "/fetched", "w")); return
     b0 = json.load(open(out + "/fetched")) if os.path.exists(out + "/fetched") else [0, 0]; ct.GOT[1] += b0[1]
-    H_ = int((h - 1) * nd * um / UM) + 1; W_ = int((w - 1) * nd * um / UM) + 1; K = Keep(out + "/raw", H_, W_, SW)
+    H_ = px(h); W_ = px(w);   # (as flat2d counts them: 1833 x 8 x 9.362 / 9.362 is a hair under 14664 here)
+    K = Keep(out + "/raw", H_, W_, SW)
     for k in range(n):
         while not os.path.exists(f"{out}/raw/strip-{k * SW}-0-{H_}-{SW}.u8"):
             if rd.poll() is not None and not os.path.exists(f"{out}/raw/strip-{k * SW}-0-{H_}-{SW}.u8"): break
             time.sleep(.1)
         else: K.swath(k); continue
-        break
+        rd.wait(); raise SystemExit(f"swath {k} is not there: " + open(out + "/read.log").read()[-500:])
     if rd.wait(): raise SystemExit("flat2d failed: " + open(out + "/read.log").read()[-500:])
     t2 = time.time(); say(open(out + "/read.log").read().splitlines()[-1])
     zr = []; zz = np.memmap(G + ".xyz.f4", "f4", "r", shape=(h, w, 3))[::4, ::4, 0] * 2 - .5; zz = zz[(np.memmap(G + ".g.u8", "u1", "r", shape=(h, w))[::4, ::4] >= 2) & (zz >= float(opt.get("above", "-1")))]; zr = [round(float(zz.min())), round(float(zz.max()))] if zz.size else []
