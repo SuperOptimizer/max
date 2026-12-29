@@ -74,11 +74,12 @@ def main():
             if busy>=AT: break
             q=P.setdefault(n,{})
             if "strip" not in q:
-                if shutil.disk_usage(H).free<45e9:
-                    if not U.get("disk"): U["disk"]=1; say(n,"waits: under 45 GB of disk free")
-                    break
-                U["disk"]=0
                 if not whole(n): continue
+                h,w=map(int,open(f"{IN}/{n}/s.txt").read().split()[:2]); need=max(45e9,150*h*w)   # 150 bytes a node: two copies, the stretches in work, the scan's pieces round them
+                if shutil.disk_usage(H).free<need:
+                    if not U.get((n,"disk")): U[n,"disk"]=1; say(n,f"waits: under {need/1e9:.0f} GB of disk free")
+                    continue
+                U[n,"disk"]=0
                 try: ready(n)
                 except Exception as e: T[n]=9; os.makedirs(f"out/{n}",exist_ok=True); open(f"out/{n}/FAILED","w").close(); say(n,"kit cannot be read:",repr(e)[:300]); continue
                 q["strip"]=start(n,False); busy+=1; did=True; say(n,"starts,",stretches(n),"stretches")
