@@ -1,0 +1,3 @@
+# sh1.sh BOX NAME ARGS...: uw sheets on a synthetic box from uw field's phase (three grids), back in the box; norms: data/BOX/norm.f32 when --norm is in ARGS
+cd $HOME/wsm; export PATH=$HOME/win/mcc/bin:$PATH; B=$1 N=$2; shift 2; PY=venv/Scripts/python; T=max/tools/wsmfull.py; U=data/umb/$B.txt; D=data/$B
+for g in s0 s1 s3; do [ -s $D/PA$g.npy ] || $PY $T boxpolar $D/A$g-snap.f32 192 384 384 $U -1 $D/PA$g.npy > /dev/null; max/out/uw sheets $D/PA$g.npy 616 992 $D/Q$g.npy "$@" > logs/sh1-$B-$g-$N.log 2>&1 || { echo "FAILED $g"; tail -2 logs/sh1-$B-$g-$N.log; exit 1; }; $PY $T polarbox $D/Q$g.npy 192 384 384 $U -1 $D/$g-$N.f32 > /dev/null; done

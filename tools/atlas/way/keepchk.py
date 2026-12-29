@@ -1,0 +1,7 @@
+"""keepchk.py PREFIX FOLDER OUT: files that lie in the private store as they are (keep/0211/volumes/..) against their public copies FOLDER/volumes/..: a verified rented machine reads the public one, the store's list has the sha256. OUT: PATH sha256 bytes of what is the same"""
+import sys,os,json,subprocess
+H=os.path.expanduser("~").replace(chr(92),"/"); os.chdir(H+"/inkgen/atlas"); sys.path[:0]=["strips",H+"/max-wt/spot/tools/rent"]; import far,spot
+P,F,O=sys.argv[1:4]; S=getattr(spot,"ST",None) or spot.Store(); t=S.tree(P); L=[(p,v[0],v[1],F+p[len(P.rsplit("/",1)[0]):]) for p,v in t.items()]; m=[x for x in far.machines() if x[0].startswith(os.environ.get("ON","max-spot-lay2"))][0]
+C='import sys,json; sys.path.insert(0,"/root/a80a/chk"); from storechk import far; import multiprocessing as mp\nif __name__=="__main__":\n  L=json.load(sys.stdin)\n  with mp.get_context("fork").Pool(8) as p: print(json.dumps(p.map(far,L,chunksize=1)))\n'
+subprocess.run(far.ssh(m)+["cat > /root/a80a/chk/hashes.py"],input=C.encode(),check=True,capture_output=True); r=subprocess.run(far.ssh(m)+["cd /root/a80a/chk && nice /root/a80a/v/bin/python hashes.py"],input=json.dumps([l[3] for l in L]),capture_output=True,text=True); R=json.loads(r.stdout.strip().split("\n")[-1]); ok=[l for l,h in zip(L,R) if h==l[1]]
+open(O,"w",newline="\n").write("".join(f"{p}\t{h}\t{n}\n" for p,h,n,_ in ok)); print(len(L),"files, the same",len(ok),"%.2f GB"%(sum(l[2] for l in ok)/1e9)); [print(p,n,h[:12],"public",g[:12]) for (p,h,n,_),g in list(zip(L,R)) if g!=h][:6]

@@ -1,0 +1,3 @@
+"""cutbox.py LINES.npz z0,y0,x0,z1,y1,x1 OUT.npz: lines (pts z y x, off, fam) cut at the faces of a box; pieces under 17 points (1 mm) are left out"""
+import sys, numpy as np
+F = np.load(sys.argv[1]); b = np.array([float(v) for v in sys.argv[2].split(",")]); P, off, fam = F["pts"], F["off"], F["fam"]; c = np.repeat(np.arange(len(off) - 1), np.diff(off)); k = ((P >= b[:3]) & (P < b[3:])).all(1); i = np.nonzero(k)[0]; e = np.r_[True, (np.diff(i) > 1) | (c[i][1:] != c[i][:-1])]; a = np.nonzero(e)[0]; n = np.diff(np.r_[a, len(i)]); g = n >= 17; keep = np.repeat(g, n); np.savez(sys.argv[3], pts=P[i[keep]], off=np.r_[0, np.cumsum(n[g])], fam=fam[c[i[a[g]]]]); print(sys.argv[3], g.sum(), "lines,", int(n[g].sum()), "points")

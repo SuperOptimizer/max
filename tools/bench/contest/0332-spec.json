@@ -1,0 +1,20 @@
+{
+ "S": "0332",
+ "scroll": "PHerc0332",
+ "volume": "20251211183505-2.399um-0.2m-78keV-masked",
+ "level": 2,
+ "um": 9.596,
+ "shape": [
+  8398,
+  3941,
+  3941
+ ],
+ "coarse": 8,
+ "coarse_shape": [
+  1050,
+  493,
+  493
+ ],
+ "line": "0332-line.json",
+ "line_from": "the centre line of the unwraps of 23 and 24 December 2026, found from WSM v3's answers; looked at in ten sections beside the published line, 29 December 2026: both lie in the innermost folds, 5 to 160 voxels apart"
+}

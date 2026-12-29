@@ -1,0 +1,14 @@
+#!/bin/bash
+# replan.sh [VOLUMES 20] [UNTIL epoch]: the big run's rest made anew once so many of its own label volumes are whole (or UNTIL is past, or no builder works any more), with Paris 3's boxes if /root/ph2/p3/use is there: big.py over all of it, replan.py takes what is not used yet for the parts after the next, roll.sh begins anew with the new number, the machine's hard stop moves along.
+cd /root/ph2; export SCANS=/root/scans VOLGET=/root/scans PYTHONDONTWRITEBYTECODE=1; M=/root/maxd; B=/root/ph2/big; say() { echo "$(date -u +%H:%M:%S) $*"; }; N=${1:-20} U=${2:-9999999999}; q=0
+until [ "$(ls /root/lab/big/ens-*.txt | wc -l)" -ge $N ] || [ $(date +%s) -ge $U ] || [ $q -ge 60 ]; do ps -eo args | grep -qE "[l]ab(q)?.sh " && q=0 || q=$((q+1)); sleep 5; done
+[ -e $B/started ] || { say "REPLANFAILED the run has not begun"; exit 1; }; O=/root/ph2/plan-$(date +%s)
+(cd /root/lab/big; ls ens-*.txt) | awk -F'\t' 'NR==FNR{h[substr($0,1,length($0)-4)]=1; next} {match($2,/20[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]/); if(($1 "." substr($2,RSTART,14)) in h) print}' - win-big.tsv > win-now.tsv
+cat atlas/a.lst atlas/m.lst > atlas/am.lst; python3 $M/tools/ens/strips.py >> atlas/am.lst; say "$(ls /root/lab/big/ens-*.txt | wc -l) volumes, $(wc -l < win-now.tsv) own windows, $(wc -l < atlas/am.lst) of ATLAS and the boxes"
+P4=$(cat run/p4share 2>/dev/null || echo .10) KNOWN=/root/ph2/known.tsv JOBS=8 nice python3 $M/tools/ens/big.py /root/ph2/win-now.tsv /root/ph2/in/shapes.json /root/lab/big /root/ph2/atlas/am.lst /root/ph2/run/mix.lst /root/ph2/run/mix.boxes $O > $O.log 2>&1 || { say "REPLANFAILED list: $(tail -1 $O.log)"; exit 1; }; say "$(tail -1 $O.log)"
+python3 $M/tools/ph2/near.py $O/big.lst run/mix.boxes || { say "REPLANFAILED held-out"; exit 1; }; nice python3 $M/tools/ph2/havit.py $O/big.lst > $O.have; grep REFUSED $O.have && { say "REPLANFAILED a scan is refused"; exit 1; }
+for p in $(ps -eo pid,args | awk '$2=="bash" && $3=="roll.sh"{print $1}'); do for c in $(ps -eo pid,ppid | awk -v p=$p '$2==p{print $1}'); do kill $c; done; kill $p; done
+r=$(python3 $M/tools/ens/replan.py $B $O/big.lst) || { say "REPLANFAILED $r"; exit 1; }; say "REPLANNED $r"
+P=$(ls $B/big-[0-9][0-9].lst | wc -l); echo ${AHEAD:-2} > $B/ahead; cp $M/tools/ens/roll.sh roll.sh; KEEPL="/root/ph2/run/val.lst /root/ph2/run/hand.lst /root/ph2/run/gr/fine.lst" setsid nohup nice bash roll.sh $B $P ${AHEAD:-2} >> $B/roll.log 2>&1 < /dev/null &
+n=$(cat $B/now); W=0; for f in $B/big-[0-9][0-9].lst; do k=${f%.lst}; [ $((10#${k: -2})) -ge $n ] && W=$((W+$(wc -l < $f))); done; e=$(($(date +%s)+W*9/10+(P-n)*600+10800)); [ $e -gt $(cat /root/deadline) ] && echo $e > /root/deadline
+say "REPLANDONE $W windows to go in $((P-n)) parts; hard stop $(date -u -d @$(cat /root/deadline) '+%d %b %H:%M') UTC"

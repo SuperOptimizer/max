@@ -1,0 +1,25 @@
+{
+ "url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0175A/volumes/20250521115057-8.640um-1.2m-116keV-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0175A/volumes/20250521115057-8.640um-1.2m-116keV-masked.zarr/1/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0175A/volumes/20250521115057-8.640um-1.2m-116keV-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0175A/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "SharpMeow/vesuvius-center-lines, finder-polished, scan 20250521115057 (MIT); right on the 8 sections from z 2,400 to 10,300; 2026-12-28",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  12748,
+  9363,
+  9363
+ ],
+ "bar": 13312,
+ "reserved": "none",
+ "never_train": [],
+ "um": 8.64,
+ "base": [
+  11202,
+  2320,
+  1808
+ ],
+ "mask": 72
+}

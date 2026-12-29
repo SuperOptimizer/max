@@ -1,0 +1,26 @@
+{
+ "S": "0306B",
+ "scroll": "PHerc0306B",
+ "volume": "20261202112005-8.640um-1.2m-116keV-vctomo-pag1000-masked",
+ "level": 0,
+ "um": 8.64,
+ "shape": [
+  15898,
+  8849,
+  8849
+ ],
+ "coarse": 16,
+ "read": "packed",
+ "coarse_shape": [
+  994,
+  554,
+  554
+ ],
+ "line": "PHerc0306B_20250521133212_finder-polished_umbilicus.json",
+ "from": 600,
+ "to": 14880,
+ "line_from": "SharpMeow/vesuvius-center-lines, finder-polished, scan 20250521133212 (MIT); right on 7 sections from z 4,400 to 12,900 as it is: the two scans lie on each other within what can be seen at 16 voxels; 2026-12-28",
+ "never_train": [
+  "for ink the whole scroll, for good: the ink net is judged by its hand labels"
+ ]
+}

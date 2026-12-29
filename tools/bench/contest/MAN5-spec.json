@@ -1,0 +1,20 @@
+{
+ "S": "MAN5",
+ "scroll": "PHercMAN5",
+ "volume": "20260311104824-2.399um-0.2m-78keV-masked",
+ "level": 2,
+ "um": 9.596,
+ "shape": [
+  7910,
+  4374,
+  4374
+ ],
+ "coarse": 8,
+ "coarse_shape": [
+  989,
+  547,
+  547
+ ],
+ "line": "MAN5-line.json",
+ "line_from": "read by eye off 11 sections of the scan at 76.8 um, 2026-12-28: the middle of the hollow core, which is filled with froth"
+}

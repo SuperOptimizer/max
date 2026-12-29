@@ -1,0 +1,8 @@
+# the scribble page's test pieces (tools/scribble/pieces.py judges; docs/labels.md): never taught; box in the scan's voxels of um, first corner and the one past the last, no margin in it: trainers keep 2.5 mm clear. clean: the part no net of ours had learned from when the piece was named (28 December 2026)
+id	scroll	scan	um	z0	y0	x0	z1	y1	x1	clean
+PHerc0125-07424-0392888	PHerc0125	20261223220532	9.362	5213	3492	6010	6720	4646	6981	all
+PHerc0257-10400-0283552	PHerc0257	20261223202814	9.362	4535	3157	3077	6252	4120	4626	z<5560
+PHerc0257-11952-0283312	PHerc0257	20261223202814	9.362	3717	3396	2800	4962	3973	4418	all
+PHerc0826-05600-0132480	PHerc0826	20250821151701	9.362	4530	3204	2881	5566	4690	4023	all
+PHerc0826-08400-0115840	PHerc0826	20250821151701	9.362	6034	3872	1775	7469	4690	3363	all
+PHerc0826-08616-0107144	PHerc0826	20250821151701	9.362	6256	3429	2577	7682	4430	4021	all

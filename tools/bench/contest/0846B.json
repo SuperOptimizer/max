@@ -1,0 +1,25 @@
+{
+ "url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0846B/volumes/20250804142305-9.362um-1.2m-113keV-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0846B/volumes/20250804142305-9.362um-1.2m-113keV-masked.zarr/1/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0846B/volumes/20250804142305-9.362um-1.2m-113keV-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0846B/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "SharpMeow/vesuvius-center-lines, finder, scan 20250804142305 (MIT); right at z 5,600 to 12,400; below it the roll is pressed flat: a guess; 2026-12-28",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  13926,
+  7859,
+  7859
+ ],
+ "bar": 14336,
+ "reserved": "none",
+ "never_train": [],
+ "um": 9.362,
+ "base": [
+  12674,
+  1520,
+  0
+ ],
+ "mask": 72
+}

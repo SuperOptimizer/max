@@ -1,0 +1,13 @@
+# what may be used for training where the prize's text or our own rules left it open.
+# what	allowed	decided	limits
+DLS fragments 1 to 4 (PHercParis2Fr47, PHercParis2Fr143, PHercParis1Fr34, PHercParis1Fr39)	yes	2026-12-23	exposed surface, infrared ink
+DLS fragments 5 and 6 (PHerc1667Cr1Fr3, PHerc51Cr4Fr8)	evaluation only	2026-12-23	never training
+PHerc0172's DLS scan, 7.91 um, 53 keV (20241024131838 and ...39), with Nader's labels	yes	2026-12-24	at most 10% of the crops at first
+DLS scans of PHercParis4, PHercParis3, PHerc0332, PHerc1667	no	before 2026-12-23	
+stos (scrollprize/stos net, its hand and grown 3D labels, pherc1667-two-faced), MIT	yes	2026-12-24	the card names only its labels as training data and does not say whether anything was pretrained; it saw p4h b0, b1 and part of w029 (tools/stos.py overlap)
+HercuLabels, herculaneum-strips (0814, 0841, 0139, 1451), Studio's labels	yes	2026-12-24	not the reserved thirds (prize_3d false), not PHercParis3, nothing made with reader-v5; 0814 opened for training, 46527 (valb) stays evaluation only
+Reader V3 and V4 (MIT), Studio (CC BY-NC 4.0) and their maps as teachers	yes	2026-12-22 and 2026-12-24	Studio's maps in files and items of their own (its terms pass to a net taught by it); it was trained on fragments 5 and 6, so those do not test a net it taught
+Rectina m5, m6 (evilaliv3/rectina, MIT)	to compare	2026-12-24	one vote together
+Nader's labels of PHerc1667 w018 (the 2.4 um ESRF scan)	yes	2026-12-24	blank thinned to 4:1; what they were drawn over is not recorded
+Studio's labels and PS48 behind them; the nets of the two Paris 4 maps (student-v12A, v3-78k-fullsup)	yes	2026-12-24	PS48's and student-v12A's training data are not recorded
+any labels available, unless they come from a reserved third of a Grand Prize scroll, also where a set's origin is not recorded	yes	2026-12-24	the reserved thirds stay barred, a crop's reach included (data/reserved.tsv); two sheets of PHerc0846A in HercuLabels are not taken (data/labels.tsv); the evaluation sets and the rule on the DLS scans of the other scrolls stand

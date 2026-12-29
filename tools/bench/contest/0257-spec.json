@@ -1,0 +1,41 @@
+{
+ "S": "0257",
+ "scroll": "PHerc0257",
+ "volume": "20261223202814-9.362um-1.2m-113keV-vctomo-pag1000-masked",
+ "level": 0,
+ "um": 9.362,
+ "shape": [
+  18988,
+  8388,
+  8388
+ ],
+ "coarse": 16,
+ "coarse_shape": [
+  1187,
+  525,
+  525
+ ],
+ "line": "PHerc0257_20250821151750_drobkov_umbilicus.json",
+ "line_map": [
+  [
+   1.0027866263426148,
+   7.23093657108503e-05,
+   -1.678183426810363e-05,
+   -2.0448575104738596
+  ],
+  [
+   -1.2270528214102054e-05,
+   0.9998448149904058,
+   -5.331817926457205e-05,
+   1.0621105715709573
+  ],
+  [
+   4.931984731234867e-06,
+   -1.3997520025954557e-05,
+   0.9998413525897929,
+   0.6471003759406005
+  ]
+ ],
+ "from": 1450,
+ "line_from": "SharpMeow/vesuvius-center-lines, drobkov, scan 20250821151750 (MIT), moved to the vctomo scan by max tools/wind/maps-measured.json; looked at on 11 sections round the core, 2026-12-27: right on 11 sections of the lower part, within about 200 voxels at z 6,500 to 9,500"
+}

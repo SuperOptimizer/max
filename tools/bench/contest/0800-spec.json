@@ -1,0 +1,22 @@
+{
+ "S": "0800",
+ "scroll": "PHerc0800",
+ "volume": "20250521135224-8.640um-1.2m-116keV-masked",
+ "level": 0,
+ "um": 8.64,
+ "shape": [
+  24298,
+  9867,
+  9867
+ ],
+ "coarse": 16,
+ "coarse_shape": [
+  1519,
+  617,
+  617
+ ],
+ "line": "PHerc0800_20250521135224_finder-v2_umbilicus.json",
+ "read": "packed",
+ "from": 1300,
+ "line_from": "SharpMeow/vesuvius-center-lines, finder-v2, scan 20250521135224 (MIT); looked at on 11 sections round the core, 2026-12-27: right on 10 sections of the lower part; below z 1,300 the scan shows only the holder"
+}

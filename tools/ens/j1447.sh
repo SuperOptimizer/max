@@ -1,0 +1,8 @@
+#!/bin/bash
+# j1447.sh: start, A, B and C on PHerc1447, eight columns a blind judge saw rows in, 2 cm2 each by lot (pts1447.py, seen1447.py), teachers as the label
+# Rule, written before the first reading (27 December 2026, 21:47 UTC): B (or C) becomes the augmentation of the stroke arms and the long run if it beats A here by two paired errors as well; the pair's loss of .014 is then the price. If not, A stays. The row that decides: "never labelled before" (ground that no earlier run had a label on); all of it beside it.
+cd /root/arm; . /root/env.sh; export PYTHONDONTWRITEBYTECODE=1; say() { echo "$(date -u +%H:%M:%S) 1447 $*"; }; NET=8,48,128,256,320,320/0,1,2,2,4,3/0,0,1,1,1,0/8,384,1; S=/root/scans/20261223155235-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr; mkdir -p j1447
+declare -A F=([last]=/root/ph2/long/keep/big-07.nwc [A]=three/keep/A-20000.nwc [B]=three/keep/B-20000.nwc [C]=three/keep/C-20000.nwc)
+for X in $*; do until [ -s ${F[$X]} ]; do sleep 1; done; [ -s j1447/m$X.ok ] || { NWC_STORE_BF16=40 NWC_VRAM=15000M timeout 1200 /root/ph/out/infer ${F[$X]} $S/0 j1447/m$X --um 8.64 --list p1447.lst --p 256 --net24 $NET --out 2.4 --holes 1 --workers 8 > j1447/m$X.log 2>&1 < /dev/null && echo ok > j1447/m$X.ok; say "read $X: $(tail -n 1 j1447/m$X.log | cut -c1-90)"; }
+  L=; for Y in last A B C; do [ -s j1447/m$Y.ok ] && L="$L $Y=j1447/m$Y"; done; python3 /root/r0211/turnjudge.py score p1447s.npz .276,.760 $L > j1447/s$X.txt 2>&1; say "$X: $(grep '^never' j1447/s$X.txt)"; [ $X = B -o $X = C ] && { python3 /root/r0211/turnjudge.py score p1447s.npz .276,.760 A=j1447/mA $X=j1447/m$X > j1447/v$X.txt 2>&1; say "$X less A: $(grep '^never' j1447/v$X.txt)"; say "$X less A: $(grep '^all' j1447/v$X.txt)"; }
+done; say "JUDGED $*"

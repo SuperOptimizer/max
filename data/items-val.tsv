@@ -1,0 +1,3 @@
+# items kept for evaluation, HELD OUT WHOLE: for src/train.c's --val only, never in a training list (docs/labels.md). Columns and paths as in items-labels.tsv
+0814-studio-x46527	ct/20250804134230-9.362um-1.2m-113keV-masked.zarr/0	-	-	-	1	9.362	HELD OUT scroll:PHerc0814 20250804134230 Studio labels, 65 canvases, less what lies within 8 voxels of 46527 (class c: canonical 2 um model, Aranke 814/841/9B baseline, Expanded 9um, PS48)	set/pherc0814-studio-x46527.zarr,set/pherc0814-studio-x46527-c8.zarr	1
+0814-46527	ct/20250804134230-9.362um-1.2m-113keV-masked.zarr/0	-	-	-	1	9.362	HELD OUT scroll:PHerc0814 20250804134230 segment 46527, organisers' labels 20260918 (class b/c?: which map was looked at is not recorded)	set/pherc0814-46527.zarr,set/pherc0814-46527-c8.zarr	1

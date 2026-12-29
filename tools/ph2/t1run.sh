@@ -1,0 +1,9 @@
+#!/bin/bash
+# t1run.sh NAME LIST [first24]: a trial of 2,400 windows like the one that read .725 (start.sh's st-11000: phase 1's step 11,000, the full rate to 1,600, seed 43, the attention as it was) on another list of the same windows, then the unseen scrolls against it, and p4h. In /root/ph2/run
+cd /root/ph2/run; . /root/env.sh; export NWC_STORE_BF16=40 NWC_VRAM=30000M; M=/root/max; N=$1 L=$2 F=$M/out/${3:-first24t} NET=8,48,128,256,320,320/0,1,2,2,4,3/0,0,1,1,1,0/8,384; D="--degrade /root/degrade9.bin --net24 $NET --out 2.4 --dense 4.8 --p 1024"; mkdir -p trial
+room() { [ "$(df -BG --output=avail /root | tail -1 | tr -dc 0-9)" -ge 10 ] || { echo "NOROOM: under 10 GB of disk free"; exit 3; }; }; room; until [ "$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits)" -lt 2000 ]; do sleep 3; done   # (room for the saves; the card alone)
+say() { echo "$(date -u +%H:%M) $*"; }; say "TRIAL $N"
+[ -s keep/$N.nwc ] || { for t in 1 2 3 4; do $F train $L trial/$N --hold mix.boxes $D --from keep/p1-11000.nwc --heads .2 --lr 1e-3 --hide .4 --curve .08 --workers 8 --steps 2400 --flat 1600 --warmup 300 --seed 43 --save 400 >> trial/$N.log 2>&1 && break; cat trial/$N/at >> trial/$N/skip.txt; echo >> trial/$N/skip.txt; say "broke off at $(tail -1 trial/$N/skip.txt): $(tail -1 trial/$N.log | cut -c1-200)"; [ $t = 4 ] && { say "T1FAILED $N"; exit 1; }; done
+  cp trial/$N/last.nwc keep/$N.t && cmp trial/$N/last.nwc keep/$N.t && mv keep/$N.t keep/$N.nwc && (cd keep && md5sum $N.nwc > $N.md5); }
+[ -s unseen/$N.bin ] || { $M/out/first24 score val.lst unseen/$N.d --from keep/$N.nwc $D --rim 32 --hide 1 > unseen/$N.log 2>&1 && mv unseen/$N.d/val-0.bin unseen/$N.bin; }
+python3 $M/tools/ph1/unseen.py --of 0306B,0343 unseen/st-11000.bin unseen/$N.bin; [ -s look-$N.txt ] || { bash $M/tools/ph1/ev.sh $N keep/$N.nwc $NET > look.t 2>&1 && mv look.t look-$N.txt; }; grep "^$N " look-$N.txt; say "T1DONE $N"

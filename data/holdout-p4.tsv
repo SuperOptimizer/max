@@ -1,0 +1,8 @@
+# PHercParis4 20260411134726, never trained on (docs/ink3d.md): boxes z0 y0 x0 z1 y1 x1, half-open, in voxels of the 9.6 um level (2.4 um / 4).
+# p4h b0..b3 (1280^3 at 2.4 um, found by tools/p4h.py locate, rounded outwards); train.c keeps every crop 2.5 mm clear of each.
+13299 4029 4763 13620 4351 5085
+12499 4509 3963 12821 4831 4285
+13299 3870 4443 13621 4192 4765
+13299 4029 5083 13621 4352 5405
+# mega's "ink-eval" box, 2.4 um z 64512-65024 y 15360-15872 x 15872-16384
+16128 3840 3968 16256 3968 4096

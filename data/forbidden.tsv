@@ -1,0 +1,703 @@
+# every place that is forbidden, for all programs; made by tools/forbid.py make, not by hand; docs/forbidden.md
+# not_for: ink, wind (nets that tell windings), paint (painter and critic): no such net learns there. v3: WSM v3 makes no labels there. look: no drawn box wears a look fitted there. run: no net runs there and nobody looks. judge2: no box of the second judge is taken there. fibre: no net that tells which way fibres run learns there. A dash: the scan is listed, somebody has looked at it; a scan that no such row names is refused for every use
+# the second judge's boxes are open for ink: the ink nets share no weights with the winding nets. If the two ever share a trunk, `ink` must be closed there again (forbid.py, second())
+# scan *: the whole scroll, in every scan. z0 .. x1: level 0 voxels of that scan, first corner and the one past the last, a dash: no end; round_um: so far round it too
+not_for	scroll	scan	um	z0	y0	x0	z1	y1	x1	round_um	why
+-	PHerc0125	20250821151825	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0191	20250821151635	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0211	20250821151803	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0257	20250821151750	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0268	20251110183117	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0358	20250821151737	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0800	20250521135224	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0813	20250821151723	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0826	20250821151701	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc1203	20250820131727	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc1218	20250521120456	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc1447	20250521151220	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc1545	20250821151648	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0125	20261202110721	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc1203	20260319130212	2.403	-	-	-	-	-	-	0	looked at
+-	PHerc0841	20250821151531	9.366	-	-	-	-	-	-	0	looked at
+-	PHerc0814	20250804134230	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0139	20250728140407	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0009B	20250521125136	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc1667	20251217075048	2.399	-	-	-	-	-	-	0	looked at
+-	PHercParis4	20260411134726	2.4	-	-	-	-	-	-	0	looked at
+-	PHerc0500P2	20250820143440	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0846A	20250728152254	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0846B	20250804142305	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0306B	20250521133212	8.64	-	-	-	-	-	-	0	looked at
+-	PHercParis2Fr47	frag1	9.36	-	-	-	-	-	-	0	looked at
+-	PHercParis2Fr143	frag2	9.36	-	-	-	-	-	-	0	looked at
+-	PHercParis1Fr34	frag3	9.36	-	-	-	-	-	-	0	looked at
+-	PHercParis1Fr39	frag4	9.36	-	-	-	-	-	-	0	looked at
+-	PHerc0343P	20250521134555	8.64	-	-	-	-	-	-	0	looked at
+-	PHercMAN5	20260311104824	2.399	-	-	-	-	-	-	0	looked at
+-	PHerc0172	20241024131838	7.91	-	-	-	-	-	-	0	looked at
+-	PHerc0172	20241024131839	7.91	-	-	-	-	-	-	0	looked at
+-	cass94snumero	20261205154307	8.139	-	-	-	-	-	-	0	looked at
+-	PHerc1592p	20261204170816	8.139	-	-	-	-	-	-	0	looked at
+-	PHerc1756p	20261205132653	8.139	-	-	-	-	-	-	0	looked at
+-	PHerc0525	20261202220017	8.139	-	-	-	-	-	-	0	looked at
+-	PHerc1482p	20261201174606	8.139	-	-	-	-	-	-	0	looked at
+-	PHerc1585p	20261205015902	8.139	-	-	-	-	-	-	0	looked at
+-	PHerc0343	20250521140437	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc1299	20260309130042	2.399	-	-	-	-	-	-	0	looked at
+-	PHerc0358	20261223203033	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc1447	20261223155235	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc1447	20261223111419	8.139	-	-	-	-	-	-	0	looked at
+-	PHerc0009B	20261223152530	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0139	20261223220525	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0343	20261223155043	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0343P	20261223151716	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0814	20261223201937	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0306B	20261202112005	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0172	20261206143101	7.91	-	-	-	-	-	-	0	looked at
+-	PHerc0841	20260319124803	2.403	-	-	-	-	-	-	0	looked at
+-	PHerc0139	20250820105138	2.403	-	-	-	-	-	-	0	looked at
+-	PHerc0139	20250822062710	2.403	-	-	-	-	-	-	0	looked at
+-	PHerc0139	20260102150214	2.399	-	-	-	-	-	-	0	looked at
+-	PHerc0139	20260319133050	2.403	-	-	-	-	-	-	0	looked at
+-	PHerc0139	20260319133554	2.403	-	-	-	-	-	-	0	looked at
+-	PHerc0814	20260309142202	2.399	-	-	-	-	-	-	0	looked at
+-	PHerc0009B	20250820154339	2.401	-	-	-	-	-	-	0	looked at
+-	PHerc0009B	20260319104112	2.401	-	-	-	-	-	-	0	looked at
+-	PHerc0500P2	20250526151718	2.215	-	-	-	-	-	-	0	looked at
+-	PHerc0343P	20260304131111	2.215	-	-	-	-	-	-	0	looked at
+-	PHerc0846A	20260319102732	2.403	-	-	-	-	-	-	0	looked at
+-	PHerc0125	20261223220532	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0211	20261223201402	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0813	20261223203449	9.362	-	-	-	-	-	-	0	looked at
+-	PHercParis4	20260323153942	2.4	-	-	-	-	-	-	0	looked at
+-	PHercParis4	20260608103018	1.129	-	-	-	-	-	-	0	looked at
+-	PHerc0191	20261223220531	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0257	20261223202814	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc0268	20261223214137	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc1203	20261223201356	9.362	-	-	-	-	-	-	0	looked at
+-	PHerc1218	20261223210333	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0175A	20250521115057	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc1451	20250521151225	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0175B	20250521125822	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0175B	20261223152650	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0483A	20250521140913	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0483A	20261223153213	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0483B	20251124083638	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0490A	20250521151210	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0490A	20261223153121	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0490B	20250521151215	8.64	-	-	-	-	-	-	0	looked at
+-	PHerc0490B	20261223160523	8.64	-	-	-	-	-	-	0	looked at
+-	PHercMANB	20260323091048	2.399	-	-	-	-	-	-	0	looked at
+-	PHercMANBp	20251216152116	2.399	-	-	-	-	-	-	0	looked at
+-	PHercParis3	20260427095331	2.4	-	-	-	-	-	-	0	looked at
+-	PHerc0842	20261228235830	7.91	-	-	-	-	-	-	0	looked at
+-	PHerc1542	20261229035747	7.91	-	-	-	-	-	-	0	looked at
+-	PHerc0608p	20261222180727	8.139	-	-	-	-	-	-	0	looked at
+-	PHerc1455	20261229075617	7.91	-	-	-	-	-	-	0	looked at
+-	PHerc0332	20251211183505	2.399	-	-	-	-	-	-	0	looked at
+-	PHerc0803	20261229112640	7.91	-	-	-	-	-	-	0	looked at
+-	PHerc0804	20261229140000	7.91	-	-	-	-	-	-	0	looked at
+-	PHerc0802	20261229163000	7.91	-	-	-	-	-	-	0	looked at
+-	PHerc1212	20261229190000	7.91	-	-	-	-	-	-	0	looked at
+-	PHerc0115	20261229114206	7.91	-	-	-	-	-	-	0	looked at
+wind,v3,paint,look,judge2,fibre	PHerc0332	*	-	-	-	-	-	-	-	0	the test scroll
+wind,v3,paint,look,judge2,fibre	PHerc1218	*	-	-	-	-	-	-	-	0	closed: in no training of a winding net and in no choice between nets
+wind,v3,look,judge2,fibre	PHerc1451	*	-	-	-	-	-	-	-	0	the second test scroll
+wind,v3,paint,look,run,judge2,fibre	PHerc0500P2	*	-	-	-	-	-	-	-	0	the sealed box of synth's docs/ladder.md lies in it
+fibre	PHerc0306B	*	-	-	-	-	-	-	-	0	a scroll the fibre nets are judged on
+fibre	PHerc0343	*	-	-	-	-	-	-	-	0	a scroll the fibre nets are judged on
+paint,look	PHerc0139	*	-	-	-	-	-	-	-	0	a scroll of the ladder
+paint,look	PHerc1667	*	-	-	-	-	-	-	-	0	a scroll of the ladder
+paint,look	PHerc0009B	*	-	-	-	-	-	-	-	0	a scroll of the ladder
+paint,look	PHerc0814	*	-	-	-	-	-	-	-	0	a scroll of the ladder
+paint,look	PHerc0841	*	-	-	-	-	-	-	-	0	a scroll of the ladder
+wind,v3,look	PHerc0125	*	-	-	-	-	-	-	-	0	a scroll of the winding net's judge: out of all winding training, whoever made the labels
+wind,v3,look	PHerc0175B	*	-	-	-	-	-	-	-	0	a scroll of the winding net's judge: out of all winding training, whoever made the labels
+wind,v3,look	PHerc0257	*	-	-	-	-	-	-	-	0	a scroll of the winding net's judge: out of all winding training, whoever made the labels
+wind,v3,look	PHerc0268	*	-	-	-	-	-	-	-	0	a scroll of the winding net's judge: out of all winding training, whoever made the labels
+wind,v3,look	PHerc0483A	*	-	-	-	-	-	-	-	0	a scroll of the winding net's judge: out of all winding training, whoever made the labels
+wind,v3,look	PHerc0490A	*	-	-	-	-	-	-	-	0	a scroll of the winding net's judge: out of all winding training, whoever made the labels
+wind,v3,look	PHerc0490B	*	-	-	-	-	-	-	-	0	a scroll of the winding net's judge: out of all winding training, whoever made the labels
+wind,v3,look	PHerc0813	*	-	-	-	-	-	-	-	0	a scroll of the winding net's judge: out of all winding training, whoever made the labels
+wind,v3,look	PHerc1203	*	-	-	-	-	-	-	-	0	a scroll of the winding net's judge: out of all winding training, whoever made the labels
+wind,v3,look	PHerc0846A	*	-	-	-	-	-	-	-	0	a scroll of the 2.4 um winding judge: out of all winding training, self-taught stages too
+wind,v3,look	PHerc1203	*	-	-	-	-	-	-	-	0	a scroll of the 2.4 um winding judge: out of all winding training, self-taught stages too
+look	PHerc0191	*	-	-	-	-	-	-	-	0	a scroll of the winding net's old judge; free for v3's labels, not for looks
+look	PHerc0211	*	-	-	-	-	-	-	-	0	a scroll of the winding net's old judge; free for v3's labels, not for looks
+look	PHerc0358	*	-	-	-	-	-	-	-	0	a scroll of the winding net's old judge; free for v3's labels, not for looks
+ink,wind,v3,paint,look,judge2,fibre	PHerc0125	20250821151825	9.362	13893	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0191	20250821151635	9.362	12651	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0211	20250821151803	9.362	12944	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0257	20250821151750	9.362	12581	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0268	20251110183117	8.64	9888	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0358	20250821151737	9.362	9829	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0800	20250521135224	8.64	16198	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0813	20250821151723	9.362	11328	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0826	20250821151701	9.362	11280	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc1203	20250820131727	9.362	12651	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc1218	20250521120456	8.64	15498	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc1447	20250521151220	8.64	16198	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc1545	20250821151648	9.362	13974	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0125	20261202110721	9.362	0	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc1203	20260319130212	2.403	17940	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0358	20261223203033	9.362	9717	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc1447	20261223155235	8.64	16072	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc1447	20261223111419	8.139	0	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0125	20261223220532	9.362	13828	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0211	20261223201402	9.362	12877	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0813	20261223203449	9.362	11254	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0191	20261223220531	9.362	12583	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0257	20261223202814	9.362	12513	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc0268	20261223214137	8.64	9774	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc1203	20261223201356	9.362	12581	-	-	-	-	-	0	reserved by the prize
+ink,wind,v3,paint,look,judge2,fibre	PHerc1218	20261223210333	8.64	15373	-	-	-	-	-	0	reserved by the prize
+wind,v3,judge2,fibre	PHerc0139	20250728140407	9.362	4352	2048	2688	4736	2816	3456	3000	the ladder's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0139	20261223220525	9.362	4360.7	2049.4	2688.8	4746.0	2817.7	3457.2	3000	the ladder's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0139	20250820105138	2.403	4946.7	8510.7	11011.1	6465.0	11507.6	14020.9	3000	the ladder's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0139	20250822062710	2.403	-17823.4	8351.8	10888.8	-16316.3	11354.7	13889.2	3000	the ladder's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0139	20260102150214	2.399	14417.9	15459.2	11999.6	15959.8	18565.4	15114.4	3000	the ladder's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0139	20260319133050	2.403	-17823.4	8351.8	10888.8	-16316.3	11354.7	13889.2	3000	the ladder's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0139	20260319133554	2.403	4946.7	8510.7	11011.1	6465.0	11507.6	14020.9	3000	the ladder's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc1667	20251217075048	2.399	30720	7680	4096	32256	10752	7168	3000	the ladder's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0009B	20250521125136	8.64	3072	3840	4224	3456	4608	4992	3000	the ladder's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0009B	20261223152530	8.64	3052.5	3840.0	4224.0	3437.9	4607.8	4991.9	3000	the ladder's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0009B	20250820154339	2.401	10306.7	13715.2	14916.9	11876.1	16524.6	17735.6	3000	the ladder's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0009B	20260319104112	2.401	-	-	-	-	-	-	0	a judge's box lies on another scan and no map to it is known
+wind,v3,judge2,fibre	PHerc0814	20250804134230	9.362	17920	2944	3328	18304	3712	4096	3000	the ladder's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0814	20261223201937	9.362	17918.9	2946.2	3329.3	18304.3	3714.7	4098.1	3000	the ladder's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0814	20260309142202	2.399	68879.7	9383.9	8203.7	70443.9	12579.8	11402.6	3000	the ladder's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0841	20250821151531	9.366	3840	2048	5120	4224	2816	5888	3000	the ladder's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0841	20260319124803	2.403	-34892.7	8258.3	20257.2	-33390.9	11261.0	23260.4	3000	the ladder's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0125	20250821151825	9.362	2304	2304	4352	2688	2688	4736	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0125	20261202110721	9.362	-	-	-	-	-	-	0	a judge's box lies on another scan and no map to it is known
+wind,v3,judge2,fibre	PHerc0125	20261223220532	9.362	2308.5	2304.7	4352.0	2693.7	2688.8	4736.0	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0125	20250821151825	9.362	5888	3456	2176	6272	3840	2560	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0125	20261223220532	9.362	5902.5	3456.6	2176.5	6287.7	3840.6	2560.6	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0175A	20250521115057	8.64	2048	6272	3200	2432	6656	3584	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0175A	20250521115057	8.64	5632	6016	3968	6016	6400	4352	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0175B	20250521125822	8.64	4992	2816	4224	5376	3200	4608	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0175B	20261223152650	8.64	4959.0	2815.9	4223.9	5344.4	3200.0	4608.0	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0175B	20250521125822	8.64	10240	2560	3840	10624	2944	4224	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0175B	20261223152650	8.64	10224.5	2559.9	3839.8	10609.9	2944.0	4223.9	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0191	20250821151635	9.362	4736	4352	4096	5120	4736	4480	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0191	20261223220531	9.362	4748.3	4352.3	4096.2	5133.4	4736.4	4480.3	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0191	20250821151635	9.362	6272	6528	3584	6656	6912	3968	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0191	20261223220531	9.362	6288.4	6528.2	3584.1	6673.6	6912.3	3968.2	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0211	20250821151803	9.362	2560	3584	5120	2944	3968	5504	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0211	20261223201402	9.362	2565.2	3584.5	5120.3	2950.4	3968.6	5504.5	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0211	20250821151803	9.362	5760	3968	2048	6144	4352	2432	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0211	20261223201402	9.362	5774.5	3968.2	2048.2	6159.7	4352.3	2432.4	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0257	20250821151750	9.362	3328	4352	4864	3712	4736	5248	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0257	20261223202814	9.362	3335.4	4352.0	4863.8	3720.6	4736.1	5247.8	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0257	20250821151750	9.362	6784	3328	4864	7168	3712	5248	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0257	20261223202814	9.362	6801.0	3328.1	4863.8	7186.2	3712.2	5247.9	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0268	20251110183117	8.64	2816	4352	6400	3200	4736	6784	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0268	20261223214137	8.64	2781.1	4352.5	6400.0	3166.5	4736.6	6784.1	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0268	20251110183117	8.64	3712	6144	9600	4096	6528	9984	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0268	20261223214137	8.64	3680.1	6144.3	9599.9	4065.5	6528.4	9984.0	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0358	20250821151737	9.362	1792	3200	4096	2176	3584	4480	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0358	20261223203033	9.362	1759.8	3200.1	4095.9	2145.1	3584.3	4480.0	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0358	20250821151737	9.362	4864	3328	2048	5248	3712	2432	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0358	20261223203033	9.362	4840.5	3328.2	2048.1	5225.8	3712.3	2432.2	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0483A	20250521140913	8.64	3072	4352	3328	3456	4736	3712	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0483A	20261223153213	8.64	3032.0	4352.0	3328.2	3417.4	4736.1	3712.2	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0483A	20250521140913	8.64	7680	3584	6656	8064	3968	7040	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0483A	20261223153213	8.64	7655.3	3584.1	6655.4	8040.7	3968.1	7039.4	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0483B	20251124083638	8.64	4736	3328	2048	5120	3712	2432	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0483B	20251124083638	8.64	5632	3072	3584	6016	3456	3968	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0490A	20250521151210	8.64	3712	3456	4736	4096	3840	5120	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0490A	20261223153121	8.64	3688.0	3456.1	4735.9	4073.4	3840.1	5120.0	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0490A	20250521151210	8.64	5632	5376	4480	6016	5760	4864	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0490A	20261223153121	8.64	5614.3	5375.9	4480.0	5999.7	5760.0	4864.1	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0490B	20250521151215	8.64	2816	4096	4608	3200	4480	4992	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0490B	20261223160523	8.64	2793.5	4096.0	4607.8	3178.9	4480.1	4991.9	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0490B	20250521151215	8.64	5376	3584	3712	5760	3968	4096	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0490B	20261223160523	8.64	5362.0	3584.1	3712.0	5747.3	3968.1	4096.0	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0800	20250521135224	8.64	3456	2944	6656	3840	3328	7040	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0800	20250521135224	8.64	6272	2048	4096	6656	2432	4480	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0813	20250821151723	9.362	3072	4608	4096	3456	4992	4480	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0813	20261223203449	9.362	3077.8	4608.9	4097.0	3463.0	4993.0	4481.1	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0813	20250821151723	9.362	4096	3968	1792	4480	4352	2176	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0813	20261223203449	9.362	4104.6	3968.9	1793.0	4489.7	4353.0	2177.1	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0826	20250821151701	9.362	2688	4608	4736	3072	4992	5120	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0826	20250821151701	9.362	5248	4608	5376	5632	4992	5760	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0846A	20250728152254	9.362	3328	4864	2816	3712	5248	3200	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0846A	20260319102732	2.403	5711.2	18971.6	10978.2	7217.2	20476.6	12479.0	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0846A	20250728152254	9.362	9088	3968	3968	9472	4352	4352	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0846A	20260319102732	2.403	28147.3	15375.5	15428.4	29653.3	16880.5	16929.3	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0846B	20250804142305	9.362	2816	4992	3328	3200	5376	3712	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0846B	20250804142305	9.362	7168	3584	4608	7552	3968	4992	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc1203	20250820131727	9.362	4352	3328	1792	4736	3712	2176	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc1203	20260319130212	2.403	-13978.5	12859.6	7066.3	-12479.7	14358.5	8563.9	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc1203	20261223201356	9.362	4361.4	3328.7	1792.4	4746.5	3712.8	2176.5	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc1203	20250820131727	9.362	6656	3200	2048	7040	3584	2432	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc1203	20260319130212	2.403	-5000.1	12372.9	8060.8	-3501.3	13871.9	9558.4	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc1203	20261223201356	9.362	6671.5	3200.6	2048.4	7056.6	3584.8	2432.6	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc1218	20250521120456	8.64	4352	4096	1664	4736	4480	2048	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc1218	20261223210333	8.64	4291.9	4096.1	1664.2	4677.3	4480.2	2048.3	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc1218	20250521120456	8.64	6016	3584	4352	6400	3968	4736	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc1218	20261223210333	8.64	5961.4	3584.0	4351.9	6346.8	3968.1	4736.0	3000	a judge's box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc1545	20250821151648	9.362	2816	3072	2432	3200	3456	2816	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc1545	20250821151648	9.362	4864	3328	5376	5248	3712	5760	3000	a judge's box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0500P2	20250820143440	9.362	5248	1664	1536	5632	2432	2304	3000	the sealed box or 3 mm round it
+wind,v3,judge2,fibre	PHerc0500P2	20250526151718	2.215	19377.2	7097.2	6732.9	21941.5	11418.1	10795.3	3000	the sealed box or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0358	20250821151737	9.362	8872.5	3969.8	2279.7	9191.8	4230.0	2649.9	3000	a judge's place (the bend, sheets counted by eye) or 3 mm round it, by map
+wind,v3,judge2,fibre	PHerc0358	20261223203033	9.362	8860	3970	2280	9180	4230	2650	3000	a judge's place (the bend, sheets counted by eye) or 3 mm round it
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	2583.1	5376.0	6144.2	2838.4	5632.2	6400.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	2560	5376	6144	2816	5632	6400	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	2938.2	1791.2	2047.5	3193.7	2047.3	2303.6	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-19478.0	6864.6	8066.6	-18481.4	7863.9	9064.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	2944	1792	2048	3200	2048	2304	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	3859.0	4479.9	3583.9	4114.2	4736.0	3840.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	3840	4480	3584	4096	4736	3840	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	2810.0	4095.9	6272.3	3065.4	4352.0	6528.5	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	2816	4096	6272	3072	4352	6528	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	2850.6	5119.4	5631.9	3105.9	5375.6	5888.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	2816	5120	5632	3072	5376	5888	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	4214.9	2175.2	1535.5	4470.3	2431.3	1791.6	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-14506.4	8366.7	6069.2	-13509.8	9366.0	7067.5	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	4224	2176	1536	4480	2432	1792	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	11531.0	4735.9	3712.0	11786.3	4992.0	3968.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	11520	4736	3712	11776	4992	3968	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	10851.8	3583.4	4351.7	11107.2	3839.5	4607.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261202110721	9.362	-	-	-	-	-	-	0	a judge's box lies on another scan and no map to it is known
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	10880	3584	4352	11136	3840	4608	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	5011.6	4607.9	5120.0	5266.9	4864.1	5376.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	4992	4608	5120	5248	4864	5376	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	8809.3	2047.5	3711.9	9064.8	2303.7	3968.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	8832	2048	3712	9088	2304	3968	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	8847.1	4479.7	7551.8	9102.4	4735.8	7808.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	8832	4480	7552	9088	4736	7808	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	5363.9	3455.0	5374.9	5619.3	3711.1	5631.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	5376	3456	5376	5632	3712	5632	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	4004.0	7167.8	4864.0	4259.3	7423.9	5120.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	3968	7168	4864	4224	7424	5120	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	2850.6	3327.3	4479.9	3105.9	3583.5	4736.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	2816	3328	4480	3072	3584	4736	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	9357.5	3199.6	5375.8	9612.8	3455.7	5631.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	9344	3200	5376	9600	3456	5632	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	7571.2	5759.7	6015.8	7826.5	6015.8	6271.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	7552	5760	6016	7808	6016	6272	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	8847.0	4223.6	2943.7	9102.3	4479.7	3199.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	8832	4224	2944	9088	4480	3200	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	2856.6	4863.9	895.2	3111.8	5120.0	1151.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	2816	4864	896	3072	5120	1152	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	10000.9	4992.0	4095.9	10256.2	5248.1	4352.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	9984	4992	4096	10240	5248	4352	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	8962.0	5632.1	2815.8	9217.3	5888.2	3071.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	8960	5632	2816	9216	5888	3072	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	10214.8	4479.0	4094.9	10470.2	4735.1	4351.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	10240	4480	4096	10496	4736	4352	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	9321.2	3455.0	5246.9	9576.6	3711.1	5503.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	9344	3456	5248	9600	3712	5504	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	8456.3	5632.0	3839.8	8711.5	5888.2	4095.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	8448	5632	3840	8704	5888	4096	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	9357.5	4479.7	8319.8	9612.8	4735.8	8576.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	9344	4480	8320	9600	4736	8576	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	3321.3	3455.2	5247.2	3576.7	3711.3	5503.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-17989.8	13355.0	20532.8	-16993.2	14354.3	21531.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	3328	3456	5248	3584	3712	5504	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	12894.1	4351.5	3071.4	13149.5	4607.6	3327.5	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	12928	4352	3072	13184	4608	3328	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	6639.2	4864.0	5632.2	6894.6	5120.2	5888.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	6656	4864	5632	6912	5120	5888	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	8328.7	4351.9	4607.8	8584.0	4608.1	4864.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	8320	4352	4608	8576	4608	4864	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	3066.0	4223.2	5631.1	3321.4	4479.3	5887.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-18988.1	16346.9	22028.3	-17991.5	17346.2	23026.7	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	3072	4224	5632	3328	4480	5888	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	11914.5	7040.3	3967.9	12169.8	7296.5	4224.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	11904	7040	3968	12160	7296	4224	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	3959.6	2303.2	3583.3	4215.0	2559.3	3839.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-15499.1	8867.1	14049.5	-14502.5	9866.4	15047.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	3968	2304	3584	4224	2560	3840	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	6385.2	2559.0	3838.9	6640.6	2815.1	4095.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	6400	2560	3840	6656	2816	4096	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	3703.5	2175.1	3839.7	3958.9	2431.3	4095.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	3712	2176	3840	3968	2432	4096	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	1957.5	3839.3	5247.9	2212.8	4095.5	5504.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	1920	3840	5248	2176	4096	5504	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	8554.1	4223.5	2943.4	8809.5	4479.6	3199.6	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	8576	4224	2944	8832	4480	3200	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	10342.6	4479.3	2559.4	10598.1	4735.4	2815.5	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	9359.7	17377.6	10047.3	10356.3	18376.9	11045.6	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	10368	4480	2560	10624	4736	2816	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	7576.3	2815.9	3200.1	7831.6	3072.0	3456.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	7552	2816	3200	7808	3072	3456	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	4629.0	4864.0	7424.1	4884.3	5120.1	7680.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	4608	4864	7424	4864	5120	7680	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	8555.4	4735.3	2687.4	8810.8	4991.4	2943.5	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	2394.6	18366.1	10548.3	3391.2	19365.4	11546.6	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	8576	4736	2688	8832	4992	2944	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	10342.5	1662.9	5374.9	10597.9	1919.1	5631.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	10368	1664	5376	10624	1920	5632	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	5777.0	3327.8	2431.8	6032.3	3583.9	2687.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	5760	3328	2432	6016	3584	2688	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	7818.5	6272.1	6528.0	8073.7	6528.2	6784.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	7808	6272	6528	8064	6528	6784	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	6002.2	3839.0	4606.9	6257.6	4095.1	4863.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	6016	3840	4608	6272	4096	4864	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	3986.5	6528.2	4608.0	4241.8	6784.3	4864.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	3968	6528	4608	4224	6784	4864	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	11236.3	2687.3	3583.4	11491.7	2943.4	3839.5	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	12852.2	10400.9	14038.6	13848.9	11400.2	15037.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	11264	2688	3584	11520	2944	3840	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	6257.5	3583.2	3327.4	6512.9	3839.3	3583.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-6552.3	13866.2	13047.0	-5555.7	14865.6	14045.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	6272	3584	3328	6528	3840	3584	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	8962.1	5632.1	1791.6	9217.3	5888.2	2047.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	8960	5632	1792	9216	5888	2048	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	6155.3	4351.9	5888.2	6410.5	4608.0	6144.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	6144	4352	5888	6400	4608	6144	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	1917.0	3711.2	3199.4	2172.4	3967.3	3455.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-23465.7	14342.4	12554.2	-22469.0	15341.8	13552.6	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	1920	3712	3200	2176	3968	3456	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	4725.6	3711.0	3966.9	4981.0	3967.1	4223.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	4736	3712	3968	4992	3968	4224	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	1574.7	4479.4	3327.9	1830.0	4735.5	3584.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	1536	4480	3328	1792	4736	3584	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	2555.5	3839.0	3582.9	2810.9	4095.1	3839.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	2560	3840	3584	2816	4096	3840	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	8201.2	5504.0	6784.0	8456.5	5760.2	7040.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	8192	5504	6784	8448	5760	7040	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	5235.1	4991.9	3455.9	5490.5	5248.1	3712.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	5248	4992	3456	5504	5248	3712	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	7277.5	3967.8	3199.8	7532.9	4223.9	3456.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	7296	3968	3200	7552	4224	3456	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	7532.7	4992.0	5504.2	7788.1	5248.2	5760.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	7552	4992	5504	7808	5248	5760	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	3959.6	5375.0	3710.9	4215.1	5631.2	3967.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	3968	5376	3712	4224	5632	3968	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	2426.8	6912.2	3712.0	2682.2	7168.3	3968.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	2432	6912	3712	2688	7168	3968	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	5790.8	3711.8	7552.7	6046.1	3968.0	7808.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	5760	3712	7552	6016	3968	7808	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	4642.7	3327.7	4223.9	4898.0	3583.8	4480.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	4608	3328	4224	4864	3584	4480	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	12806.7	4991.8	2432.1	13062.0	5247.9	2688.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	12800	4992	2432	13056	5248	2688	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	2583.1	2303.6	5760.2	2838.4	2559.8	6016.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	2560	2304	5760	2816	2560	6016	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	11914.5	6144.2	5632.3	12169.8	6400.4	5888.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	11904	6144	5632	12160	6400	5888	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	5521.9	5504.0	2687.8	5777.2	5760.1	2944.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	5504	5504	2688	5760	5760	2944	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	9362.3	3327.9	2304.1	9617.6	3584.0	2560.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	9344	3328	2304	9600	3584	2560	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	9830.6	3583.4	3967.6	10086.0	3839.5	4223.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	9856	3584	3968	10112	3840	4224	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	4725.6	4735.2	4607.2	4981.0	4991.3	4863.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-12525.6	18349.1	18035.2	-11529.0	19348.4	19033.5	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	4736	4736	4608	4992	4992	4864	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	11658.5	7167.7	2048.0	11913.7	7423.8	2304.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	11648	7168	2048	11904	7424	2304	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	1447.2	3711.3	3967.9	1702.5	3967.4	4224.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	1408	3712	3968	1664	3968	4224	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	5280.0	2943.9	2432.1	5535.2	3200.0	2688.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	5248	2944	2432	5504	3200	2688	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	9193.6	2815.0	3838.9	9449.0	3071.1	4095.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	9216	2816	3840	9472	3072	4096	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	5645.1	1663.6	2687.9	5900.3	1919.7	2944.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	5632	1664	2688	5888	1920	2944	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	6639.1	6016.1	4224.0	6894.5	6272.3	4480.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	6656	6016	4224	6912	6272	4480	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	12638.9	4863.6	5888.0	12894.3	5119.8	6144.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	12672	4864	5888	12928	5120	6144	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	3111.1	5247.9	5248.0	3366.3	5504.0	5504.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	3072	5248	5248	3328	5504	5504	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	7448.7	3200.0	6784.0	7704.0	3456.1	7040.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	7424	3200	6784	7680	3456	7040	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	9229.6	8191.9	7679.8	9484.9	8448.0	7935.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	9216	8192	7680	9472	8448	7936	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	3225.4	6144.0	2047.9	3480.7	6400.1	2304.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	3200	6144	2048	3456	6400	2304	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	6797.7	4992.0	3455.8	7053.0	5248.1	3712.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	6784	4992	3456	7040	5248	3712	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	6257.5	3327.2	4095.3	6512.9	3583.3	4351.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-6550.0	12869.8	16039.9	-5553.3	13869.1	17038.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	6272	3328	4096	6528	3584	4352	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	3233.5	3327.4	8064.0	3488.8	3583.5	8320.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	3200	3328	8064	3456	3584	8320	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	3348.6	6272.1	5376.1	3603.9	6528.3	5632.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	3328	6272	5376	3584	6528	5632	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	5266.8	4607.9	5632.0	5522.1	4864.1	5888.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	5248	4608	5632	5504	4864	5888	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	5657.2	8063.7	2687.7	5912.4	8319.8	2943.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	5632	8064	2688	5888	8320	2944	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	9618.2	5120.0	3583.8	9873.5	5376.1	3840.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	9600	5120	3584	9856	5376	3840	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	3233.3	4735.4	4991.9	3488.6	4991.6	5248.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	3200	4736	4992	3456	4992	5248	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	5918.4	4479.9	5760.3	6173.7	4736.1	6016.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	5888	4480	5760	6144	4736	6016	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	12424.0	5759.9	5888.0	12679.3	6016.0	6144.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	12416	5760	5888	12672	6016	6144	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	10213.6	3711.4	4607.7	10469.0	3967.6	4863.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	10240	3712	4608	10496	3968	4864	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	6414.9	1919.7	3071.8	6670.2	2175.9	3327.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	6400	1920	3072	6656	2176	3328	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	9064.6	4223.4	639.0	9320.0	4479.6	895.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	9088	4224	640	9344	4480	896	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	6512.8	2687.3	4095.3	6768.3	2943.4	4351.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-5551.8	10377.3	16040.4	-4555.2	11376.6	17038.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	6528	2688	4096	6784	2944	4352	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	6550.3	7551.7	1919.7	6805.6	7807.8	2175.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	6528	7552	1920	6784	7808	2176	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	9094.1	2559.8	4351.8	9349.4	2815.9	4607.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	9088	2560	4352	9344	2816	4608	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	9575.3	5119.7	4991.8	9830.7	5375.8	5248.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	9600	5120	4992	9856	5376	5248	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	8342.4	4992.0	5120.1	8597.7	5248.1	5376.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	8320	4992	5120	8576	5248	5376	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	5236.2	2815.2	3711.3	5491.6	3071.3	3967.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-10527.3	10868.9	14545.8	-9530.7	11868.2	15544.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	5248	2816	3712	5504	3072	3968	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	6002.1	4479.0	1278.9	6257.6	4735.1	1535.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	6016	4480	1280	6272	4736	1536	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	3986.5	6272.1	5120.0	4241.8	6528.3	5376.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	3968	6272	5120	4224	6528	5376	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	5235.0	6144.2	4864.1	5490.4	6400.3	5120.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	5248	6144	4864	5504	6400	5120	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	11787.1	4351.8	2815.6	12042.4	4608.0	3071.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	11776	4352	2816	12032	4608	3072	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	11617.5	1791.4	2303.6	11872.9	2047.6	2559.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	11648	1792	2304	11904	2048	2560	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	13190.5	4607.8	2175.5	13445.8	4864.0	2431.6	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	13184	4608	2176	13440	4864	2432	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	11745.3	3199.3	3327.4	12000.7	3455.4	3583.6	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	11776	3200	3328	12032	3456	3584	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	7818.3	4223.9	3711.8	8073.6	4480.0	3967.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	7808	4224	3712	8064	4480	3968	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	3493.9	3712.0	5120.0	3749.1	3968.1	5376.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	3456	3712	5120	3712	3968	5376	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	5024.6	6399.8	3968.0	5279.9	6655.9	4224.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	4992	6400	3968	5248	6656	4224	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	9490.8	2815.6	3199.7	9746.1	3071.7	3455.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	9472	2816	3200	9728	3072	3456	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	2554.5	5376.0	4480.1	2810.0	5632.1	4736.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	2560	5376	4480	2816	5632	4736	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	5873.5	4607.6	4479.8	6128.9	4863.7	4736.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	5888	4608	4480	6144	4864	4736	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	6920.7	5760.1	6784.2	7175.9	6016.2	7040.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	6912	5760	6784	7168	6016	7040	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	4764.1	8959.7	4607.7	5019.3	9215.9	4863.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	4736	8960	4608	4992	9216	4864	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	9476.9	4864.0	3839.8	9732.1	5120.1	4095.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	9472	4864	3840	9728	5120	4096	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	1566.9	3199.8	3456.0	1822.2	3455.9	3712.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	1536	3200	3456	1792	3456	3712	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	7151.0	4991.0	2814.9	7406.5	5247.1	3071.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	7168	4992	2816	7424	5248	3072	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	6767.0	3711.4	1919.3	7022.4	3967.5	2175.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	6784	3712	1920	7040	3968	2176	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	2171.6	6144.2	6016.3	2427.0	6400.3	6272.5	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	2176	6144	6016	2432	6400	6272	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	1064.5	3199.3	6528.0	1319.8	3455.4	6784.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	1024	3200	6528	1280	3456	6784	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	4725.5	2047.2	1407.5	4980.9	2303.3	1663.6	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-12516.2	7870.4	5569.8	-11519.6	8869.7	6568.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	4736	2048	1408	4992	2304	1664	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	9576.7	3711.3	4095.3	9832.1	3967.4	4351.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	6381.2	14383.2	16034.6	7377.8	15382.5	17033.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	9600	3712	4096	9856	3968	4352	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	6511.7	2431.5	2559.7	6767.1	2687.6	2815.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	6528	2432	2560	6784	2688	2816	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	12000.7	3583.4	5375.9	12256.1	3839.5	5632.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	12032	3584	5376	12288	3840	5632	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	11619.3	4991.3	2047.5	11874.7	5247.4	2303.5	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	14330.6	19378.6	8049.7	15327.2	20377.9	9048.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	11648	4992	2048	11904	5248	2304	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	9830.2	6656.3	3968.0	10085.6	6912.4	4224.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	9856	6656	3968	10112	6912	4224	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	8852.7	4864.0	7552.7	9107.9	5120.2	7808.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	8832	4864	7552	9088	5120	7808	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	8171.2	3967.4	4351.7	8426.6	4223.6	4607.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	8192	3968	4352	8448	4224	4608	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	4501.4	3071.8	7680.1	4756.7	3328.0	7936.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	4480	3072	7680	4736	3328	7936	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	8852.8	3711.7	3327.7	9108.1	3967.9	3583.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	8832	3712	3328	9088	3968	3584	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	10214.8	4479.0	5887.0	10470.2	4735.2	6143.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	10240	4480	5888	10496	4736	6144	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	1962.9	4991.9	4736.0	2218.2	5248.0	4992.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	1920	4992	4736	2176	5248	4992	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	5645.1	4992.0	3327.9	5900.3	5248.1	3584.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	5632	4992	3328	5888	5248	3584	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	4628.9	4095.9	4607.9	4884.1	4352.0	4864.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	4608	4096	4608	4864	4352	4864	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	3093.5	5376.0	4480.0	3348.8	5632.2	4736.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	3072	5376	4480	3328	5632	4736	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	4879.5	6144.1	4608.0	5134.8	6400.2	4864.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	4864	6144	4608	5120	6400	4864	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	7534.1	4607.3	4991.2	7789.6	4863.4	5247.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-1581.0	17865.3	19527.6	-584.4	18864.6	20526.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	7552	4608	4992	7808	4864	5248	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	5134.8	2815.7	2431.8	5390.1	3071.8	2688.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	5120	2816	2432	5376	3072	2688	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	11746.9	2943.3	3327.4	12002.4	3199.4	3583.5	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	14840.3	11400.7	13040.0	15836.9	12400.0	14038.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	11776	2944	3328	12032	3200	3584	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	5904.6	4863.9	1919.8	6159.9	5120.1	2175.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	5888	4864	1920	6144	5120	2176	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	3105.4	8831.7	2559.7	3360.7	9087.8	2815.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	3072	8832	2560	3328	9088	2816	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	4979.9	3967.7	2815.8	5235.3	4223.9	3071.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	4992	3968	2816	5248	4224	3072	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	4725.6	3839.0	5246.9	4981.0	4095.1	5503.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	4736	3840	5248	4992	4096	5504	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	12128.3	3839.4	3199.4	12383.7	4095.5	3455.6	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	12160	3840	3200	12416	4096	3456	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	5407.3	6783.7	3328.0	5662.6	7039.8	3584.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	5376	6784	3328	5632	7040	3584	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	6295.1	8191.7	2943.7	6550.4	8447.9	3199.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	6272	8192	2944	6528	8448	3200	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	9490.7	2815.6	4992.1	9746.0	3071.8	5248.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	9472	2816	4992	9728	3072	5248	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	6128.5	6528.2	4608.1	6383.9	6784.4	4864.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	6144	6528	4608	6400	6784	4864	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	12296.4	5887.9	6656.0	12551.7	6144.0	6912.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	12288	5888	6656	12544	6144	6912	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	4241.7	3327.8	3071.9	4497.0	3583.9	3328.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	4224	3328	3072	4480	3584	3328	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	7946.0	4095.9	6143.9	8201.3	4352.1	6400.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	7936	4096	6144	8192	4352	6400	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	2090.9	5248.1	7296.6	2346.2	5504.3	7552.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	2048	5248	7296	2304	5504	7552	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	1307.5	3839.8	4224.0	1562.7	4096.0	4480.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	1280	3840	4224	1536	4096	4480	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	13190.3	6272.2	4992.1	13445.6	6528.4	5248.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	13184	6272	4992	13440	6528	5248	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	4597.0	4735.6	3071.6	4852.4	4991.7	3327.7	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	4608	4736	3072	4864	4992	3328	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	9831.9	2175.0	6526.9	10087.3	2431.1	6783.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	9856	2176	6528	10112	2432	6784	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	4496.8	6272.1	4095.9	4752.1	6528.3	4352.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	4480	6272	4096	4736	6528	4352	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	3065.0	6400.1	3583.9	3320.4	6656.3	3840.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	3072	6400	3584	3328	6656	3840	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	10470.3	2047.3	3583.4	10725.8	2303.4	3839.5	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	9871.0	7903.1	14040.6	10867.6	8902.4	15039.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	10496	2048	3584	10752	2304	3840	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	2172.3	1919.2	4863.2	2427.8	2175.3	5119.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-22459.3	7363.3	19040.3	-21462.7	8362.6	20038.6	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	2176	1920	4864	2432	2176	5120	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	7686.2	3199.8	4608.0	7941.5	3455.9	4864.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	7680	3200	4608	7936	3456	4864	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	8810.6	4223.0	2686.9	9066.0	4479.1	2943.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	8832	4224	2688	9088	4480	2944	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	3832.0	4351.0	2814.9	4087.4	4607.1	3071.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	3840	4352	2816	4096	4608	3072	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	7570.9	8575.8	4479.7	7826.2	8831.9	4735.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	7552	8576	4480	7808	8832	4736	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	3111.8	3071.6	1535.3	3367.1	3327.7	1791.5	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	3072	3072	1536	3328	3328	1792	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	9448.9	3583.0	4478.9	9704.3	3839.1	4735.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	9472	3584	4480	9728	3840	4736	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	9987.2	3455.9	3455.7	10242.4	3712.0	3711.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	9984	3456	3456	10240	3712	3712	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	6155.4	2303.7	1791.7	6410.7	2559.8	2047.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	6144	2304	1792	6400	2560	2048	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	3093.5	4992.0	5504.1	3348.7	5248.1	5760.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	3072	4992	5504	3328	5248	5760	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	7563.2	3711.9	3711.8	7818.4	3968.0	3967.9	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	7552	3712	3712	7808	3968	3968	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	2299.4	3071.3	4864.0	2554.8	3327.5	5120.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	2304	3072	4864	2560	3328	5120	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	5657.5	5247.6	9855.9	5912.8	5503.7	10112.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	5632	5248	9856	5888	5504	10112	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	8086.4	6399.9	6528.0	8341.7	6656.0	6784.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	8064	6400	6528	8320	6656	6784	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	10128.6	2943.6	4736.1	10383.9	3199.8	4992.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	10112	2944	4736	10368	3200	4992	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	10468.8	4607.5	3455.5	10724.2	4863.7	3711.7	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	10496	4608	3456	10752	4864	3712	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	6301.1	5376.0	3967.9	6556.4	5632.2	4224.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	6272	5376	3968	6528	5632	4224	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	3831.1	2687.2	2815.5	4086.5	2943.4	3071.7	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	3840	2688	2816	4096	2944	3072	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	3959.7	2687.0	4478.9	4215.1	2943.1	4735.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	3968	2688	4480	4224	2944	4736	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	8426.5	3583.4	5119.9	8681.9	3839.5	5376.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	8448	3584	5120	8704	3840	5376	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	3320.5	3711.6	2175.7	3575.9	3967.8	2431.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	3328	3712	2176	3584	3968	2432	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	6810.8	3071.9	2176.1	7066.1	3328.0	2432.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	6784	3072	2176	7040	3328	2432	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	3225.5	4607.9	4864.0	3480.8	4864.0	5120.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	3200	4608	4864	3456	4864	5120	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	7788.2	1919.5	3455.8	8043.6	2175.6	3712.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	7808	1920	3456	8064	2176	3712	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	2091.0	5248.0	3071.7	2346.3	5504.2	3327.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	2048	5248	3072	2304	5504	3328	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	6938.4	3584.0	7424.0	7193.7	3840.1	7680.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	6912	3584	7424	7168	3840	7680	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	3616.3	2047.3	7296.0	3871.6	2303.4	7552.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	3584	2048	7296	3840	2304	7552	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	4469.3	2943.3	3455.6	4724.8	3199.4	3711.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	4480	2944	3456	4736	3200	3712	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	942.9	4223.8	1151.2	1198.2	4479.9	1407.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	896	4224	1152	1152	4480	1408	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	3192.9	2815.3	5760.1	3448.3	3071.4	6016.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	3200	2816	5760	3456	3072	6016	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	3876.4	6911.8	4224.0	4131.7	7167.9	4480.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	3840	6912	4224	4096	7168	4480	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	8300.0	3711.0	2558.9	8555.4	3967.1	2815.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	8320	3712	2560	8576	3968	2816	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	4980.8	2687.2	1535.5	5236.3	2943.3	1791.6	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	-11524.5	10365.8	6067.3	-10527.9	11365.1	7065.7	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	4992	2688	1536	5248	2944	1792	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	8724.4	3583.9	1664.1	8979.7	3840.0	1920.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	8704	3584	1664	8960	3840	1920	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	4979.9	3711.9	6144.3	5235.3	3968.0	6400.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	4992	3712	6144	5248	3968	6400	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	8171.1	4351.5	1663.2	8426.5	4607.6	1919.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	8192	4352	1664	8448	4608	1920	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	2427.8	4735.0	2302.8	2683.2	4991.1	2559.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	2432	4736	2304	2688	4992	2560	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	7023.4	5375.0	3454.9	7278.8	5631.1	3711.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	7040	5376	3456	7296	5632	3712	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	13700.7	4607.9	5376.2	13956.0	4864.1	5632.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	13696	4608	5376	13952	4864	5632	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	6300.5	4096.0	5632.0	6555.8	4352.1	5888.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	6272	4096	5632	6528	4352	5888	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	9344.7	5120.0	3327.8	9600.0	5376.1	3584.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	9344	5120	3328	9600	5376	3584	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	12679.1	6911.8	6272.0	12934.3	7167.9	6528.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	12672	6912	6272	12928	7168	6528	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	2682.1	6528.1	2687.8	2937.5	6784.2	2944.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	2688	6528	2688	2944	6784	2944	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	8336.6	5759.7	4095.7	8591.9	6015.8	4351.8	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	8320	5760	4096	8576	6016	4352	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0125	20250821151825	9.362	5490.6	4991.7	5888.1	5746.0	5247.8	6144.3	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0125	20261223220532	9.362	5504	4992	5888	5760	5248	6144	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	8979.6	2816.0	6016.0	9234.9	3072.1	6272.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	8960	2816	6016	9216	3072	6272	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	8172.4	3199.3	3327.4	8427.8	3455.4	3583.5	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	911.0	12379.8	13044.8	1907.6	13379.1	14043.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	8192	3200	3328	8448	3456	3584	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0483A	20250521140913	8.64	10128.4	6272.2	4608.0	10383.7	6528.4	4864.2	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0483A	20261223153213	8.64	10112	6272	4608	10368	6528	4864	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	4725.6	5119.0	2302.9	4981.0	5375.1	2559.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	4736	5120	2304	4992	5376	2560	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc1203	20250820131727	9.362	8683.0	3839.3	1919.5	8938.5	4095.4	2175.6	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20260319130212	2.403	2895.5	14874.3	7556.7	3892.1	15873.6	8555.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc1203	20261223201356	9.362	8704	3840	1920	8960	4096	2176	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	9830.4	3711.8	3839.9	10085.8	3967.9	4096.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	9856	3712	3840	10112	3968	4096	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	5490.4	4479.8	3071.8	5745.8	4736.0	3328.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	5504	4480	3072	5760	4736	3328	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0175B	20250521125822	8.64	4769.6	3711.9	3584.0	5024.9	3968.0	3840.1	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0175B	20261223152650	8.64	4736	3712	3584	4992	3968	3840	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0268	20251110183117	8.64	8081.6	5375.7	8191.9	8336.9	5631.8	8448.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0268	20261223214137	8.64	8064	5376	8192	8320	5632	8448	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0257	20250821151750	9.362	2043.9	6656.2	5504.3	2299.3	6912.4	5760.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0257	20261223202814	9.362	2048	6656	5504	2304	6912	5760	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	6793.2	5120.0	3071.8	7048.5	5376.1	3328.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	6784	5120	3072	7040	5376	3328	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0813	20250821151723	9.362	7023.4	4607.0	1406.9	7278.8	4863.1	1663.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0813	20261223203449	9.362	7040	4608	1408	7296	4864	1664	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	6287.4	3839.9	3839.8	6542.6	4096.0	4096.0	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	6272	3840	3840	6528	4096	4096	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	2710.7	4607.9	6784.3	2965.9	4864.1	7040.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
+wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	2688	4608	6784	2944	4864	7040	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
+# end 697

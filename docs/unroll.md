@@ -1,0 +1,51 @@
+# Unrolling: from a scan to one flat strip
+
+The net is the Vesuvius Challenge team's [Winding Surface Model v3](https://huggingface.co/scrollprize/winding_surface_model_v3), weights unchanged. What is ours is everything round it: running it fast, turning its answers into one count of turns for the whole scroll, and laying the sheet flat.
+
+## The way
+
+1. **Read.** The net sees cubes of 192 voxels on four grids, each shifted against the others. For each voxel it says how far round, within one turn, the sheet is. `src/wsm.c` runs it, `tools/uw/uwsync.c` sets the cubes against each other.
+2. **Vote.** The four grids together give pieces of sheet and links between neighbouring sheets: "the next one out is one turn more" (`uw vote`).
+3. **Signs.** The net knows its phase only up to a sign. Along a tree of links one wrong link turns a whole block over, and its ground is lost or laid mirrored. `tools/bench/contest/blocksigns.py` finds the signs again from the pieces themselves; in the worst slab of PHerc0846A more than half of the ground had been turned.
+4. **Count.** All links of the scroll are solved together for whole turn numbers (`tools/uw/uwgraph.c`).
+5. **Lay.** The pieces are laid into one plane with as little stretch as possible (`tools/uw/uwflat.c`). Where two sheets got the same number, only the pieces of one stay (`tools/bench/contest/pick.py`); what cannot be decided becomes a hole and is not guessed.
+6. **Grade and close.** Every place is *trusted*, *likely* or *bridged*: trusted and likely follow the scan, bridged ground is drawn across a gap.
+7. **Look for the impossible.** `tools/uw/geocheck` marks what no papyrus can do: folds sharper than the sheet is thick, triangles that cut one another, turns in the wrong order, ground laid mirrored, a surface where there is no papyrus.
+
+It needs the scroll's centre line. Most are SharpMeow's published ones, looked at on some ten sections each; a few are drawn by eye. Every scroll's settings file says where the line came from and where it is a guess.
+
+## The programs
+
+All in `tools/bench/contest`, for Linux machines with the folders their heads describe:
+
+| program | does | needs |
+|---|---|---|
+| `SCROLL.json`, `SCROLL-umb*.txt` | the settings of each scroll: scan, where the reading stops, centre line and where that came from | |
+| `adapt.py` | makes a scroll's working folder from them | |
+| `run.sh SCROLL LO HI` | reads and votes a run of slabs; goes on after a stop, and a scroll may be cut over several machines | a card; 32 GB of memory beside the boxes |
+| `fromvotes.sh SCROLL LO HI` | solves, counts and lays | no card, many cores |
+| `figs.sh`, `after.sh` | the figures and layers of faults | |
+| `mkpub.sh`, `publish.py` | the published folder and its README | |
+
+`tools/bench/p3` holds the programs under them; they began with PHercParis3 and carry its name.
+`tools/unroll`, `src/spfit.c` (a spiral fit) and `tools/stack` (flat stacks instead of a spiral) are older or other ways. None of the published strips comes from them.
+
+## What came out
+
+Over 18 scrolls and large pieces (`tools/bench/contest/faults.tsv`, 29 December 2026): 130 m of strip. Of the ground on papyrus **41 % is trusted, 52 % likely, 7 % bridged**, by the program's own grades.
+
+How right that is:
+
+- **By fibres.** Papyrus fibres run on along a sheet, so a net that sees fibres can tell when a strip steps to another sheet. On likely ground 0 to 8.5 % of the steps of 3.6 mm end on a wrong sheet, by scroll. On trusted ground of the two scrolls where it was counted apart it was 1 to 4 %.
+- **By links.** Up to .43 of the net's own links (PHerc0813, first version) ask for one turn more than the count gave: turns were lost there.
+- **By shape.** geocheck called 9.5 to 27.5 % of the trusted and likely ground of the first strips impossible in one way or another, most of it small kinks where pieces join.
+- **By hand: nobody has checked a whole strip.** Each published folder's README names its own weak places.
+
+So a strip is good for finding and reading ink, and for training with care. It is not a finished edition of a scroll, and the number of a turn may be off by one from one side of a jump line to the other. The jump lines are published as a layer.
+
+## What did not work
+
+- **A spiral fitted to the whole scroll** by gradient descent lost to the count on both scrolls it was tried on.
+- **Links along fibres** over gaps: right in 96 to 98 % of the cases over gaps cut for the test, but they have a word at too few real gaps, and there they are right in 93 %. See [fibres.md](fibres.md).
+- **A winding net taught on synthetic scrolls** does not yet read real ones as well as v3. The generator is public: https://github.com/SuperOptimizer/synth .
+- **Pressed cores.** Where the sheets are crushed together none of this holds, and the innermost turns of most scrolls are not to be relied on.

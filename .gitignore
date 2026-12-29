@@ -1,0 +1,11 @@
+out/
+dl/
+set/
+.venv/
+__pycache__/
+review/
+data/stos/
+data/strips/
+tools/teach/reg/
+set2/
+set3/

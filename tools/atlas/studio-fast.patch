@@ -1,0 +1,890 @@
+diff --git a/examples/inksdk.c b/examples/inksdk.c
+index 50594ee..ec58117 100644
+--- a/examples/inksdk.c
++++ b/examples/inksdk.c
+@@ -21,7 +21,13 @@
+                            window a pixel); fewer windows a pixel, the same blend
+        --shift N           the volume from its row N and column N on: the same surface under another window grid (how far a map
+                            depends on the grid is what a longer stride's difference is judged against)
++       --ask FILE          studio: the volume holds pieces side by side, rectangles with a row or column of 0 or more between them.
++                           FILE is u8 [H][W]: 0 between pieces, 1 a piece's pixel, 2 a pixel that is wanted. Each piece gets
++                           windows of its own, whole inside it; those whose crop holds no 2 are not run. valid.u8: what was read
+        --out DIR           forward.f32 / reverse.f32 / mean.f32 / valid.u8 ([H][W])
++       --u8                with --out: forward.u8 / reverse.u8 / mean.u8 in place of all those: 1 + 254 p rounded, 0 not read
++       --jobs FILE         volumes one after another, the net loaded and built once: a line each, "FILE D H W OUT [ASK]" (-: stdin,
++                           as they come); a line each on stdout, "inksdk: done OUT .." or "inksdk: failed OUT: why"
+        --ref DIR           compare with DIR's forward.f32 / reverse.f32 (the SDK's maps, tools: inksdk_ref.py)
+        --tiles DIR         instead of the pipeline: the net on DIR/tiles_x.f32 ([n][depth][tile][tile], prepared) against
+                            DIR/tiles_y.f32 ([n][tile][tile] probabilities)
+@@ -215,7 +221,7 @@ static void *crop_blend(void *v)
+ /* The map when every crop of C x C px is inferred alone: the tile holds the crop in its middle and zeros or the crop's own
+    mirror image around it, so no value from outside the crop reaches the net or its normalisation. Returns the crops run. */
+ static int64_t infer_crops(ink_model *m, const ink_profile *p, const uint8_t *vol, int64_t D, int64_t H, int64_t W, int dir, int64_t C,
+-                           int64_t S, int mirror, float *out)
++                           int64_t S, int mirror, float *out, uint8_t *valid)
+ {
+     const int64_t T = p->tile, tv = (int64_t)p->depth * T * T, P = H * W, B = ink_model_batch(m);
+     crop_run r = {.m = m, .vol = vol, .D = D, .H = H, .W = W, .C = C, .S = S, .T = T, .B = B, .tv = tv, .dir = dir, .mirror = mirror, .out = out,
+@@ -243,7 +249,7 @@ static int64_t infer_crops(ink_model *m, const ink_profile *p, const uint8_t *vo
+         if (!k) break;
+     }
+     pthread_join(rt, nullptr), pthread_join(bt, nullptr);
+-    for (int64_t i = 0; i < P; i++) out[i] = r.w[i] > 0 ? out[i] / r.w[i] : 0;
++    for (int64_t i = 0; i < P; i++) out[i] = r.w[i] > 0 ? out[i] / r.w[i] : 0, valid[i] |= r.w[i] > 0;
+     if (nst > 1) printf("inksdk: after the first step: %.2f ms a crop (net %.2f), %lld steps\n", (ink_now() - t1) * 1e3 / (double)(n - n1), tnet * 1e3 / (double)(n - n1), (long long)nst);
+     for (int i = 0; i < CROP_SLOTS; i++) free(r.s[i].x), free(r.s[i].y), free(r.s[i].cy), free(r.s[i].cx);
+     free(r.w);
+@@ -274,11 +280,69 @@ static void compare(const char *what, const float *a, const float *b, int64_t n)
+            bad ? ", NaN" : "");
+ }
+ 
++/* the maps of one volume, as --out and --u8 say */
++static void put_maps(const char *out, int u8, int dir, int64_t H, int64_t W, const float *fwd, const float *rev, const uint8_t *valid)
++{
++    const size_t n = (size_t)(H * W);
++    float *mean = dir == INK_BOTH ? malloc(sizeof(float) * n) : nullptr;
++    for (size_t i = 0; mean && i < n; i++) mean[i] = (fwd[i] + rev[i]) / 2;
++    const float *f[3] = {dir & 1 ? fwd : nullptr, dir & 2 ? rev : nullptr, mean};
++    static const char *const nm[2][3] = {{"forward.f32", "reverse.f32", "mean.f32"}, {"forward.u8", "reverse.u8", "mean.u8"}};
++    uint8_t *q = u8 ? malloc(n) : nullptr;
++    for (int d = 0; d < 3; d++) {
++        if (!f[d]) continue;
++        if (!u8) { writef(out, nm[0][d], f[d], sizeof(float) * n); continue; }
++        for (size_t i = 0; i < n; i++) q[i] = valid[i] ? (uint8_t)nearbyintf(fminf(fmaxf(1 + 254 * f[d][i], 1), 255)) : 0;
++        writef(out, nm[1][d], q, n);
++    }
++    if (!u8) writef(out, "valid.u8", valid, n);
++    free(mean), free(q);
++}
++/* --jobs: volumes one after another with one loaded net and one built program. A line a volume, "FILE D H W OUT [ASK]"; a line of
++   answer each, on stdout: "inksdk: done OUT ..." or "inksdk: failed OUT: why", and on with the next */
++typedef struct { int64_t C, S; int mirror; } crop_opt;   /* --crop, --cstride, --cfill; C 0: whole */
++static int run_jobs(ink_model *m, const ink_profile *p, const char *list, int dir, int u8, crop_opt cr)
++{
++    FILE *f = strcmp(list, "-") ? fopen(list, "r") : stdin;
++    if (!f) return fprintf(stderr, "inksdk: cannot read %s\n", list), 1;
++    char l[4096], volf[1024], out[1024], askf[1024];
++    int bad = 0;
++    while (fgets(l, sizeof l, f)) {
++        long long D = 0, H = 0, W = 0;
++        const int k = sscanf(l, "%1023s %lld %lld %lld %1023s %1023s", volf, &D, &H, &W, out, askf);
++        if (k < 1 || volf[0] == '#') continue;
++        const double t0 = ink_now();
++        const char *why = nullptr;
++        int64_t len = 0, la = 0, nc = 0;
++        uint8_t *vol = nullptr, *ask = nullptr, *valid = nullptr;
++        float *fwd = nullptr, *rev = nullptr;
++        if (k < 5 || D < 1 || H < 1 || W < 1) why = "not FILE D H W OUT [ASK]", k < 5 ? (void)snprintf(out, sizeof out, "?") : (void)0;
++        else if (vol = readall(volf, &len), !vol || len != D * H * W) why = "the volume's file does not hold D H W bytes";
++        else if (k > 5 && (ask = readall(askf, &la), !ask || la != H * W || p->fam != INK_STUDIO || cr.C)) why = "ASK: u8 [H][W], studio, without --crop";
++        else {
++            const size_t n = (size_t)(H * W);
++            fwd = calloc(n, sizeof(float)), rev = calloc(n, sizeof(float)), valid = calloc(n, 1);
++            if (p->fam == INK_STUDIO) ink_studio_ask(ask);
++            for (int d = 1; d <= 2 && cr.C; d++)
++                if (dir & d) nc += infer_crops(m, p, vol, D, H, W, d, cr.C, cr.S, cr.mirror, d == 1 ? fwd : rev, valid);
++            if (!cr.C && ink_infer(m, vol, D, H, W, dir, fwd, rev, valid) < 0) why = "the net failed";
++            else put_maps(out, u8, dir, H, W, fwd, rev, valid);
++        }
++        const ink_stats s = ink_last_stats();
++        if (why) printf("inksdk: failed %s: %s\n", out, why), bad = 1;
++        else if (cr.C) printf("inksdk: done %s %lld crops: %.2f with the files\n", out, (long long)nc, ink_now() - t0);
++        else printf("inksdk: done %s %lld tiles in %lld steps: %.2f s, %.2f with the files\n", out, (long long)s.tiles, (long long)s.steps, s.step_s + s.host_s, ink_now() - t0);
++        fflush(stdout);
++        free(vol), free(ask), free(fwd), free(rev), free(valid);
++    }
++    if (f != stdin) fclose(f);
++    return bad;
++}
+ int main(int argc, char **argv)
+ {
+     if (argc < 2 || ((!strcmp(argv[1], "run") || !strcmp(argv[1], "train")) && argc < 3)) {
+         fprintf(stderr, "usage: inksdk list | run PROFILE [--models DIR | --ckpt PATH] (--vol F D H W | --zarr P --box z y x d h w)\n"
+-                        "       [--dir f|r|b] [--batch N] [--out DIR] [--ref DIR] [--tiles DIR] [--bench N] [--float] [--tta N] [--prec mixed|16bit]\n");
++                        "       [--dir f|r|b] [--batch N] [--out DIR] [--ref DIR] [--tiles DIR] [--bench N] [--float] [--tta N] [--prec mixed|16bit] [--ask FILE] [--u8] [--jobs FILE|-]\n");
+         return 2;
+     }
+     if (!strcmp(argv[1], "list")) {
+@@ -309,9 +373,9 @@ int main(int argc, char **argv)
+     p = &pt;
+     const char *models = nullptr, *ckpt = nullptr, *volf = nullptr, *zarr = nullptr, *out = nullptr, *ref = nullptr, *tiles = nullptr;
+     int64_t D = 0, H = 0, W = 0, box[6] = {0};
+-    int dir = p->direction, batch = 0, bench = 0, steps = 100, warmup = -1, tta = 1, mirror = 0, autodir = 0, offsets = 0;
++    int dir = p->direction, batch = 0, bench = 0, steps = 100, warmup = -1, tta = 1, mirror = 0, autodir = 0, offsets = 0, u8 = 0;
+     int64_t crop = 0, cstride = 0, shift = 0;
+-    const char *labf = nullptr, *over = nullptr, *maskf = nullptr, *save = nullptr, *prec = nullptr;
++    const char *labf = nullptr, *over = nullptr, *maskf = nullptr, *save = nullptr, *prec = nullptr, *askf = nullptr, *jobs = nullptr;
+     double lr = 0;
+     for (int i = 3; i < argc; i++) {
+         if (!strcmp(argv[i], "--models") && i + 1 < argc) models = argv[++i];
+@@ -337,6 +401,9 @@ int main(int argc, char **argv)
+         else if (!strcmp(argv[i], "--float")) ink_set_float_maps(1);
+         else if (!strcmp(argv[i], "--tta") && i + 1 < argc) tta = atoi(argv[++i]);
+         else if (!strcmp(argv[i], "--crop") && i + 1 < argc) crop = atoll(argv[++i]);
++        else if (!strcmp(argv[i], "--ask") && i + 1 < argc) askf = argv[++i];
++        else if (!strcmp(argv[i], "--u8")) u8 = 1;
++        else if (!strcmp(argv[i], "--jobs") && i + 1 < argc) jobs = argv[++i];
+         else if (!strcmp(argv[i], "--cstride") && i + 1 < argc) cstride = atoll(argv[++i]);
+         else if (!strcmp(argv[i], "--cfill") && i + 1 < argc) mirror = argv[++i][0] == 'm';
+         else if (!strcmp(argv[i], "--labels") && i + 1 < argc) labf = argv[++i];
+@@ -349,6 +416,8 @@ int main(int argc, char **argv)
+     }
+     if (prec && ((p->fam != INK_STUDIO && p->fam != INK_READER5) || (strcmp(prec, "mixed") && strcmp(prec, "16bit") && (p->fam != INK_READER5 || strcmp(prec, "fast")))))
+         return fprintf(stderr, "inksdk: --prec: mixed or 16bit, the studio profiles and reader5 only (reader5: fast too)\n"), 2;
++    if (crop < 0 || crop > p->tile) return fprintf(stderr, "inksdk: --crop %lld: 1 to the tile (%d)\n", (long long)crop, p->tile), 2;
++    if (crop && cstride <= 0) cstride = crop > 1 ? crop / 2 : 1;
+     if ((autodir || offsets) && p->fam != INK_READER5) return fprintf(stderr, "inksdk: --dir auto, --offsets: reader5 only\n"), 2;
+     /* (canonical_2um and gambiarra read forward only: their library pipelines fill the reversed map with zeros, which scored as AUC .500) */
+     if ((p->fam == INK_CANONICAL || p->fam == INK_GAMBIARRA) && !strcmp(argv[1], "run") && dir & INK_REVERSE) {
+@@ -392,6 +461,14 @@ int main(int argc, char **argv)
+         return 0;
+     }
+ 
++    if (jobs) {
++        if (strcmp(argv[1], "run") || tta != 1 || autodir || offsets || shift || bench) return fprintf(stderr, "inksdk: --jobs: run, with --dir f, r or b, --u8, --float and --crop alone\n"), 2;
++        setvbuf(stdout, nullptr, _IOLBF, 1 << 16);
++        printf("inksdk: ready\n"), fflush(stdout);
++        const int r = run_jobs(m, p, jobs, dir, u8, (crop_opt){crop, cstride, mirror});
++        ink_model_free(m);
++        return r;
++    }
+     uint8_t *vol = nullptr;
+     if (volf) {
+         int64_t len = 0;
+@@ -458,19 +535,23 @@ int main(int argc, char **argv)
+     float *fwd = calloc((size_t)(H * W), sizeof(float)), *rev = calloc((size_t)(H * W), sizeof(float));
+     uint8_t *valid = calloc((size_t)(H * W), 1);
+     if (crop) {
+-        if (crop > p->tile) { fprintf(stderr, "inksdk: --crop %lld over the tile (%d)\n", (long long)crop, p->tile); return 2; }
+-        if (cstride <= 0) cstride = crop / 2;
+         const double tc = ink_now();
+         int64_t n = 0;
+         for (int d = 1; d <= 2; d++)
+-            if (dir & d) n += infer_crops(m, p, vol, D, H, W, d, crop, cstride, mirror, d == 1 ? fwd : rev);
++            if (dir & d) n += infer_crops(m, p, vol, D, H, W, d, crop, cstride, mirror, d == 1 ? fwd : rev, valid);
+         printf("inksdk: %lld crops of %lld px, every %lld, fill %s: %.2f s\n", (long long)n, (long long)crop, (long long)cstride,
+                mirror ? "mirror" : "0", ink_now() - tc);
+-        if (out && dir & 1) writef(out, "forward.f32", fwd, sizeof(float) * (size_t)(H * W));
+-        if (out && dir & 2) writef(out, "reverse.f32", rev, sizeof(float) * (size_t)(H * W));
++        if (out) put_maps(out, u8, dir, H, W, fwd, rev, valid);
+         ink_model_free(m);
+         return n > 0 ? 0 : 1;
+     }
++    uint8_t *askv = nullptr;
++    if (askf) {
++        int64_t len = 0;
++        askv = readall(askf, &len);
++        if (!askv || len != H * W || p->fam != INK_STUDIO || tta != 1) { fprintf(stderr, "inksdk: --ask: u8 [%lld][%lld], studio, without --tta\n", (long long)H, (long long)W); return 2; }
++        ink_studio_ask(askv);
++    }
+     if (tta != 1 && tta != 2 && tta != 4 && tta != 8) { fprintf(stderr, "inksdk: --tta 1, 2, 4 or 8\n"); return 2; }
+     if (autodir) {
+         double sc[2];
+@@ -500,16 +581,9 @@ int main(int argc, char **argv)
+     qsort(bt, (size_t)bench, sizeof *bt, cmp_dbl);
+     if (bench) printf("inksdk: bench %s: fastest of %d %.3f s (%.1f tiles/s), median %.3f s\n", p->id, bench, best, (double)s.tiles / best, (bt[(bench - 1) / 2] + bt[bench / 2]) / 2);
+     free(bt);
+-    float *mean = malloc(sizeof(float) * (size_t)(H * W));
+-    for (int64_t i = 0; i < H * W; i++) mean[i] = (fwd[i] + rev[i]) / 2;
+-    if (out) {
+-        if (dir & 1) writef(out, "forward.f32", fwd, sizeof(float) * (size_t)(H * W));
+-        if (dir & 2) writef(out, "reverse.f32", rev, sizeof(float) * (size_t)(H * W));
+-        if (dir == INK_BOTH) writef(out, "mean.f32", mean, sizeof(float) * (size_t)(H * W));
+-        writef(out, "valid.u8", valid, (size_t)(H * W));
+-        for (int d = 0; d < 2; d++)
+-            if (off[d] && dir & 1 << d) writef(out, d ? "reverse_offset.f32" : "forward_offset.f32", off[d], sizeof(float) * (size_t)(H * W));
+-    }
++    if (out) put_maps(out, u8, dir, H, W, fwd, rev, valid);
++    for (int d = 0; d < 2 && out && !u8; d++)
++        if (off[d] && dir & 1 << d) writef(out, d ? "reverse_offset.f32" : "forward_offset.f32", off[d], sizeof(float) * (size_t)(H * W));
+     if (ref)
+         for (int d = 1; d <= 2; d++) {
+             if (!(dir & d)) continue;
+diff --git a/include/nt_ink.h b/include/nt_ink.h
+index 8bb48cc..d27ad71 100644
+--- a/include/nt_ink.h
++++ b/include/nt_ink.h
+@@ -67,6 +67,9 @@ int64_t ink_infer(ink_model *, const uint8_t *vol, int64_t D, int64_t H, int64_t
+    added where they overlap, divide to the whole volume's map (examples/inksurf.c). Families: canonical, hecate, ink9um, dino3d, reader5
+    (ink_has_sums); H and W at least a window. */
+ void ink_set_sums(float *num, float *den);
++/* studio: the volume of the next ink_infer calls holds pieces side by side; u8 [H][W], 0 between them, 1 a piece's pixel, 2 one that
++   is wanted (each piece its own windows, whole inside it, those that reach no 2 not run); null: one surface again */
++void ink_studio_ask(const uint8_t *ask);
+ int ink_has_sums(const ink_profile *);
+ 
+ /* reader5: beside the maps, ink_infer's focus offsets: how far, in layers of the order read, the sheet lies past the middle layer;
+diff --git a/lib/ink_studio.c b/lib/ink_studio.c
+index 8e7c50d..a0a24bf 100644
+--- a/lib/ink_studio.c
++++ b/lib/ink_studio.c
+@@ -36,6 +36,44 @@ static nt gns(nt x, const char *pre)   /* norm(c) + SiLU */
+     const int c = (int)nt_dim(x, 1);
+     return nt_silu(ink_gn(x, pre, gcd(32, c), 1e-5));
+ }
++static int INFER;          /* building an inference step (forward) */
++static nt sl1(nt v, int64_t lo, int64_t hi) { return nt_slice(v, (int64_t[]){lo}, (int64_t[]){hi}); }
++/* a group norm's mean and variance [N][G][1], and the norm from them with channels lo .. of the gain and bias g, b (nt_group_norm's terms) */
++typedef struct { nt m, q; } gstat;
++static gstat gn_stat(nt x, int64_t G)
++{
++    nt v = ink_rs(x, 3, nt_dim(x, 0), G, (int64_t)-1), m = nt_mean(v, 4, 1);
++    return (gstat){m, nt_mean(nt_square(nt_sub(v, m)), 4, 1)};
++}
++static nt gn_of(nt x, gstat s, nt g, nt b)
++{
++    nt y = nt_mul(nt_sub(ink_rs(x, 3, nt_dim(x, 0), nt_dim(s.m, 1), (int64_t)-1), s.m), nt_rsqrt(nt_adds(s.q, 1e-5)));
++    y = ink_rs(y, 5, nt_dim(x, 0), nt_dim(x, 1), nt_dim(x, 2), nt_dim(x, 3), nt_dim(x, 4));
++    return nt_silu(nt_add(nt_mul(y, ink_chanv(g, 5)), ink_chanv(b, 5)));
++}
++/* norm(c) + SiLU of the concat of a and the skip s, w channels each, a part at a time: a group lies within one part, so its mean and
++   variance are the part's. a's are summed by the conv that writes it; s's are the norm's before the down conv (ss, F groups), of
++   groups as large or half as large, two of which give a group's. The concat's own took two passes over all of it. Inference;
++   INK_STUDIO_CATGN=0: the concat's own */
++static int catgn(int64_t w, int64_t *H, int64_t *F)
++{
++    const char *e = getenv("INK_STUDIO_CATGN");
++    const int64_t per = 2 * w / gcd(32, (int)(2 * w));
++    *H = w / per, *F = gcd(32, (int)w);
++    return INFER && w % per == 0 && *F % *H == 0 && !(e && !strcmp(e, "0"));
++}
++static nt gns_cat(nt a, nt s, gstat ss, const char *pre)
++{
++    const int64_t w = nt_dim(s, 1), N = nt_dim(s, 0);
++    int64_t H, F;
++    if (nt_dim(a, 1) != w || !catgn(w, &H, &F)) return gns(ink_cat2(a, s, 1), pre);
++    nt g = ink_P1(2 * w, -1, "%s.weight", pre), b = ink_P1(2 * w, 0, "%s.bias", pre);
++    if (F != H) {
++        nt m = ink_rs(ss.m, 3, N, H, F / H), q = ink_rs(ss.q, 3, N, H, F / H);
++        ss.m = nt_mean(m, 4, 1), ss.q = nt_mean(nt_add(q, nt_square(nt_sub(m, ss.m))), 4, 1);
++    }
++    return ink_cat2(gn_of(a, gn_stat(a, H), sl1(g, 0, w), sl1(b, 0, w)), gn_of(s, ss, sl1(g, w, 2 * w), sl1(b, w, 2 * w)), 1);
++}
+ static nt conv3(nt x, const char *pre, int64_t co, const int *s)
+ {
+     return ink_conv(x, pre, co, (int[]){3, 3, 3}, s ? s : (int[]){1, 1, 1}, (int[]){1, 1, 1}, 0);
+@@ -64,12 +102,17 @@ static nt logits(ink_model *m, nt x)   /* [B][1][H][W] */
+     const int64_t D = nt_dim(x, 2);
+     char nm[96];
+     nt y = conv3(x, "stem", w[0], nullptr), skip[4];
++    gstat ss[5] = {0};
+     for (int i = 0; i < 5; i++) {
+         for (int b = 0; b < cnt[i]; b++) snprintf(nm, sizeof nm, "enc.%d.%d", i, b), y = resblock(y, nm, DROPS[i]);
+         if (i < 4) {
+             skip[i] = y;
+             snprintf(nm, sizeof nm, "down.%d.0", i);
+-            y = gns(y, nm);
++            int64_t H, F;
++            if (catgn(w[i], &H, &F)) {
++                const gstat s = ss[i] = gn_stat(y, F);
++                y = gn_of(y, s, ink_P1(w[i], -1, "%s.weight", nm), ink_P1(w[i], 0, "%s.bias", nm));
++            } else y = gns(y, nm);
+             snprintf(nm, sizeof nm, "down.%d.2", i);
+             y = conv3(y, nm, w[i + 1], (int[]){i == 0 ? 1 : 2, 2, 2});
+         }
+@@ -79,9 +122,8 @@ static nt logits(ink_model *m, nt x)   /* [B][1][H][W] */
+         y = nt_upsample_linear(y, (int64_t[]){nt_dim(s, 2), nt_dim(s, 3), nt_dim(s, 4)}, 0);
+         snprintf(nm, sizeof nm, "up.%d", j);
+         y = ink_conv(y, nm, w[3 - j], (int[]){1, 1, 1}, nullptr, nullptr, 0);
+-        y = ink_cat2(y, s, 1);
+         snprintf(nm, sizeof nm, "fuse.%d.0", j);
+-        y = gns(y, nm);
++        y = gns_cat(y, s, ss[3 - j], nm);
+         snprintf(nm, sizeof nm, "fuse.%d.2", j);
+         y = ink_conv(y, nm, w[3 - j], (int[]){1, 1, 1}, nullptr, nullptr, 0);
+         for (int b = 0; b < dc[j]; b++) snprintf(nm, sizeof nm, "dec.%d.%d", j, b), y = resblock(y, nm, DROPS[3 - j]);
+@@ -92,7 +134,9 @@ static nt logits(ink_model *m, nt x)   /* [B][1][H][W] */
+ }
+ static nt forward(ink_model *m, nt x)
+ {
++    INFER = 1;
+     nt y = logits(m, x);
++    INFER = 0;
+     return ink_rs(nt_sigmoid(y), 3, nt_dim(y, 0), nt_dim(y, 2), nt_dim(y, 3));
+ }
+ 
+@@ -133,15 +177,15 @@ static int64_t reflect(int64_t l, int64_t L)   /* numpy's reflect padding of an
+ typedef struct {
+     const uint8_t *vol;
+     int64_t H, W, z0;
+-    int d, hann, nx, T, K;
+-    const int64_t *ys, *xs, *todo;
++    int d, hann, T, K;
++    const int64_t (*at)[2];   /* a window's crop (its central K x K) begins at row, column */
+     const float *kw;
+     float *res, *wt;
+ } job;
+ static void prep_tile(void *v, int64_t i, float *xi)
+ {
+     const job *j = v;
+-    const int64_t H = j->H, W = j->W, y0 = j->ys[j->todo[i] / j->nx] - OFF, x0 = j->xs[j->todo[i] % j->nx] - OFF;
++    const int64_t H = j->H, W = j->W, y0 = j->at[i][0] - OFF, x0 = j->at[i][1] - OFF;
+     const int T = j->T;
+     int64_t *const ry = malloc(sizeof *ry * (size_t)(2 * T)), *const rx = ry + T;
+     for (int pass = 0; pass < 2; pass++) {   /* the window's rows / columns in the image, reflected in the crop */
+@@ -162,7 +206,7 @@ static void prep_tile(void *v, int64_t i, float *xi)
+ static void blend_tile(void *v, int64_t i, const float *prob)
+ {
+     const job *j = v;
+-    const int64_t y0 = j->ys[j->todo[i] / j->nx], x0 = j->xs[j->todo[i] % j->nx];
++    const int64_t y0 = j->at[i][0], x0 = j->at[i][1];
+     const int T = j->T, K = j->K;
+     for (int y = 0; y < K && y0 + y < j->H; y++)
+         for (int x = 0; x < K && x0 + x < j->W; x++) {
+@@ -172,6 +216,66 @@ static void blend_tile(void *v, int64_t i, const float *prob)
+             else j->res[o] = q;
+         }
+ }
++/* ink_studio_ask: pieces laid side by side in one volume (nothing need lie between them but one row or column of 0), and which of
++   their pixels are wanted: u8 [H][W], 0 between pieces, 1 a piece's pixel, 2 one that is wanted. A piece is a rectangle; each has
++   its own windows, all whole inside it, and those whose central crop holds no wanted pixel are not run. */
++static const uint8_t *ask_map;
++void ink_studio_ask(const uint8_t *ask) { ask_map = ask; }
++/* where the crops of a side of n pixels begin: at 128 the author's step and one flush with the end; larger windows as few as lie at
++   most st apart, spread evenly (their overlaps so are as wide as they can be). The count; none where the side is shorter than a window */
++static int ask_places(int64_t n, int T, int st, int64_t *at)
++{
++    int c = 0;
++    if (n < T) return 0;
++    if (T == 128) {
++        for (int64_t v = 0; v < n - T; v += st) at[c++] = v;
++        at[c++] = n - T;
++        return c;
++    }
++    const int64_t k = (n - T + st - 1) / st;
++    for (int64_t i = 0; i <= k; i++) at[c++] = k ? ((n - T) * i + k / 2) / k : 0;
++    return c;
++}
++static int64_t ask_windows(const uint8_t *ask, int64_t H, int64_t W, int T, int st, int64_t (**out)[2])
++{
++    int64_t (*at)[2] = nullptr, n = 0, cap = 0, small = 0, *ys = malloc(sizeof *ys * (size_t)(H / st + W / st + 6)), *xs = ys + H / st + 3;
++    const int K = T - 2 * OFF;
++    for (int64_t y = 0; y < H; y++)
++        for (int64_t x = 0; x < W; x++) {
++            if (!ask[y * W + x]) continue;
++            const uint8_t *z = memchr(ask + y * W + x, 0, (size_t)(W - x));
++            const int64_t w = z ? z - (ask + y * W + x) : W - x;
++            if (y && ask[(y - 1) * W + x]) { x += w; continue; }   /* (a row of a piece begun above) */
++            int64_t h = 1;
++            while (y + h < H && ask[(y + h) * W + x]) h++;
++            for (int64_t r = y - 1; r <= y + h; r++) {   /* (a rectangle, and alone) */
++                if (r < 0 || r >= H) continue;
++                const uint8_t *q = ask + r * W;
++                const int in = r >= y && r < y + h, edge = (x && q[x - 1]) || (x + w < W && q[x + w]);
++                if (in ? edge || memchr(q + x, 0, (size_t)w) != nullptr : memchr(q + x, 1, (size_t)w) || memchr(q + x, 2, (size_t)w)) {
++                    fprintf(stderr, "ink: studio: the piece at row %lld, column %lld (%lld x %lld) is no rectangle with 0 around it (row %lld)\n", (long long)y, (long long)x, (long long)h, (long long)w, (long long)r);
++                    free(ys), free(at);
++                    return -1;
++                }
++            }
++            const int cy = ask_places(h, T, st, ys), cx = ask_places(w, T, st, xs);
++            small += !cy || !cx;
++            for (int i = 0; i < cy; i++)
++                for (int j = 0; j < cx; j++) {
++                    const int64_t y0 = y + ys[i] + OFF, x0 = x + xs[j] + OFF;
++                    int any = 0;
++                    for (int r = 0; r < K && !any; r++) any = memchr(ask + (y0 + r) * W + x0, 2, (size_t)K) != nullptr;
++                    if (!any) continue;
++                    if (n == cap) at = realloc(at, sizeof *at * (size_t)(cap = cap ? 2 * cap : 1024));
++                    at[n][0] = y0, at[n++][1] = x0;
++                }
++            x += w;
++        }
++    if (small) fprintf(stderr, "ink: studio: %lld piece(s) smaller than a window (%d) not read\n", (long long)small, T);
++    free(ys);
++    *out = at;
++    return n;
++}
+ static int64_t infer(ink_model *m, const uint8_t *vol, int64_t D, int64_t H, int64_t W, int dir, float *fwd, float *rev, uint8_t *valid)
+ {
+     if (D < PL) { fprintf(stderr, "ink: studio needs %d layers\n", PL); return -1; }
+@@ -180,11 +284,13 @@ static int64_t infer(ink_model *m, const uint8_t *vol, int64_t D, int64_t H, int
+     uint8_t *ok = calloc((size_t)(H * W), 1);
+     for (int64_t z = z0; z < z0 + PL; z++)
+         for (int64_t i = 0; i < H * W; i++) ok[i] |= vol[z * H * W + i] != 0;
++    const int hann = st != K;
++    int64_t (*at)[2] = nullptr, nt_ = 0;
++    if (ask_map && (nt_ = ask_windows(ask_map, H, W, T, st, &at)) < 0) { free(ok); return -1; }
+     /* window starts: range(0, n, stride) and n - crop (hann), sorted, unique */
+     int64_t *ys = malloc(sizeof(int64_t) * (size_t)(H / st + 3)), *xs = malloc(sizeof(int64_t) * (size_t)(W / st + 3));
+     int ny = 0, nx = 0;
+-    const int hann = st != K;
+-    for (int pass = 0; pass < 2; pass++) {
++    for (int pass = 0; pass < 2 && !ask_map; pass++) {
+         const int64_t n = pass ? W : H, last = n - K > 0 ? n - K : 0;
+         int64_t *s = pass ? xs : ys;
+         int c = 0;
+@@ -198,12 +304,15 @@ static int64_t infer(ink_model *m, const uint8_t *vol, int64_t D, int64_t H, int
+         else ny = c;
+     }
+     /* the windows whose central 96 px reach a pixel of the output (ok): the others' values are used nowhere */
+-    int64_t *todo = malloc(sizeof(int64_t) * (size_t)((int64_t)ny * nx)), nt_ = 0;
++    const int inner = getenv("INK_STUDIO_INNER") != nullptr;
++    if (!ask_map) at = malloc(sizeof *at * (size_t)((int64_t)ny * nx));
+     for (int64_t i = 0; i < (int64_t)ny * nx; i++) {
+         const int64_t y0 = ys[i / nx], x0 = xs[i % nx];
+         int any = 0;
+         for (int64_t y = y0; y < y0 + K && y < H && !any; y++) any = memchr(ok + y * W + x0, 1, (size_t)(x0 + K < W ? K : W - x0)) != nullptr;
+-        if (any) todo[nt_++] = i;
++        /* INK_STUDIO_INNER=1: patches laid side by side with nothing between them: only the windows that lie whole inside one */
++        if (any && inner) any = y0 >= OFF && x0 >= OFF && y0 - OFF + T <= H && x0 - OFF + T <= W && ok[(y0 - OFF) * W + x0 - OFF] && ok[(y0 - OFF) * W + x0 - OFF + T - 1] && ok[(y0 - OFF + T - 1) * W + x0 - OFF] && ok[(y0 - OFF + T - 1) * W + x0 - OFF + T - 1];
++        if (any) at[nt_][0] = y0, at[nt_++][1] = x0;
+     }
+     float *kw = malloc(sizeof(float) * (size_t)(K * K)), *k1 = malloc(sizeof(float) * (size_t)K);
+     const double V = T == 128 ? K / 2. : K - st;   /* (the ramp at each end: at 128 the author's, half the crop whatever the stride) */
+@@ -218,12 +327,17 @@ static int64_t infer(ink_model *m, const uint8_t *vol, int64_t D, int64_t H, int
+         float *out = d == 1 ? fwd : rev;
+         if (!(dir & d) || !out) continue;
+         memset(res, 0, sizeof(float) * (size_t)(H * W)), memset(wt, 0, sizeof(float) * (size_t)(H * W));
+-        ink_run_piped(m, nt_, prep_tile, blend_tile, &(job){vol, H, W, z0, d, hann, nx, T, K, ys, xs, todo, kw, res, wt});
++        ink_run_piped(m, nt_, prep_tile, blend_tile, &(job){vol, H, W, z0, d, hann, T, K, at, kw, res, wt});
+         for (int64_t i = 0; i < H * W; i++)
+-            out[i] = !ok[i] ? 0.0f : hann ? (wt[i] > 0 ? res[i] / fmaxf(wt[i], 1e-12f) : 0.0f) : res[i];
++            out[i] = !ok[i] && !ask_map ? 0.0f : hann ? (wt[i] > 0 ? res[i] / fmaxf(wt[i], 1e-12f) : 0.0f) : res[i];
+     }
+     if (valid) memcpy(valid, ok, (size_t)(H * W));
+-    free(todo), free(ok), free(ys), free(xs), free(res), free(wt), free(kw), free(k1);
++    if (valid && ask_map) {   /* (what the windows' crops covered) */
++        memset(valid, 0, (size_t)(H * W));
++        for (int64_t i = 0; i < nt_; i++)
++            for (int y = 0; y < K; y++) memset(valid + (at[i][0] + y) * W + at[i][1], 1, (size_t)K);
++    }
++    free(at), free(ok), free(ys), free(xs), free(res), free(wt), free(kw), free(k1);
+     return nt_ * (((dir & 1) && fwd) + ((dir & 2) && rev));
+ }
+ 
+diff --git a/src/ckpt.c b/src/ckpt.c
+index 7202c08..0f37dee 100644
+--- a/src/ckpt.c
++++ b/src/ckpt.c
+@@ -7,12 +7,17 @@
+ #include <string.h>
+ #include <dirent.h>
+ #include <errno.h>
++#include <fcntl.h>
++#include <pthread.h>
+ #include <signal.h>
+ #include <sys/stat.h>
+ #include <unistd.h>
+ #include <zstd.h>
+ #include "nwc.h"
+ 
++void nwc_param_take(nt_node *p, float *h);   /* (jit.h, whose names clash with some here) */
++int nwc_threads(void);
++
+ static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "checkpoints are little-endian on disk");
+ 
+ /* the persistent tensors in creation order */
+@@ -52,7 +57,8 @@ static void apply(const char *path, int n, entry *e)
+             nwc_fail("checkpoint %s: tensor '%s' has a different shape (the program's is %s)", path, e[i].name, nwc_shape_str(p, b, sizeof b));
+         }
+         used[hit] = 1;
+-        nt_param_set(p, e[i].data);
++        if (p->dt == NT_F32) nwc_param_take(p, e[i].data), e[i].data = nullptr;   /* (its memory becomes the parameter's: no copy) */
++        else nt_param_set(p, e[i].data);
+     }
+     if (skip > 3) fprintf(stderr, "nwc: %s: skipping %d more unknown tensors\n", path, skip - 3);
+     free(used), free(ps);
+@@ -695,23 +701,77 @@ static int jtensor(jp *j, entry *t, const char *path, long long off[2], int *kin
+     return ok;
+ }
+ 
++/* the tensors' values, each read straight into its own memory by a few threads, a file open in each (Studio's 894 MB) */
++typedef struct { int64_t off; size_t m; int kind, esz; } st_src;
++typedef struct { const char *path; entry *e; const st_src *s; int n; _Atomic int next, bad; } st_job;
++static void *st_reader(void *v)
++{
++    st_job *j = v;
++    const int fd = open(j->path, O_RDONLY);
++    if (fd < 0) return j->bad = 1, nullptr;
++    for (int i; !j->bad && (i = j->next++) < j->n;) {
++        const st_src *s = &j->s[i];
++        float *d = malloc((s->m ? s->m : 1) * 4);
++        unsigned char *q = s->kind == ST_F32 ? (unsigned char *)d : malloc(s->m * (size_t)s->esz + 1);
++        j->e[i].data = d;
++        const size_t nb = s->m * (size_t)s->esz;
++        size_t at = 0;
++        while (d && q && at < nb) {
++            const ssize_t r = pread(fd, q + at, nb - at < 1 << 24 ? nb - at : 1 << 24, (off_t)(s->off + (int64_t)at));
++            if (r <= 0) break;
++            at += (size_t)r;
++        }
++        if (at < nb || !d || !q) j->bad = 1;
++        else if (s->kind != ST_F32)
++            for (size_t k = 0; k < s->m; k++) {   /* little-endian */
++                if (s->kind == ST_F64) { double f; memcpy(&f, q + 8 * k, 8); d[k] = (float)f; }
++                else {
++                    const uint16_t h = (uint16_t)(q[2 * k] | q[2 * k + 1] << 8);
++                    if (s->kind == ST_F16) d[k] = st_f16(h);
++                    else { const uint32_t u = (uint32_t)h << 16; memcpy(d + k, &u, 4); }
++                }
++            }
++        if (q != (unsigned char *)d) free(q);
++    }
++    close(fd);
++    return nullptr;
++}
++static int st_read(const char *path, int n, entry *e, const st_src *s)
++{
++    st_job j = {path, e, s, n};
++    pthread_t t[8];
++    int k = nwc_threads() < 8 ? nwc_threads() : 8, up = 0;
++    while (up + 1 < k && up + 1 < n && !pthread_create(&t[up], nullptr, st_reader, &j)) up++;
++    st_reader(&j);
++    for (int i = 0; i < up; i++) pthread_join(t[i], nullptr);
++    return j.bad;
++}
+ int nt_load_safetensors_opt(const char *path, nt_opt *o)
+ {
+-    size_t len;
+-    char *b = slurp(path, &len);
++    char dp[1200];
++    const char *fpath = nwc_ckpt_path(path, 0, dp, sizeof dp);
++    const int fd = open(fpath, O_RDONLY);
++    struct stat sst;
++    if (fd < 0) return -1;
++    const size_t len = fstat(fd, &sst) ? 0 : (size_t)sst.st_size;
++    uint64_t hl = 0;
++    char *b = nullptr;   /* the header alone */
++    if (len >= 8 && pread(fd, &hl, 8, 0) == 8 && hl <= len - 8 && (b = malloc(hl + 9))) {
++        size_t at = 0;
++        for (ssize_t r; at < hl && (r = pread(fd, b + 8 + at, hl - at, (off_t)(8 + at))) > 0;) at += (size_t)r;
++        if (at < hl) free(b), b = nullptr;
++        else b[8 + hl] = 0;
++    }
++    close(fd);
+     if (!b) return -1;
+-    uint64_t hl;
++    st_src *src = nullptr;
+     entry *e = nullptr;
+     int n = 0, cap = 0, bad = 1;
+     nt_opt tmp = o ? *o : (nt_opt){0};
+-    if (len < 8) goto done;
+-    memcpy(&hl, b, 8);
+-    if (hl > len - 8) goto done;
+     for (int q = 0; q < lmeta.n; q++) free(lmeta.k[q]), free(lmeta.v[q]);
+     lmeta.n = 0;
+     {
+         jp j = {b + 8, b + 8 + hl};
+-        const char *data = b + 8 + hl;
+         const size_t dlen = len - 8 - hl;
+         if (!eat(&j, '{')) goto done;
+         if (!eat(&j, '}')) do {
+@@ -722,7 +782,7 @@ int nt_load_safetensors_opt(const char *path, nt_opt *o)
+                 if (!jmeta(&j, &tmp, o != nullptr)) goto done;
+                 continue;
+             }
+-            if (n == cap) e = realloc(e, (size_t)(cap = cap ? 2 * cap : 16) * sizeof *e);
++            if (n == cap) e = realloc(e, (size_t)(cap = cap ? 2 * cap : 16) * sizeof *e), src = realloc(src, (size_t)cap * sizeof *src);
+             entry *t = &e[n++];
+             memset(t, 0, sizeof *t);
+             t->name = name;
+@@ -733,23 +793,14 @@ int nt_load_safetensors_opt(const char *path, nt_opt *o)
+             for (int d = 0; d < t->rank; d++) m *= (size_t)t->shape[d];
+             if (off[0] < 0 || off[1] != off[0] + (long long)(esz * m) || (size_t)off[1] > dlen) goto done;
+             if (kind == ST_SKIP) { free(name), n--; continue; }
+-            t->data = malloc((m ? m : 1) * 4);
+-            const unsigned char *q = (const unsigned char *)data + off[0];
+-            for (size_t i = 0; i < m; i++) {   /* little-endian */
+-                if (kind == ST_F32) memcpy(t->data + i, q + 4 * i, 4);
+-                else if (kind == ST_F64) { double v; memcpy(&v, q + 8 * i, 8); t->data[i] = (float)v; }
+-                else {
+-                    const uint16_t h = (uint16_t)(q[2 * i] | q[2 * i + 1] << 8);
+-                    if (kind == ST_F16) t->data[i] = st_f16(h);
+-                    else { const uint32_t u = (uint32_t)h << 16; memcpy(t->data + i, &u, 4); }
+-                }
+-            }
++            src[n - 1] = (st_src){(int64_t)(8 + hl) + off[0], m, kind, esz};
+         } while (eat(&j, ','));
+     }
++    if (st_read(fpath, n, e, src)) goto done;
+     nwc_ckpt_loaded_prec(nwc_ckpt_meta_get("nwc.prec.train"));
+     bad = 0;
+ done:
+-    free(b);
++    free(b), free(src);
+     if (bad) { free_entries(n, e); return -1; }
+     apply(path, n, e);
+     free_entries(n, e);
+diff --git a/src/conv_cu.c b/src/conv_cu.c
+index 150ef28..d2aa7f6 100644
+--- a/src/conv_cu.c
++++ b/src/conv_cu.c
+@@ -366,8 +366,9 @@ static void plan(const kern *k, dplan *c)
+             const char *stz = getenv("NWC_STR_TZ");
+             /* (e4m3, lower.c str_mx: 32-channel chunks; 2 planes from 64 input channels, the tuner's pick - convbench -e fwd fp8,
+                RTX 5060 Ti: 64 -> 128 from 96^3 0.858 -> 0.659 ms, 128 -> 256 from 48^3 0.371 -> 0.279; 32 -> 64 from 192^3 stays at 1
+-               plane: 1.49 against 1.68) */
+-            c->TZ = stz && atoi(stz) > 0 ? atoi(stz) : c->mx && c->Ci >= 64 ? 2 : 1, c->CK = c->mx ? 32 : 16;
++               plane: 1.49 against 1.68. Strides (1, 2, 2), whose planes share their halo: 4 - Studio's 48 -> 96 to 16 x 128 x 128,
++               batch 4, RTX 5080 Laptop: 10.7 -> 5.6 ms) */
++            c->TZ = stz && atoi(stz) > 0 ? atoi(stz) : c->mx && c->S[0] == 1 && c->O[0] >= 4 ? 4 : c->mx && c->Ci >= 64 ? 2 : 1, c->CK = c->mx ? 32 : 16;
+             if (c->TZ * c->TY % (2 * (nw / c->WM))) c->TZ = 2;   /* (whole n tile pairs a warp: a small output's few rows) */
+         }
+         if (dv[6]) c->BM = dv[6];
+diff --git a/src/emit.c b/src/emit.c
+index a74395f..331a791 100644
+--- a/src/emit.c
++++ b/src/emit.c
+@@ -643,9 +643,13 @@ static int qst_small(const kern *k);
+ static int qst_v32(const kern *k, int *lds);
+ static int qst_pt(const kern *k);
+ static int qst_all(const kern *k);
+-int64_t nwc_qst_tiles(const kern *k)
++static int qst_reg(const kern *k);
++static void mark_reach(const kern *k, int e, char *u);
++static int chop_uses(const kern *k, int e, int d);
++int64_t nwc_qst_tiles(const kern *k)   /* (blocks of 256 threads) */
+ {
+     if (qst_small(k) || qst_v32(k, nullptr)) return (prod(k->shape, 0, k->rank) + 255) / 256;
++    if (qst_reg(k)) return ((prod(k->shape, 0, k->rank - 1) + 31) / 32 * k->shape[k->rank - 1] + 7) / 8;   /* (8 warps a block of threads) */
+     if (qst_all(k)) return (prod(k->shape, 0, k->rank) / k->shape[k->rank - 1] + 31) / 32;
+     const int64_t nb = k->shape[k->rank - 1], G = qst_wide(k), T = 32 * qst_pt(k);
+     return (prod(k->shape, 0, k->rank) / nb + T - 1) / T * (G ? (nb + G - 1) / G : nb);
+@@ -731,6 +735,26 @@ static int qst_pt(const kern *k)
+     if (pt == 1 || k->kind != K_QST || k->nst || k->nxo || qst_small(k) || qst_v32(k, nullptr) || qst_wide(k) || qst_cl(k) || !qst_pf(k)) return 1;
+     return pt;
+ }
++/* the writer of a row-major source without the tile's shared memory: a warp 32 positions of one block, a thread one position, its
++   channels in registers - their loads all in flight, no barrier, the codes stored in words of 16 bytes. The ink net's training step
++   at 512^3, RTX 5080 Laptop: its bf16 writers 39.3 -> 35.9 ms of 350, none slower; Studio's e4m3 writers 7 % less where a block reads
++   one tensor, but a concat's 1.5 to 2.5 times slower (32 channels' code for each piece: 3.9 -> 6.7 ms), so not there.
++   NWC_QST_REG=0: the tile through shared memory, 1: a concat's e4m3 writers too */
++static int qst_reg(const kern *k)
++{
++    const char *e = getenv("NWC_QST_REG");
++    if ((e && !atoi(e)) || k->kind != K_QST || !k->p.prog || k->p.prog->backend != BK_GPU || k->nst || k->nxo || k->rank < 2) return 0;
++    const int dt = (int)k->p.prog->slot[k->out].dt, bw = (int)k->red[0];
++    if (!(dt == ST_MX8 && bw == 32) && !(dt == ST_BF16 && (bw == 8 || bw == 16 || bw == 32))) return 0;
++    if (qst_small(k) || qst_v32(k, nullptr) || qst_wide(k) || qst_all(k) || qst_cl(k) || !qst_pf(k)) return 0;
++    if (e || dt == ST_BF16) return 1;
++    int one = 1;   /* (no select on the channel: a concat's) */
++    char *u = calloc((size_t)k->p.n + 1, 1);
++    mark_reach(k, k->root, u);
++    for (int i = 0; i < k->p.n && one; i++) one = !u[i] || k->p.x[i].k != X_SEL || (!chop_uses(k, k->p.x[i].a, k->rank) && !chop_uses(k, k->p.x[i].a, k->rank - 1));
++    free(u);
++    return one;
++}
+ /* a bf16 writer of narrow channel blocks (a channels-last tensor padded to 4: 4 channels a block): a tile G blocks of its 32
+    positions (G * bw = 32 channels) instead of one, so that a position's run of 64 bytes is stored by 8 neighbouring threads
+    - one block a tile left half the threads idle and stored 8 bytes a position, 136 apart. A warp a block: its position's
+@@ -1146,7 +1170,6 @@ static void qst_xo(sbuf *b, const jprog *p, const kern *k, int ind)   /* (lower.
+    issued together for the thread's channels; a branch a channel made each channel wait for its own.
+    kr[g]: k with those selects replaced by the arm the blocks below to[g] (from to[g - 1]) take; the caller frees kr[g].p.x.
+    0: no such select, or more than QST_RUNS runs */
+-enum { QST_RUNS = 4 };
+ static int only_vars(const xpool *p, int e, int v0, int v1)   /* (of an index v32_ix_ok took) */
+ {
+     const xn *x = &p->x[e];
+@@ -1164,6 +1187,7 @@ static int has_load(const kern *k, int e)
+     free(u);
+     return l;
+ }
++enum { QST_RUNS = 4 };
+ static int qst_runs(const kern *k, int r, int64_t nb, int bw, kern *kr, int64_t *to)
+ {
+     const char *ev = getenv("NWC_QST_RUNS");
+@@ -1457,6 +1481,86 @@ static void emit_qst(sbuf *b, const jprog *p, int ki, int cu)
+         lv_free(&L);
+         return;
+     }
++    if (qst_reg(k)) {
++        const int64_t nt = (np + 31) / 32 * nb;
++        sb(b, "    for (int64_t tb = blockIdx.x; tb < %s; tb += gridDim.x) {\n", num('l', nwc_qst_tiles(k)));
++        sb(b, "        const int64_t wt = tb * 8 + (threadIdx.x >> 5), blk = (int64_t)%s, pos = (int64_t)%s * 32 + (threadIdx.x & 31);\n",
++           umod("(unsigned)wt", nb), udiv("(unsigned)wt", nb));
++        sb(b, "        if (wt < %s && pos < %s) {\n            const int64_t p = pos * %s + blk;\n", num('l', nt), num('l', np), num('l', nb));
++        unravel_vars(b, k, 0, r, k->shape, "p", 12);
++        emit_level(b, &L, 1, 12);
++        sb(b, "            float w[%d];\n", bw);
++        int64_t to[QST_RUNS];
++        kern kr[QST_RUNS];
++        const int nr = qst_runs(k, r, nb, bw, kr, to);
++        for (int g = 0; g < (nr ? nr : 1); g++) {
++            const kern *const kg = nr ? &kr[g] : k;
++            if (nr > 1) sb(b, g == nr - 1 ? "            else {\n" : "            %sif (blk < %s) {\n", g ? "else " : "", num('l', to[g]));
++            /* (what depends on the block and the channel alone - a norm's gain and bias - in float4s, as qst_v32) */
++            static _Thread_local v32hoist H;
++            v32_hoist_find(p, kg, nullptr, 0, &H);
++            char (*htok)[160] = malloc(sizeof *htok * VH);
++            unsigned hl[VH] = {0};
++            for (int j = 0; j < H.n; j++) {
++                const xn *l = &kg->p.x[H.e[j]];
++                sb(b, "            int64_t h%d;\n            {\n                const int64_t v%d = 0;\n", j, r);
++                char *t = nwc_cu_sub(kg, l->b, 16);
++                sb(b, "%s                h%d = t%d;\n            }\n", t, j, l->b);
++                free(t);
++                nwc_cu_load_text(htok[j], sizeof htok[j], p, l->a, l->b);
++            }
++            for (int c = 0; c < bw; c++) {
++                for (int j = 0; j < H.n; j++) {
++                    const int u = H.off[j][c] / 4;
++                    if (!(hl[j] >> u & 1)) {
++                        hl[j] |= 1u << u;
++                        sb(b, "            const float4 hv%d_%d = __ldg((const float4 *)(b%d + h%d) + %d);\n", j, u, kg->p.x[H.e[j]].a, j, u);
++                    }
++                }
++                sbuf s = {0};
++                sub_lvl = L.lvl;
++                emit_sub(&s, kg, kg->root, 16);
++                sub_lvl = nullptr;
++                sb(b, "            {\n                const int64_t v%d = %d;\n", r, c);
++                for (const char *q = s.s ? s.s : ""; *q;) {
++                    int hit = 0;
++                    for (int j = 0; j < H.n && !hit; j++)
++                        if (!strncmp(q, htok[j], strlen(htok[j])) && !isalnum((unsigned char)q[strlen(htok[j])]))
++                            sb(b, "hv%d_%d.%c", j, H.off[j][c] / 4, "xyzw"[H.off[j][c] % 4]), q += strlen(htok[j]), hit = 1;
++                    if (!hit) sb(b, "%c", *q++);
++                }
++                free(s.s);
++                sb(b, "                w[%d] = t%d;\n            }\n", c, kg->root);
++            }
++            free(htok);
++            if (nr > 1) sb(b, "            }\n");
++            if (nr) free(kr[g].p.x);
++        }
++        if (dt == ST_BF16) {
++            for (int c = 0; c < bw; c += 8) {
++                sb(b, "            *(uint4 *)&b%d[p * %d + %d] = make_uint4(", o, bw, c);
++                for (int i = 0; i < 8; i += 2) sb(b, "%s(uint32_t)nwc_stbf(w[%d]) | (uint32_t)nwc_stbf(w[%d]) << 16", i ? ", " : "", c + i, c + i + 1);
++                sb(b, ");\n");
++            }
++        } else {
++            sb(b, "            uint32_t am = 0;\n            #pragma unroll\n            for (int c = 0; c < %d; c++) {\n                w[c] = nwc_mx_ftz(w[c]);\n"
++                  "                am = (nwc_bits(w[c]) & 0x7fffffffu) > am ? nwc_bits(w[c]) & 0x7fffffffu : am;\n            }\n", bw);
++            sb(b, "            const int qe = nwc_mx_e(am, 0);\n            const float m = nwc_float((uint32_t)(127 - qe) << 23);\n");
++            sb(b, "            b%d[%s + p] = (uint8_t)(qe + 127);\n", o, num('l', so));
++            if (seed) sb(b, "            const uint64_t qi = (uint64_t)(((int64_t)%s * %s + blk * %d) * %s + (int64_t)%s);\n", udiv("(unsigned)pos", S), num('l', C), bw, num('l', S),
++                         umod("(unsigned)pos", S));
++            sb(b, "            uint32_t cw[%d];\n            #pragma unroll\n            for (int c = 0; c < %d; c++) {\n                uint32_t u = 0;\n"
++                  "                #pragma unroll\n                for (int i = 0; i < 4; i++) {\n", bw / 4, bw / 4);
++            if (seed) sb(b, "                    const float g0 = nwc_q_e4m3(w[4 * c + i] * m, nwc_sr_uc(%s, qi, 4 * c + i, %s), 1);\n", nwc_srseed(seed), num('L', S));
++            else if (!nwc_q8_requant) sb(b, "                    const float g0 = w[4 * c + i] * m;\n");
++            else sb(b, "                    const float g0 = nwc_q_e4m3(w[4 * c + i] * m, 0.0f, 0);\n");
++            sb(b, "                    u |= (uint32_t)nwc_enc_e4m3(g0) << (8 * i);\n                }\n                cw[c] = u;\n            }\n");
++            for (int c = 0; c < bw / 4; c += 4) sb(b, "            *(uint4 *)(b%d + p * %d + %d) = make_uint4(cw[%d], cw[%d], cw[%d], cw[%d]);\n", o, bw, 4 * c, c, c + 1, c + 2, c + 3);
++        }
++        sb(b, "        }\n    }\n}\n");
++        lv_free(&L);
++        return;
++    }
+     const int GA = cu ? qst_all(k) : 0;
+     if (GA) {
+         const int CW = GA * bw;   /* (the tile's channels: a position's run of CW bf16, 16 bytes a store) */
+@@ -1602,7 +1706,16 @@ static void emit_qst(sbuf *b, const jprog *p, int ki, int cu)
+         for (int m = 1; m < 8; m <<= 1) sb(b, "            { const uint32_t o = __shfl_xor_sync(0xffffffffu, am, %d); am = o > am ? o : am; }\n", m);
+     }
+     sb(b, "            if (pos < %s && j0 < %d) {\n", num('l', np), bw);
+-    if (dt == ST_BF16) {
++    /* (a thread's codes 4 or 2 in one store, not one each. NWC_QST_PACK=0: one each) */
++    const int pk = dt == ST_MX4 || (getenv("NWC_QST_PACK") && !atoi(getenv("NWC_QST_PACK"))) ? 0 : cpt % 4 == 0 && bw % 4 == 0 ? 4 : bw % 2 == 0 ? 2 : 0;
++    if (dt == ST_BF16 && pk) {
++        for (int i = 0; i < cpt; i += pk) {
++            if (i) sb(b, "                if (j0 + %d < %d)\n    ", i, bw);
++            if (pk == 4) sb(b, "                *(uint2 *)&b%d[p * %d + j0 + %d] = make_uint2((uint32_t)nwc_stbf(w%d) | (uint32_t)nwc_stbf(w%d) << 16, (uint32_t)nwc_stbf(w%d) | (uint32_t)nwc_stbf(w%d) << 16);\n",
++                            o, bw, i, i, i + 1, i + 2, i + 3);
++            else sb(b, "                *(uint32_t *)&b%d[p * %d + j0 + %d] = (uint32_t)nwc_stbf(w%d) | (uint32_t)nwc_stbf(w%d) << 16;\n", o, bw, i, i, i + 1);
++        }
++    } else if (dt == ST_BF16) {
+         for (int i = 0; i < cpt; i++) sb(b, "                if (j0 + %d < %d) b%d[p * %d + j0 + %d] = nwc_stbf(w%d);\n", i, bw, o, bw, i, i);
+     } else {
+         const int f4 = dt == ST_MX4;
+@@ -1616,7 +1729,14 @@ static void emit_qst(sbuf *b, const jprog *p, int ki, int cu)
+             else if (f4 ? !nwc_q4_requant() : !nwc_q8_requant) sb(b, "                const float g%d = w%d * m;\n", i, i); /* (only encoded: enc(q(y)) = enc(y), mx_test.c mx_codec) */
+             else sb(b, "                const float g%d = nwc_q_%s(w%d * m, 0.0f, 0);\n", i, f4 ? "e2m1" : "e4m3", i);
+         }
+-        for (int i = 0; i < cpt; i += f4 ? 2 : 1) {
++        for (int i = 0; i < cpt; i += f4 ? 2 : pk ? pk : 1) {
++            if (pk) {
++                if (i) sb(b, "                if (j0 + %d < %d)\n    ", i, bw);
++                if (pk == 4) sb(b, "                *(uint32_t *)(b%d + p * %d + j0 + %d) = (uint32_t)nwc_enc_e4m3(g%d) | (uint32_t)nwc_enc_e4m3(g%d) << 8 | (uint32_t)nwc_enc_e4m3(g%d) << 16 | (uint32_t)nwc_enc_e4m3(g%d) << 24;\n",
++                                o, bw, i, i, i + 1, i + 2, i + 3);
++                else sb(b, "                *(uint16_t *)(b%d + p * %d + j0 + %d) = (uint16_t)((uint32_t)nwc_enc_e4m3(g%d) | (uint32_t)nwc_enc_e4m3(g%d) << 8);\n", o, bw, i, i, i + 1);
++                continue;
++            }
+             sb(b, "                if (j0 + %d < %d) ", i, bw);
+             if (f4) sb(b, "b%d[(p * %d + j0 + %d) >> 1] = (uint8_t)(nwc_e2m1(g%d) | nwc_e2m1(g%d) << 4);\n", o, bw, i, i, i + 1);
+             else sb(b, "b%d[p * %d + j0 + %d] = (uint8_t)nwc_enc_e4m3(g%d);\n", o, bw, i, i);
+@@ -2254,6 +2374,28 @@ static int64_t chred_lin(const kern *k, int ix, int *inv)
+     *inv = S == 0;
+     return S;
+ }
++/* an output's values in one run but for clamps: a concat's parts, each read at min(i, its last) or max(i - its first, 0), and nothing of
++   it where the element is the other's (chred_lin takes no such index). Looked at in the middle and at the ends of the reduction */
++static int chred_run(const kern *k, int ix)
++{
++    const int64_t T = prod(k->shape, 0, k->rank), NS = prod(k->red, 0, k->nred), R = k->red[k->nred - 1];
++    if (R < 4) return 0;
++    const int64_t ss[] = {0, R / 2, NS / 4 / R * R, NS / 2 / R * R + R / 2, NS / 4 * 3 / R * R + 1, NS - 2};
++    int one = 0;
++    for (int e = 0; e < 3; e++) {
++        int64_t v[2 * NT_MAXDIM + 4] = {0}, o = e == 2 ? T - 1 : e ? T / 2 : 0;
++        for (int d = k->rank - 1; d >= 0; d--) v[d] = o % k->shape[d], o /= k->shape[d];
++        for (size_t j = 0; j < sizeof ss / sizeof *ss; j++) {
++            chred_vars(k, ss[j], v);
++            const int64_t i0 = nwc_ieval(&k->p, ix, v);
++            chred_vars(k, ss[j] + 1, v);
++            const int64_t d = nwc_ieval(&k->p, ix, v) - i0;
++            if (d != 0 && d != 1) return 0;
++            one |= d == 1;
++        }
++    }
++    return one;
++}
+ int nwc_cu_chred(const jprog *p, const kern *k)
+ {
+     static int off = -1;
+@@ -2279,7 +2421,17 @@ int nwc_cu_chred(const jprog *p, const kern *k)
+         const int64_t j0 = nwc_ieval(&k->p, k->p.x[l].b, w);
+         for (int d = 0; d < k->rank; d++)
+             if (k->shape[d] > 1) w[d] = 1, own &= nwc_ieval(&k->p, k->p.x[l].b, w) != j0, w[d] = 0;
+-        return nd == 1 || !own || chred_lin(k, k->p.x[l].b, &inv) != 1;
++        if (nd == 1 || (own && chred_lin(k, k->p.x[l].b, &inv) == 1)) return nd == 1;
++        /* (a concat's sums, a group norm's after a U-Net's skip: Studio at 4 windows of 256 px, [4][32] sums of 3 M values each, 41.8 and
++           46.5 ms a block all of them, of 410 a step. Its index may stand still at the first output: looked at from the last one too) */
++        int own1 = 1;
++        int64_t z[2 * NT_MAXDIM + 4] = {0};
++        for (int d = 0; d < k->rank; d++) z[d] = k->shape[d] - 1;
++        for (int r = 0; r < k->nred; r++) z[k->rank + r] = k->red[r] - 1;
++        const int64_t j1 = nwc_ieval(&k->p, k->p.x[l].b, z);
++        for (int d = 0; d < k->rank; d++)
++            if (k->shape[d] > 1) z[d]--, own1 &= nwc_ieval(&k->p, k->p.x[l].b, z) != j1, z[d]++;
++        return !((own || own1) && chred_run(k, k->p.x[l].b));
+     }
+     if (l < 0 || n1 != 1) return 0;
+     int64_t v[2 * NT_MAXDIM + 4] = {0};
+diff --git a/src/lower.c b/src/lower.c
+index 62334fc..cc65874 100644
+--- a/src/lower.c
++++ b/src/lower.c
+@@ -493,6 +493,18 @@ static int heavy_operand(const nt_node *t)
+     int bud = 4096;
+     return nreads(t, nwc_numel(t), &bud) > 8;
+ }
++static int dconv_fwd(const lw *L, const nt_node *t);
++/* z = h + x, h a forward direct conv's output nothing else reads, x of its size, z read once (as a group norm's view) */
++static int gn_src(const lw *L, const nt_node *z)
++{
++    const char *e = getenv("NWC_GN_SRC");
++    if (z->op != OP_ADD || z->rank != 5 || z->dt != NT_F32 || L->g.users[z->lix - 1] != 1 || (e && !strcmp(e, "0"))) return 0;
++    for (int k = 0; k < 2; k++) {
++        const nt_node *h = z->in[k], *x = z->in[1 - k];
++        if (h->op == OP_CONV && dconv_fwd(L, h) && L->g.users[h->lix - 1] == 1 && nwc_numel(x) == nwc_numel(z) && x->op != OP_EXPAND) return 1;
++    }
++    return 0;
++}
+ static int below_quant(const nt_node *t)
+ {
+     while (is_move(t->op) && !is_leaf(t)) t = t->in[0];
+@@ -5366,6 +5378,11 @@ jprog *nwc_lower(int nr, nt_node *const *roots, const int *kinds, nt_node *const
+             while (!is_leaf(u) && is_cheap(u->op) && u->nin && !narrows(u)) u = u->in[0];
+             if (narrows(u) && !is_leaf(u) && !pure[u->lix - 1] && !mat[u->lix - 1]) mat[u->lix - 1] = 2, mat_why(&L, u->lix - 1, "bytes several consumers read");
+         }
++        /* (a residual sum of a conv's output that only a group norm reads - its mean, its variance and its map, each both terms: stored
++           by the conv's epilogue, which adds the statistics up too (stat_epi). The norm before Studio's last conv; inference graphs.
++           NWC_GN_SRC=0: not) */
++        if (inf_mat && t->op == OP_RESHAPE && L.g.users[i] > 1 && t->rank == 3 && gn_src(&L, t->in[0]))
++            mat[t->in[0]->lix - 1] = 1, mat_why(&L, t->in[0]->lix - 1, "a group norm's input: read by its mean, its variance and its map");
+         /* (a direct conv evaluates its operands while staging them, each element a few times at most: they fuse in) */
+         L.mwhy = t->op == OP_MATMUL ? "a GEMM's operand (a reduction boundary: each element read once a tile)"
+                                     : "an operand of a conv the direct path does not take (a reduction boundary)";

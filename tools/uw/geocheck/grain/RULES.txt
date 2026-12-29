@@ -1,0 +1,15 @@
+Rule for reading a region's two lines by the grain. Written 29 Dec 2026, 11:13 UTC, before any profile of a line was looked at.
+1. A place counts if at least 8 of its 25 pieces can be read. A line needs 20 such places, else it is open.
+2. Every place gets the scores of 0, 1 and 2 sheets and of "no wave at all" (weigh.py, direction and grey together, taught on sound ground of the same scroll, thickness not used).
+3. On a line the links between turns say 1 sheet; the solve that broke them there says 0 or 2, place by place. Lambda = sum over the places of (score of 1 less score of what that solve says).
+4. By lot from sound ground, always all places from one fifth of the scroll's height, with the line's own number of places and its own mix of 0 and 2, 4,000 times each: how Lambda falls when the links are right, and when the solve is right. "Links right" where Lambda is over the 99th percentile of the second AND over the 1st percentile of the first; "solve right" the other way round; else open.
+5. If "no wave" has a higher sum than both, the line is open: the grain cannot be read there.
+6. A region: links right on the line broken by a, and solve b right on the line broken by b: count b. The mirror image: count a. One line speaks and the other is open: the same, marked "by one line", not good enough for a fixed step. Links right on both lines: the slip lies elsewhere, open. Solve right on both: contradiction, open.
+7. Before the lines: the same reading on made-up lines of sound ground, one for each pair of slabs (links right), and on lines of halves and of pairs two turns apart (solve right). At most 1 in 20 may be wrong, else no verdict is given.
+Rule for hops across a place. Written 29 Dec 2026, 11:43 UTC, while the ten regions were being read and before any of it was looked at.
+1. A crossing: the stack of turns on one side of a place against the stack on the other side, 8 to 60 voxels away on either side, once across the height and once along the winding. It counts if both sides show at least 3,000 common points at move 0 and 1,500 at moves of one turn.
+2. Evidence of a crossing for "goes on", "one turn up", "one turn down": learnt on sound ground of the same scroll (hopmod.py), nothing taught from the regions.
+3. Share of hops in a group of crossings: the shares of the three that make the evidence likeliest, errors by drawing the places anew 500 times. The tool is good if sound ground reads 0 within two errors and if planted shares of .05, .1 and .3 come back within two errors.
+4. A region has hops inside if its share is over 0 by three errors AND over that of its own beside ground by two.
+5. A single spot is a hop if 4 or more crossings of the same kind within 300 voxels of one another sum to over 7 for the same move against both others (about 1 in 1,000). Only such spots go to anybody as marks.
+6. For the solve's own steps ("a" and "b" agree there) nothing is concluded from crossings with broken links near (120 voxels); they are shown apart.

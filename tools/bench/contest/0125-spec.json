@@ -1,0 +1,41 @@
+{
+ "S": "0125",
+ "scroll": "PHerc0125",
+ "volume": "20261223220532-9.362um-1.2m-113keV-vctomo-pag1000-masked",
+ "level": 0,
+ "um": 9.362,
+ "shape": [
+  20976,
+  8388,
+  8388
+ ],
+ "coarse": 16,
+ "coarse_shape": [
+  1311,
+  525,
+  525
+ ],
+ "line": "PHerc0125_20250821151825_finder-v2_umbilicus.json",
+ "line_map": [
+  [
+   1.0027513348375476,
+   1.8715136891993224e-05,
+   -2.5571533662727442e-05,
+   -1.6669334021545898
+  ],
+  [
+   2.4581588604193536e-06,
+   0.9998171612345974,
+   -1.5552600365009717e-05,
+   1.2744913932687103
+  ],
+  [
+   2.4662146663669425e-05,
+   -6.030623517228051e-06,
+   0.9997954291880171,
+   0.9144727356864961
+  ]
+ ],
+ "from": 1300,
+ "line_from": "SharpMeow/vesuvius-center-lines, finder-v2, scan 20250821151825 (MIT), moved to the vctomo scan by max tools/wind/maps-measured.json; looked at on 11 sections round the core, 2026-12-27: right on 11 sections of the lower part"
+}

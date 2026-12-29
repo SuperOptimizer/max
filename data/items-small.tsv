@@ -1,0 +1,4 @@
+# hand labels of three small sets (docs/labels.md); for the run after the four tests. 0358: nothing reaches the reserved floor (tools/floortest.py)
+0358-tschudi	ct/20250821151737-9.362um-1.2m-113keV-masked.zarr/0	-	-	-	1	9.362	scroll:PHerc0358 20250821151737 S. Tschudi's hand labels H87 H91, only z below 9317 (reserved from 9829)	set/pherc0358-tschudi-e.zarr,set/pherc0358-tschudi-e-c8.zarr	1
+0846a-prize	ct/20250728152254-9.362um-1.2m-113keV-masked.zarr/0	-	-	-	1	9.362	scroll:PHerc0846A 20250728152254 Chen's prize sheet	set/pherc0846a-prize-e.zarr,set/pherc0846a-prize-e-c8.zarr	1
+0846b-chen	ct/20250804142305-9.362um-1.2m-113keV-masked.zarr/0	-	-	-	1	9.362	scroll:PHerc0846B 20250804142305 Chen's hand labels	set/pherc0846b-chen-e.zarr,set/pherc0846b-chen-e-c8.zarr	1

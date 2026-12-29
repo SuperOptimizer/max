@@ -1,0 +1,67 @@
+{
+ "PHerc1667": {
+  "trained": "All three nets have learnt from labels of this papyrus, by their authors' lists. So clear answers here are no test of these nets, and where they were taught they may repeat what they were taught.",
+  "team": [
+   "20251217075048",
+   "20251217075048",
+   ""
+  ],
+  "known": "**This text is not new.** The challenge's team has shown it before, on its own surfaces of this scroll: the segments w011 to w041 with their ink maps lie in the [open data](https://registry.opendata.aws/vesuvius-challenge-herculaneum-scrolls/) under `PHerc1667/segments/`. What is new here is only the unwrap that carries it. We give no readings of letters."
+ },
+ "PHerc0139": {
+  "trained": "All three nets have learnt from labels of this papyrus, by their authors' lists. So clear answers here are no test of these nets, and where they were taught they may repeat what they were taught.",
+  "team": [
+   "20250728140407",
+   "20260102150214",
+   "20261223220525-to-20250728140407"
+  ],
+  "known": "**This text is not new.** The challenge's team has shown it before, on its own surfaces of this scroll: the segments w023 to w059 and the title with their ink maps lie in the [open data](https://registry.opendata.aws/vesuvius-challenge-herculaneum-scrolls/) under `PHerc0139/segments/`. What is new here is only the unwrap that carries it. We give no readings of letters.",
+  "top": 13983
+ },
+ "PHerc0814": {
+  "trained": "All three nets have learnt from labels of this papyrus, by their authors' lists. So clear answers here are no test of these nets, and where they were taught they may repeat what they were taught.",
+  "team": [
+   "20250804134230",
+   "20260309142202",
+   "20261223201937-to-20250804134230"
+  ],
+  "known": "**Parts of this text are not new.** The challenge's team has shown ink of this scroll before, on its own surfaces: 19 segments with their ink maps lie in the [open data](https://registry.opendata.aws/vesuvius-challenge-herculaneum-scrolls/) under `PHerc0814/segments/`. New here are the unwrap that carries it and the ground between those surfaces. We give no readings of letters.",
+  "top": 13320
+ },
+ "PHercParis4": {
+  "trained": "All three nets have learnt from labels of this papyrus, by their authors' lists. So clear answers here are no test of these nets, and where they were taught they may repeat what they were taught.",
+  "team": [
+   "20260411134726",
+   "20260411134726",
+   ""
+  ]
+ },
+ "PHerc0800": {
+  "known": "**Small parts of this ground have been read before.** The challenge's team shows six segments of this scroll with ink maps of several nets, Reader V3 and Reader V4 among them, in the [open data](https://registry.opendata.aws/vesuvius-challenge-herculaneum-scrolls/) under `PHerc0800/segments/`. We give no readings of letters."
+ },
+ "PHerc0841": {
+  "trained": "Studio has learnt from labels of this papyrus, by its authors' lists; Reader V3 and Reader V4 are not known to have. So clear answers of Studio here are no test of it, and where it was taught it may repeat what it was taught.",
+  "known": "**Parts of this ground have been inked before.** Studio's authors have published ink labels on surfaces of this scroll. New here are the unwrap that carries the ink and the reading of the whole strip. We give no readings of letters."
+ },
+ "PHercMAN5": {
+  "trained": "Studio has learnt from labels of this papyrus, by its authors' lists; Reader V3 and Reader V4 are not known to have. So clear answers of Studio here are no test of it, and where it was taught it may repeat what it was taught."
+ },
+ "PHerc0846A": {
+  "known": "**Small parts of this scroll have been inked before.** Jeff and David Chen have published ink labels drawn by hand on a surface of their own of it. New here are the unwrap that carries the ink and the reading of the whole strip. We give no readings of letters."
+ },
+ "PHerc0332": {
+  "known": "**This scroll has been inked before.** Two older unwraps of ours, [max-unroll-20261223](https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0332/segments/max-unroll-20261223/) and [max-unroll-20261224](https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0332/segments/max-unroll-20261224/), were read by Reader V5, and a picture of a small part of it has been published. New here are the unwrap that carries the ink and the reading by these three nets. Reader V5's maps are kept apart and are mixed into nothing here. We give no readings of letters."
+ },
+ "PHerc0343P": {
+  "trained": "All three nets have learnt from labels of this papyrus, by their authors' lists. So clear answers here are no test of these nets, and where they were taught they may repeat what they were taught."
+ },
+ "PHerc0500P2": {
+  "trained": "All three nets have learnt from labels of this papyrus, by their authors' lists. So clear answers here are no test of these nets, and where they were taught they may repeat what they were taught."
+ },
+ "PHerc0009B": {
+  "trained": "All three nets have learnt from labels of this papyrus, by their authors' lists. So clear answers here are no test of these nets, and where they were taught they may repeat what they were taught."
+ },
+ "PHerc0172": {
+  "trained": "All three nets have learnt from labels of this papyrus, by their authors' lists. So clear answers here are no test of these nets, and where they were taught they may repeat what they were taught."
+ }
+}

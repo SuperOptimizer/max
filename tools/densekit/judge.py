@@ -1,0 +1,12 @@
+# judge.py NAME UM CM0 CM1 ROW0 ROW1 (dense1, after prep): a judge place of the 3D ink net on a strip, as hold57.py: h-NAME.txt (tight boxes of 256 voxels), judge-NAME.npz (P voxels z y x, n away from the core, t 1 + 254 mean, turn 0, rc nodes)
+import numpy as np,json,re
+import sys; NM=sys.argv[1]; um,c0,c1=map(float,sys.argv[2:5]); R0,R1=int(sys.argv[5]),int(sys.argv[6]); D=f"/root/dn/{NM}/"; H,W=[int(v) for v in open(D+"map.txt").read().split()[:2]]; CM=8*um*1e-4; a,b=int(c0/CM),int(np.ceil(c1/CM)); X=np.memmap(D+"nodes.f4","<f4","r",shape=(H,W,3)); K=np.memmap(D+"ink.u8","u1","r",shape=(4*H,4*W)); G=np.memmap(D+"grade.u8","u1","r",shape=(H,W))
+x=np.array(X[:,a-2:b+3],"f8"); ok=np.isfinite(x).all(-1)&(x>0).all(-1); ok[:R0]=ok[R1:]=False; d=np.linalg.norm(np.diff(x,axis=1),axis=-1)[ok[:,1:]&ok[:,:-1]]; print("map",H,W,"columns",a,b,"step along the turn, voxels: median %.2f"%np.median(d)); L=np.array([[float(v) for v in l.split()] for l in open(D+"src/centre-line-z-y-x.txt") if l.strip() and l[0] not in "#z"])
+n=np.cross(np.gradient(x,axis=1),np.gradient(x,axis=0)); n/=np.maximum(np.linalg.norm(n,axis=-1,keepdims=True),1e-6); c=np.stack([np.interp(x[...,0],L[:,0],L[:,k]) for k in(1,2)],-1); o=((x[...,1:]-c)*n[...,1:]).sum(-1)[ok]; print("normal away from the core at %.3f of the nodes; radius mm %.1f"%((o>0).mean(),np.median(np.linalg.norm(x[...,1:]-c,axis=-1)[ok])*um/1000))
+if (o>0).mean()<.5: n=-n; print("turned round")
+q=x[ok]; print("z",q[:,0].min(),q[:,0].max()); k=np.floor(q/256).astype(int); u,i=np.unique(k,axis=0,return_inverse=True); i=i.ravel(); lo=np.full((len(u),3),1e9); hi=np.full((len(u),3),-1.); np.minimum.at(lo,i,q); np.maximum.at(hi,i,q); B=np.c_[np.floor(lo),np.ceil(hi)+1].astype(int); print(len(B),"boxes"); np.savetxt(f"/root/dn/h-{NM}.txt",B,"%d")
+ok&=np.isfinite(n).all(-1); r,cc=np.nonzero(ok[:-1,2:-3]&ok[1:,2:-3]&ok[:-1,3:-2]&ok[1:,3:-2]); cc=cc+2; A=[[],[],[],[]]; KK=np.array(K[:,4*(a-2):4*(b+3)])
+for i in(.25,.75):
+    for l in(.25,.75):
+        F=lambda Z: (Z[r,cc]*(1-i)+Z[r+1,cc]*i)*(1-l)+(Z[r,cc+1]*(1-i)+Z[r+1,cc+1]*i)*l; t=KK[4*r+int(4*i),4*cc+int(4*l)]; h=(t>0)&((np.array(G[:,a-2:b+3])[r,cc]&2)>0); [k_.append(v) for k_,v in zip(A,(F(x)[h],n[r,cc][h],np.stack([r+i,cc+a-2+l],1)[h],t[h]))]
+P,N,R,V=(np.concatenate(k_) for k_ in A); print(len(P),"points, %.1f cm2; readers over .6: %.3f"%(len(P)*(CM/2)**2,(V>153).mean())); np.savez_compressed(f"/root/dn/judge-{NM}.npz",P=P.astype("f4"),n=N.astype("f4"),t=V,turn=np.zeros(len(P),"u1"),rc=R.astype("f4"))

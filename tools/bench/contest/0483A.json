@@ -1,0 +1,25 @@
+{
+ "url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0483A/volumes/20261223153213-8.640um-1.2m-116keV-vctomo-pag1000-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0483A/volumes/20261223153213-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr/1/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0483A/volumes/20261223153213-8.640um-1.2m-116keV-vctomo-pag1000-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0483A/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "SharpMeow/vesuvius-center-lines, finder-polished, scan 20250521140913 (MIT), moved to the vctomo scan by max tools/wind/maps-measured.json; right at z 1,900 to 4,500 and 9,600; elsewhere the core is pressed: a guess; 2026-12-28",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  15898,
+  8849,
+  8849
+ ],
+ "bar": 16384,
+ "reserved": "none",
+ "never_train": [],
+ "um": 8.64,
+ "base": [
+  14306,
+  4608,
+  880
+ ],
+ "mask": 72
+}

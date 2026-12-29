@@ -1,0 +1,22 @@
+{
+ "url": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0191/volumes/20261223220531-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr/0/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0191/volumes/20261223220531-9.362um-1.2m-113keV-vctomo-pag1000-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0191/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "seen by eye on 12 sections of the level-3 scan, 2026-12-27 (no published one); sure from z 3,400 to 5,600 (a mineral lump lies in the core), a guess elsewhere",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  18989,
+  8388,
+  8388
+ ],
+ "bar": 12583,
+ "um": 9.362,
+ "base": [
+  11578,
+  816,
+  1440
+ ],
+ "mask": 72
+}

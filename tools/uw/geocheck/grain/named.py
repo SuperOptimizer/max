@@ -1,0 +1,6 @@
+# named.py JDIR SCANDIR OUTDIR - S:R:A|B ..: the links between turns and along the sheet on these lines (A: broken by the block round slab S, B: by the next), by slab and patch number
+import sys, os, numpy as np; O, want = sys.argv[3], [x.split(":") for x in sys.argv[5:]]; __file__ = os.path.abspath(__file__)
+src = open(os.path.dirname(__file__) + "/take.py").read(); exec(src[:src.index("def surface(")]); os.makedirs(O, exist_ok=True)
+for s, r, w in want:
+    s, r = int(s), int(r); D = load(s); R, area, dr, par = regions(D); a, b, k = D["a"], D["b"], D["k"]; x = np.flatnonzero(D["d"][a] != D["d"][b]); p, q = R[a[x]], R[b[x]]; g = x[(np.minimum(p, q) == min(r, par[r])) & (np.maximum(p, q) == max(r, par[r]))]; s1, s2 = D["N1"][b[g]] - D["N1"][a[g]], D["N2"][b[g]] - D["N2"][a[g]]; own, oth = (s1, s2) if w == "a" else (s2, s1); h = g[(own != k[g]) & (oth == k[g])]; own = own[(own != k[g]) & (oth == k[g])]; n = D["n"]
+    T = np.stack([np.where(a[h] < n, s, s + 1), np.where(a[h] < n, a[h], a[h] - n), np.where(b[h] < n, s, s + 1), np.where(b[h] < n, b[h], b[h] - n), k[h], own, D["w"][h]], 1).astype("f8"); np.save(f"{O}/{s}_{r}_{w}.npy", T); print(s, r, w, len(T), "links", round(area[r], 1), "cm2", flush=True)

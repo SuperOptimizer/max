@@ -1,0 +1,4 @@
+# relaynew.sh NAME FROM: the strip of /root/FROM laid anew with today's count (count2.sh) as /root/NAME; solves, links and the scan's chunks as they are, nothing read or solved again; the old strip stays. Then what was air (airdown.py) and, where FROM was judged, the same figures
+N=$1; F=/root/$2; D=/root/$N; mkdir -p $D/home $D/w $D/logs $D/Jw $D/lay; cd $D; for a in max pkg bin; do ln -sfn /root/$a $a; done; ln -sfn $F/lay/raw3 lay/raw3; cp $F/slabs.txt $F/umb0.txt .; cp $F/w/sense w/; ln -sfn $F/mask.bin mask.bin
+cp -n /root/pkg/$2.json /root/pkg/$N.json; ln -f $F/home/* home/; K=$(awk '{print $1}' slabs.txt | sort -n | tr '\n' ' '); [ -z "$SLABS" ] || K=$SLABS; for k in $K; do for f in $F/Jw/$k.*; do ln -f $f Jw/; done; done
+PAR=8 nice bash pkg/lay.sh $N lay Jw $K > logs/layall.log 2>&1; tail -n 1 logs/layall.log; python3 pkg/airdown.py lay/s >> logs/airdown.log 2>&1; echo "$(date -u +%T) $N RELAID"

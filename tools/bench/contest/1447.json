@@ -1,0 +1,6 @@
+{"url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1447/volumes/20261223155235-8.640um-1.2m-116keV-vctomo-pag1000-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc1447/volumes/20261223155235-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr/1/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1447/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "seen by eye on 34 sections of the level-3 scan, 2026-12-26 (no published one); up/umb1447.txt",
+ "old": {"volume": "20250521151220", "matrix_zyx": "vctomo-align (AndreasHad04, MIT): old z = .9966483 z + 78.197, y and x the same to .4 voxels", "stream": 1},
+ "stream": 1, "halve": 1, "q": 1024, "shape": [24298, 8343, 8343], "bar": 16072, "um": 8.64, "base": [14650, 1696, 1376], "mask": 72}

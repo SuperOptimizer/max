@@ -1,0 +1,27 @@
+{
+ "url": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc1667/volumes/20251217075048-2.399um-0.2m-78keV-masked.zarr/2/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc1667/volumes/20251217075048-2.399um-0.2m-78keV-masked.zarr/3/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/volumes/20251217075048-2.399um-0.2m-78keV-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/2/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "SharpMeow/vesuvius-center-lines, finder (MIT), as it is; right by eye on 14 sections, 2026-12-27; over 2.4 um z 33,408 the scroll is broken open and the last point is kept",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  9269,
+  3808,
+  3808
+ ],
+ "bar": 10240,
+ "reserved": "none",
+ "never_train": [
+  "w029 and all within 2.5 mm of it: data/holdout-1667.tsv (boxes z0 y0 x0 z1 y1 x1 in voxels of this level)"
+ ],
+ "um": 9.596,
+ "base": [
+  8558,
+  704,
+  944
+ ],
+ "mask": 72
+}

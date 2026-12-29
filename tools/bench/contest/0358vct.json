@@ -1,0 +1,32 @@
+{
+ "url": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0358/volumes/20261223203033-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr/0/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0358/volumes/20261223203033-9.362um-1.2m-113keV-vctomo-pag1000-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0358/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0358/representations/umbilicus/20250821151737-umbilicus-20260922235631.json",
+ "old": {
+  "at": 5000,
+  "shift": [
+   -23.29,
+   0.5,
+   0.2
+  ],
+  "stretch": 0.002705,
+  "bar": 9829
+ },
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  15013,
+  7783,
+  7783
+ ],
+ "bar": 9717,
+ "um": 9.362,
+ "base": [
+  8506,
+  1760,
+  1024
+ ],
+ "mask": 64
+}

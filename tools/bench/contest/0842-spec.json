@@ -1,0 +1,21 @@
+{
+ "S": "0842",
+ "scroll": "PHerc0842",
+ "volume": "20261228235830-7.910um-53keV-dls-i12-recon-pag125-masked",
+ "level": 0,
+ "um": 7.91,
+ "shape": [
+  10832,
+  6784,
+  6912
+ ],
+ "coarse": 16,
+ "coarse_shape": [
+  677,
+  424,
+  432
+ ],
+ "mask": 80,
+ "line": "0842-line.json",
+ "line_from": "by eye off 25 sections at 32 um, z 200 to 10,600, in the hollow or within the innermost turns; below z 900 the core is crushed and the line a guess; 2026-12-29"
+}

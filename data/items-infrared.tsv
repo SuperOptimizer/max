@@ -1,0 +1,6 @@
+# exposed surfaces, ink from infrared photographs (class a; docs/labels.md); for the run after the four tests, not for the tests
+pherc0500p2-ir	ct/20250820143440-9.362um-1.2m-113keV-masked.zarr/0	-	-	-	1	9.362	PHerc0500P2 20250820143440 ESRF 113 keV, infrared (class a)	set/pherc0500p2-ir.zarr,set/pherc0500p2-ir-c8.zarr	1
+frag3-ir	frag/frag3/ct.zarr	-	-	-	1	9.36	fragment PHercParis1Fr34 DLS 54 keV, infrared (class a)	set/frag3-ir.zarr,set/frag3-ir-c8.zarr	1
+frag1-ir	frag/frag1/ct.zarr	-	-	-	1	9.36	fragment PHercParis2Fr47 DLS 54 keV, infrared (class a)	set/frag1-ir.zarr,set/frag1-ir-c8.zarr	1
+frag4-ir	frag/frag4/ct.zarr	-	-	-	1	9.36	fragment PHercParis1Fr39 DLS 54 keV, infrared (class a)	set/frag4-ir.zarr,set/frag4-ir-c8.zarr	1
+frag2-ir	frag/frag2/ct.zarr	-	-	-	1	9.36	fragment PHercParis2Fr143 DLS 54 keV, infrared (class a)	set/frag2-ir.zarr,set/frag2-ir-c8.zarr	1

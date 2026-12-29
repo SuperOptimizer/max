@@ -1,0 +1,2 @@
+# memgate.sh GB CMD ..: CMD begins once GB of memory are free; one at a time over the whole machine, each 25 s after the one before, when its memory shows (ready.py's digests: eight at once on 125 GB beside a laying were killed four times, 2026-12-29)
+G=$1; shift; exec 9> /root/mem.lock; flock 9; until [ "$(awk '/^MemAvailable/ {print int($2 / 1048576)}' /proc/meminfo)" -ge "$G" ]; do sleep 3; done; "$@" 9>&- & P=$!; for i in $(seq 25); do kill -0 $P 2> /dev/null || break; sleep 1; done; exec 9>&-; wait $P

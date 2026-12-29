@@ -1,0 +1,29 @@
+#!/bin/bash
+# labarm.sh START.nwc BASE.lst: do PHerc1667's labels by the canonical 2 um net teach more than the three readers' labels of the same ground? Two arms of N (10,000) crops of 512^3 from START, half of them on PHerc1667's 2.4 um scan, the same crops in the same order; arm a: canonical, arm b: the readers (labarm.py). Setting and rate of the long run, falling from crop 4,000 on.
+# Before: join.sh prep and cut for 1667 (canonical, LV="LO HI") and for 1667t (the readers, first strips' levels), both with DOWN=4, w029 and Fragment 5's ground cut out of both. BASE: the long run's last part.
+# Judges. (1) Hand labels that neither arm has seen (handjudge.py): PHerc0306B, 0343, Paris 4's boxes; arm a less arm b, the plain mean of the three AUC differences with its error. (2) The readers' marks on the held-out columns of PHerc0211 and 1447: agreement at .2 to .4 mm (lookbands.py, mean of both scrolls) and the AUC (turnjudge.py).
+# (2) is the three readers' own map and can only favour arm b; (1) favours neither. 1667's w029 and fragment 5 (1.3 cm2 together) are not read for this arm at all: they have chosen nothing so far and are read once, for the final net (02:07 UTC).
+# Rule, written on 28 December 2026 before either label set lay on the machine (01:54 UTC; the hand labels put first at 02:03, w029 and fragment 5 out at 02:07):
+#  canonical wins   if (1) is .01 or more and two errors over 0 [.01: two runs alike but for a rounding differ by about .005 there], or if marks of .2 to .4 mm agree better by .02 and two errors and the unseen pair (0306B, 0343) is not worse by more than .01 and one error.
+#  the readers win  if (1) is .01 or more and two errors under 0. The hand labels count: in this case the second half of the line above does not hold.
+#  no difference    else. If canonical wins on (1) but the columns' AUC is worse by more than .01, it wins all the same; the pictures are looked at before a share is raised.
+# What follows. Canonical wins: its labels of 1667 get a larger share from the next part on (.20), and PHerc0139 and Paris 4 (without the p4h boxes) are read by it at 2.4 um next. No difference: its labels are added, share by area like any strip's. The readers win: 1667 goes in with the readers' labels, share by area, and nothing more is read by the canonical net for training.
+# LAST: when the machine must be free (seconds). Not started by any other program.
+S0=$(readlink -f $1) BASE=$(readlink -f $2); cd /root/arm; . /root/env.sh; export PYTHONDONTWRITEBYTECODE=1 SCANS=/root/scans VOLGET=/root/scans; LAST=${LAST:?} N=${N:-10000}; say() { echo "$(date -u +%H:%M:%S) $*"; }; left() { echo $((LAST-$(date +%s))); }; NET=8,48,128,256,320,320/0,1,2,2,4,3/0,0,1,1,1,0/8,384,1; H=/root/maxn/tools; O=labarm; mkdir -p $O/keep $O/look
+[ -s $O/L-a.lst ] || python3 $(dirname $(readlink -f $0))/labarm.py $O/L $N 67 $BASE /root/arm/w1667 /root/arm/w1667t || exit 1
+for a in a b; do python3 $H/ph2/near.py $O/L-$a.lst /root/ph2/run/mix.boxes > /dev/null && python3 $H/labelnets.py $O/L-$a.lst | tail -1 && python3 $H/ph2/havit.py $O/L-$a.lst > $O/have-$a.log 2>&1 || { say "ARMFAILED $a: $(tail -n 1 $O/have-$a.log | cut -c1-200)"; exit 1; }; done
+[ -n "$CHECK" ] && { say "LABARM ready, not started"; exit; }
+train_() { [ $(left) -gt 1500 ] || { say "no time for $1"; return 1; }
+  env -u NWC_SEARCH -u NWC_TUNE NWC_CACHE=/root/cache-b NWC_STORE_BF16=40 NWC_VRAM=14000M timeout $(left) /root/maxx/out/first24 train $O/L-$1.lst $O/$1 --hold /root/ph2/run/mix.boxes --async 1 --degrade /root/degrade9.bin --net24 $NET --out 2.4 --dense 4.8 --p 512 --from $S0 --heads .2 --lr 3e-4 --hide 0 --cut 0 --curve 0 --stretch 0 --grey 0 --axis /root/arm/axis.tsv --workers 16 --steps $N --flat $((N*2/5)) --stop $N --save 5000 --warmup 300 --ramp 9 --ema .998 --seed 43 >> $O/$1.log 2>&1
+  n=$(tail -n 1 $O/$1/train.tsv | cut -f1); [ "${n:-0}" -ge $((N-1)) ] || { say "ARMFAILED $1 at step $n: $(grep -v '^step' $O/$1.log | tail -n 2 | cut -c1-300)"; return 1; }; cp $O/$1/last.nwc $O/keep/$1.nwc && sha256sum $O/keep/$1.nwc > $O/keep/$1.sha256; say "$1 trained: loss by 2,500 crops $(awk -F'\t' '$1+0>0{i=int(($1-1)/2500);s[i]+=$2;n[i]++}END{for(j=0;j in n;j++)printf "%.3f ",s[j]/n[j]}' $O/$1/train.tsv)"; }
+look_() { local n=$1 s u v; while read s u v; do [ -s $O/look/$s-$n.ok ] || { env -u NWC_ACT NWC_VRAM=15000M timeout $(left) /root/maxy/out/infer $O/keep/$n.nwc $v $O/look/$s-$n --um $u --list long2/p${s}look.lst --p 256 --net24 $NET --out 2.4 --holes 1 --workers 8 > $O/look/$s-$n.log 2>&1 < /dev/null && echo ok > $O/look/$s-$n.ok; }
+    nice python3 ptspic.py $O/look/pts$s-$n.t.npz long2/p${s}look.npz now=$O/look/$s-$n > /dev/null && mv $O/look/pts$s-$n.t.npz $O/look/pts$s-$n.npz; done <<E
+0211 9.362 /root/scans/20261223201402-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr/0
+1447 8.64 /root/scans/20261223155235-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr/0
+E
+  say "$n read"; }
+cp -n long2/look/pts0211-start.npz long2/look/pts1447-start.npz $O/look/; train_ a || exit 1; look_ a & train_ b; r=$?; wait; [ $r = 0 ] || exit 1; look_ b
+REF= VRAM=14000M bash elsewhere.sh lab-b /root/arm/$O/keep/b.nwc > $O/e-b.txt 2>&1; REF=/root/arm/un/lab-b.bin VRAM=14000M bash elsewhere.sh lab-a /root/arm/$O/keep/a.nwc > $O/e-a.txt 2>&1
+(cd /root/ph1; python3 /root/maxg/tools/ph2/p4pair.py lab-b lab-a) > $O/p4.txt 2>&1; U=/root/arm/un; python3 handjudge.py sum canonical readers $U/lab-a.bin $U/lab-b.bin $O/p4.txt | tee $O/hand.txt
+for s in 0211 1447; do echo "COLUMNS $s"; python3 /root/r0211/turnjudge.py score long2/p${s}look.npz .276,.760 readers=$O/look/$s-b canonical=$O/look/$s-a | grep -E "^all|^turn"; done | tee $O/columns.txt
+python3 lookbands.py $O/look "readers=b:now" "canonical=a:now" | tee $O/bands.txt | grep -v "^$"; grep -E "MEAN|^P4H lab" $O/e-a.txt $O/e-b.txt | cut -c1-200; say LABARMDONE

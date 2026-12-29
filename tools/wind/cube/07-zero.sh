@@ -1,0 +1,5 @@
+# 07-zero.sh: ADDED AFTER Z0 AND M HAD BEEN READ (28 December, 14:10 UTC). How does Muon end once its rate has run down? 10,000 steps more from M's last save, .01 (AdamW's part 2e-4) down to nothing, the same windows as Z0's own 10,000 from its last save (rest.sh, VZ040000: 2e-4 to nothing).
+# The rule, written before: Muon is taken up again only if it beats Z0 by two paired errors at .61 mm on the unseen boxes AND is no worse on the judge at 2.4 um. Otherwise it is closed for the winding net
+cd /root/spot/job; ST=10000 LR=.01 OPT="--opt muon --alr 2e-4" bash v/q/arms2.sh arm VM040000 10000 --from early/M-040000/net.nwc > v/st/VM040000.log 2>&1
+bash v/bins/mid.sh VM040000-010000; python3 -W ignore v/bins/arms.py Z0=VZ040000-010000 M=VM040000-010000 Zlong=Z0-040000 Mlong=M-040000 > v/st/zero.txt 2>&1; bash v/q/read.sh VZ040000-010000 VM040000-010000 > v/st/j24-zero.log 2>&1
+python3 -W ignore v/bins/m3.py J24 Z0=VZ040000-010000 M=VM040000-010000 Zlong=Z0-040000 Mlong=M-040000 >> v/st/zero.txt; cat v/st/zero.txt

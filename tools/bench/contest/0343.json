@@ -1,0 +1,27 @@
+{
+ "url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0343/volumes/20261223155043-8.640um-1.2m-116keV-vctomo-pag1000-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0343/volumes/20261223155043-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr/1/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0343/volumes/20261223155043-8.640um-1.2m-116keV-vctomo-pag1000-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0343/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "SharpMeow/vesuvius-center-lines, finder, scan 20250521140437 (MIT), moved to the vctomo scan by max tools/wind/maps-measured.json; right on 9 sections from z 2,900 to 15,500; at z 4,300 to 7,200 the core is pressed: within some 300 voxels; 2026-12-28",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  17999,
+  8595,
+  8595
+ ],
+ "bar": 18432,
+ "reserved": "none",
+ "never_train": [
+  "for ink the whole scroll until the ink net's test pair is given free"
+ ],
+ "um": 8.64,
+ "base": [
+  16434,
+  3120,
+  1408
+ ],
+ "mask": 72
+}

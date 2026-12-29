@@ -1,0 +1,44 @@
+{
+ "S": "0343",
+ "scroll": "PHerc0343",
+ "volume": "20261223155043-8.640um-1.2m-116keV-vctomo-pag1000-masked",
+ "level": 0,
+ "um": 8.64,
+ "shape": [
+  17999,
+  8595,
+  8595
+ ],
+ "coarse": 16,
+ "read": "packed",
+ "coarse_shape": [
+  1125,
+  538,
+  538
+ ],
+ "line": "PHerc0343_20250521140437_finder_umbilicus.json",
+ "line_map": [
+  [
+   1.0033117138671899,
+   -1.2341096203419277e-05,
+   2.5899389153344332e-05,
+   -56.36264220986855
+  ],
+  [
+   -9.985462585020814e-06,
+   0.9998299650767285,
+   -6.565803997937714e-06,
+   0.9210068874367993
+  ],
+  [
+   -2.2308995134002844e-06,
+   2.5403596085826763e-05,
+   0.9997832603503047,
+   0.8327355285400495
+  ]
+ ],
+ "line_from": "SharpMeow/vesuvius-center-lines, finder, scan 20250521140437 (MIT), moved to the vctomo scan by max tools/wind/maps-measured.json; right on 9 sections from z 2,900 to 15,500; at z 4,300 to 7,200 the core is pressed: within some 300 voxels; 2026-12-28",
+ "never_train": [
+  "for ink the whole scroll, for good: the ink net is judged by its hand labels"
+ ]
+}

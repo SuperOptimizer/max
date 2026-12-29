@@ -1,0 +1,6 @@
+"""sheet.py ID OUT cm:row,..: places of a strip, 3.4 x 2.6 cm each, side by side, soft grey, outer end left, mean of the three nets"""
+import os,sys; sys.path[:0]=["strips"]; import numpy as np; from win import *; from PIL import Image,ImageDraw,ImageFont
+SD=os.environ.get("SIDE","core"); N,O,L=sys.argv[1:4]; px=9.362e-4; s=Strip(N); f=s.f; F=ImageFont.truetype("C:/Windows/Fonts/arial.ttf",20); T=[]; H=int(json.load(open(f"new/{N}/d/strip.json"))["h"]*f)
+for q in L.split(","):
+    c,r=(float(v) for v in q.split(":")); x,y=int(c/px),int(r*f); w,h=int(1.7/px)//6*6,int(1.3/px)//6*6; y0,y1=max(0,y-h),min(H,y+h); y1=y0+(y1-y0)//6*6; V=s.px(max(0,x-w),max(0,x-w)+2*w,y0,y1,SD,("v3","v4","st"))[:,::-1 if SD=="core" else 1]; h_,w_=V.shape; V=V[:h_//6*6,:w_//6*6].reshape(h_//6,6,w_//6,6); m=np.isfinite(V); n=m.sum((1,3)); v=np.nan_to_num(V).sum((1,3))/np.maximum(1,n); I=np.where(n>0,255-215*np.clip((v-.1)/.8,0,1),190).astype("u1"); t=Image.new("L",(2*w//6+8,2*h//6+30),255); t.paste(Image.fromarray(I),(4,26)); ImageDraw.Draw(t).text((6,2),f"{len(T)+1}: {c:g} cm, row {r:g}",fill=0,font=F); T.append(t)
+k=3; R=-(-len(T)//k); W,Hh=T[0].size; Z=Image.new("L",(W*k,Hh*R),255); [Z.paste(t,(i%k*W,i//k*Hh)) for i,t in enumerate(T)]; Z.save(O,quality=88); print(Z.size)

@@ -1,0 +1,11 @@
+"""trustmap.py OUT PIC.png: how consistent is the count from slab to slab (slabsay.py's OUT-slabsay.npz)? A picture of the strip in rows, the outer end first; a field is 5 mm of the strip by one slab of height. Blue: the slab, solved alone, has the same steps as the strip to the ground 2 cm before and 2 cm after; yellow: to one of the two; red: to neither; dark: too little ground of its own, or no one count on it. It says how consistent the count is, not how right."""
+import sys, numpy as np
+from PIL import Image, ImageDraw
+O, PIC = sys.argv[1:3]; z = np.load(O + "-slabsay.npz"); S, ok, W, ks = z["S"], z["ok"], z["W"], z["ks"]; n, nb = S.shape; e = 4; A = np.zeros((n, nb), int); N = np.zeros((n, nb), int)
+s = (S[:, :-e] == S[:, e:]) & ok[:, :-e] & ok[:, e:]; g = ok[:, :-e] & ok[:, e:]; A[:, :-e] += s; A[:, e:] += s; N[:, :-e] += g; N[:, e:] += g
+C = np.full((n, nb, 3), (18, 22, 34), "u1"); q = N > 0; C[q & (A == N)] = (86, 148, 214); C[q & (A < N) & (A > 0)] = (232, 196, 84); C[q & (A == 0)] = (205, 72, 60); t = W[q].sum(); sh = [W[q & c].sum() / t for c in (A == N, (A < N) & (A > 0), A == 0)]
+C = C[:, ::-1]; use = np.nonzero(q.any(0)[::-1])[0]; C = C[:, use[0]:use[-1] + 1]; nb = C.shape[1]; PX, PY, WD = 4, 12, 900; rows = -(-nb // WD); H = n * PY + 26; im = Image.new("RGB", (WD * PX + 20, rows * H + 60)); d = ImageDraw.Draw(im); d.text((10, 6), f"How consistent is the count? Each slab of height solved alone against the strip, 2 cm to both sides. Blue: the same both ways ({sh[0]:.2f} of the ground); yellow: one way ({sh[1]:.2f}); red: neither ({sh[2]:.2f}); dark: too little ground.", fill=(230, 230, 230), font_size=18); d.text((10, 30), "It says how consistent the count is, not how right. All slabs may err alike.", fill=(230, 230, 230), font_size=18)
+for i in range(rows):
+    c = C[:, i * WD:(i + 1) * WD]; y = 60 + i * H; im.paste(Image.fromarray(np.repeat(np.repeat(c, PY, 0), PX, 1)), (10, y + 18))
+    for m in range(-(-i * WD // 40), (i * WD + c.shape[1]) // 40 + 1): x = 10 + (m * 40 - i * WD) * PX; d.line([(x, y + 12), (x, y + 18)], fill=(200, 200, 200)); d.text((x + 3, y + 2), f"{m * 20} cm", fill=(200, 200, 200))
+im.save(PIC); print(PIC, im.size, f"both ways {sh[0]:.3f}, one {sh[1]:.3f}, neither {sh[2]:.3f}")

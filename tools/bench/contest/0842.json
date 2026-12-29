@@ -1,0 +1,25 @@
+{
+ "url": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0842/volumes/20261228235830-7.910um-53keV-dls-i12-recon-pag125-masked.zarr/0/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0842/volumes/20261228235830-7.910um-53keV-dls-i12-recon-pag125-masked.zarr/1/",
+ "packed": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0842/volumes/20261228235830-7.910um-53keV-dls-i12-recon-pag125-masked.zarr/0/",
+ "raw": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0842/volumes/20261228235830-7.910um-53keV-dls-i12-recon-pag125-masked.zarr/none",
+ "umb_from": "by eye off 25 sections at 32 um, z 200 to 10,600, in the hollow or within the innermost turns; below z 900 the core is crushed and the line a guess; 2026-12-29",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  10832,
+  6784,
+  6912
+ ],
+ "bar": 11264,
+ "reserved": "none",
+ "never_train": [],
+ "um": 7.91,
+ "base": [
+  10122,
+  2672,
+  256
+ ],
+ "mask": 80
+}

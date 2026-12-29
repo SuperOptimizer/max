@@ -1,0 +1,25 @@
+{
+ "url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0490A/volumes/20261223153121-8.640um-1.2m-116keV-vctomo-pag1000-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0490A/volumes/20261223153121-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr/1/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0490A/volumes/20261223153121-8.640um-1.2m-116keV-vctomo-pag1000-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0490A/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "SharpMeow/vesuvius-center-lines, finder, scan 20250521151210 (MIT), moved to the vctomo scan by max tools/wind/maps-measured.json; right at z 3,700 to 9,800, where a bright stick marks the core; the sheets round it are folded and lie flat in places; 2026-12-28",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  11698,
+  9101,
+  9101
+ ],
+ "bar": 12288,
+ "reserved": "none",
+ "never_train": [],
+ "um": 8.64,
+ "base": [
+  10226,
+  2240,
+  864
+ ],
+ "mask": 72
+}

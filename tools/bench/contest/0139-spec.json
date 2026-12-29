@@ -1,0 +1,43 @@
+{
+ "S": "0139",
+ "scroll": "PHerc0139",
+ "volume": "20261223220525-9.362um-1.2m-113keV-vctomo-pag1000-masked",
+ "level": 0,
+ "um": 9.362,
+ "shape": [
+  20975,
+  6624,
+  6624
+ ],
+ "coarse": 16,
+ "coarse_shape": [
+  1311,
+  414,
+  414
+ ],
+ "line": "PHerc0139_20250728140407_bucket-mapped_umbilicus.json",
+ "line_map": [
+  [
+   1.0026138299420557,
+   2.6803217227356593e-05,
+   -0.00020796179333837866,
+   -1.954151845666945
+  ],
+  [
+   2.829057984804793e-05,
+   1.0002066137323282,
+   -0.00012270354622137964,
+   1.302686920471415
+  ],
+  [
+   5.7791101560770356e-05,
+   4.3591515374271955e-06,
+   1.0004309869272505,
+   -0.6067540748845427
+  ]
+ ],
+ "line_from": "the organisers' line of scan 20260102150214, mapped to 20250728140407 by SharpMeow/vesuvius-center-lines, moved to the vctomo scan by max tools/wind/maps-measured.json; right by eye on 14 sections, 2026-12-27",
+ "never_train": [
+  "data/holdout-pherc0139-w.tsv (boxes z0 y0 x0 z1 y1 x1; see that file for the scan)"
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "url": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0332/volumes/20251211183505-2.399um-0.2m-78keV-masked.zarr/2/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0332/volumes/20251211183505-2.399um-0.2m-78keV-masked.zarr/3/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0332/volumes/20251211183505-2.399um-0.2m-78keV-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/2/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0332/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "the centre line of the unwraps of 23 and 24 December 2026, found from WSM v3's answers; looked at in ten sections beside the published line, 29 December 2026: both lie in the innermost folds, 5 to 160 voxels apart",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  8398,
+  3941,
+  3941
+ ],
+ "bar": 9216,
+ "reserved": "none",
+ "never_train": [
+  "the whole scroll, for ink and for windings: it is the test scroll"
+ ],
+ "um": 9.596,
+ "base": [
+  7682,
+  752,
+  816
+ ],
+ "mask": 72
+}

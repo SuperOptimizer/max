@@ -1,0 +1,43 @@
+{
+ "S": "0490B",
+ "scroll": "PHerc0490B",
+ "volume": "20261223160523-8.640um-1.2m-116keV-vctomo-pag1000-masked",
+ "level": 0,
+ "um": 8.64,
+ "shape": [
+  10649,
+  8343,
+  8343
+ ],
+ "coarse": 16,
+ "read": "packed",
+ "coarse_shape": [
+  666,
+  522,
+  522
+ ],
+ "line": "PHerc0490B_20250521151215_finder-polished_umbilicus.json",
+ "line_map": [
+  [
+   1.003327959421755,
+   2.1931987989089186e-06,
+   4.055476758647002e-05,
+   -32.044093482155326
+  ],
+  [
+   4.954608467241904e-07,
+   0.9998776505112017,
+   3.4019007065788642e-06,
+   0.5667147854768926
+  ],
+  [
+   1.1890245936587186e-05,
+   2.3489034358115113e-05,
+   0.9998898364190125,
+   0.2616296930466904
+  ]
+ ],
+ "from": 1040,
+ "to": 9850,
+ "line_from": "SharpMeow/vesuvius-center-lines, finder-polished, scan 20250521151215 (MIT), moved to the vctomo scan by max tools/wind/maps-measured.json; no core is to be seen on 9 of 10 sections: pressed flat, folded and cracked; the line is a guess, the three finders' lines lie up to 700 voxels apart; 2026-12-28"
+}

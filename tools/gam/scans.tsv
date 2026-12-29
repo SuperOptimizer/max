@@ -1,0 +1,18 @@
+# the scans that gambiarra reads (tools/gam/plan.py), in this order: one a papyrus, the newest that covers it (PHerc0009B: the older one, which covers more of it and has the surfaces, the 2D maps and the labels); not Paris 4, whose map the authors have published (20260411134726, ink3d student-v12A-25000).
+# name	folder in the bucket	scan	um	what of it is reserved (data/reserved.tsv: read, never trained on)
+1667	PHerc1667	20251217075048-2.399um-0.2m-78keV	2.399	none
+MAN5	PHercMAN5	20260311104824-2.399um-0.2m-78keV	2.399	none
+0009B	PHerc0009B	20250820154339-2.401um-0.3m-77keV	2.401	none
+0841	PHerc0841	20260319124803-2.403um-0.2m-77keV	2.403	none
+0846A	PHerc0846A	20260319102732-2.403um-0.2m-77keV	2.403	none
+1203	PHerc1203	20260319130212-2.403um-0.2m-77keV	2.403	all
+MANBp	PHercMANBp	20251216152116-2.399um-0.2m-78keV	2.399	none
+0332	PHerc0332	20251211183505-2.399um-0.2m-78keV	2.399	none
+0139	PHerc0139	20260930100252-2.399um-0.2m-78keV	2.399	none
+0814	PHerc0814	20260309142202-2.399um-0.2m-78keV	2.399	none
+MANB	PHercMANB	20260323091048-2.399um-0.2m-78keV	2.399	none
+0500P2	PHerc0500P2	20250526151718-2.215um-0.4m-111keV	2.215	none
+0343P	PHerc0343P	20260304131111-2.215um-0.4m-111keV	2.215	none
+1451	PHerc1451	20260319101107-2.399um-0.2m-78keV	2.399	none
+1299	PHerc1299	20260309130042-2.399um-0.2m-78keV	2.399	none
+Paris3	PHercParis3	20260427095331-2.400um-0.2m-78keV	2.400	none

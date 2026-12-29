@@ -1,0 +1,14 @@
+#!/bin/bash
+# avgread.sh NAME LOCK NET.nwc ..: the mean of these saves' averaged weights (avg.py; one net: itself), read on every judge like a look: the unseen pair and Paris 4's boxes, the held-out columns of PHerc0211 and 1447, the drawn place. No training. Writes long2/br/NAME.nwc, e-NAME.txt, hand-NAME-S60.txt, auc-NAME-start.txt, col-NAME.txt and long2/look/pts*-NAME.npz; ends with one line "AVG NAME ..". Its maps (12 GB) stay until they are copied and taken away by hand
+b=$1 l=$2; shift 2; cd /root/arm/long2; . /root/env.sh; export PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=2; NET=8,48,128,256,320,320/0,1,2,2,4,3/0,0,1,1,1,0/8,384,1; say() { echo "$(date -u +%H:%M:%S) $*"; }
+S0=/root/scans/20261223201402-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr/0 S1=/root/scans/20261223155235-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr/0
+[ -s br/$b.nwc ] || { [ $# = 1 ] && ln "$1" br/$b.nwc || nice python3 /root/maxg/tools/ph2/avg.py br/$b.nwc "$@" > br/$b.log 2>&1; }; [ -s br/$b.nwc ] || { say "AVGFAILED $b: $(tail -n 1 br/$b.log)"; exit 1; }
+grep -q "^ELSEWHERE" br/e-$b.txt 2> /dev/null || REF=/root/arm/un/start.bin VRAM=14000M flock $l bash ../elsewhere.sh $b $PWD/br/$b.nwc > br/e-$b.txt 2>&1
+for x in 0211 1447; do [ $x = 0211 ] && u=9.362 v=$S0 || u=8.64 v=$S1; until [ "$(df --output=avail -BG /root | tail -1 | tr -dc 0-9)" -gt 12 ]; do say "AVG $b waits for room"; sleep 60; done
+  flock $l env -u NWC_ACT NWC_VRAM=14000M /root/maxy/out/infer br/$b.nwc $v look/$x-$b --um $u --list $([ -s p${x}cols.lst ] && echo p${x}cols.lst || echo p${x}look.lst) --p 256 --net24 $NET --out 2.4 --holes 1 --workers 8 > look/$x-$b.log 2>&1 < /dev/null || { say "AVGFAILED $b $x: $(tail -n 1 look/$x-$b.log | cut -c1-200)"; exit 1; }
+  (cd ..; nice python3 ptspic.py long2/look/pt-$x-$b.npz long2/p${x}look.npz now=long2/look/$x-$b > /dev/null && mv long2/look/pt-$x-$b.npz long2/look/pts$x-$b.npz)
+  echo "COLUMNS $x"; nice python3 /root/r0211/turnjudge.py score p${x}look.npz .276,.760 start=look/$x-start $b=look/$x-$b; done > br/col-$b.txt 2>&1
+(cd /root/ph1; python3 /root/maxg/tools/ph2/p4pair.py S60 $b) > br/p4-$b-S60.txt 2>&1; python3 ../handjudge.py sum $b S60 ../un/$b.bin ../un/start.bin br/p4-$b-S60.txt > br/hand-$b-S60.txt 2>&1
+for r in start c2-03; do for x in 0211 1447; do nice python3 ../agreeauc.py look/pts$x-$r.npz n=look/pts$x-$b.npz; done > br/auc-$b-$r.txt 2>&1; done
+say "AVG $b: hands less the start $(sed -n 's/^HAND LABELS .* \([+-][0-9.]*\) +- \([0-9.]*\), mean.*/\1 +- \2/p' br/hand-$b-S60.txt), Paris 4 $(sed -n 's/^score .* \([+-][0-9.]*\) +- \([0-9.]*\)$/\1 +- \2/p' br/p4-$b-S60.txt); $(grep -E "^all" br/col-$b.txt | sed 's/.*places: //' | tr '\n' ' '); less c2-03: $(sed -n 's/^all .*(\([+-][0-9.]*\)+-\([0-9.]*\))$/\1 +- \2/p' br/auc-$b-c2-03.txt | tr '\n' ' ')"
+bash ../annlook.sh ${b//-/}=$PWD/br/$b.nwc 2>&1 | tail -n 1

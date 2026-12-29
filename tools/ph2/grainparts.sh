@@ -1,0 +1,5 @@
+#!/bin/bash
+# grainparts.sh: which part of the measured coarse look does the 2.4 um net lose on? The places not reached (32), averaged to 9.36 um and then: c blurred, d the curve, e the noise, g blur and noise. In /root/ph2/run
+cd /root/ph2/run; . /root/env.sh; B=/root/max/out/first24; X="--degrade /root/degrade9.bin --net24 8,48,128,256,320,320/0,1,2,2,4,3/0,0,1,1,1,0/8,384,1 --out 2.4 --dense 4.8 --p 1024 --rim 32"
+export NWC_STORE_BF16=40 NWC_VRAM=15000M; for v in a b c d e g; do [ -s gp/$v-m-9000.bin ] || { $B score gp/$v.lst gp/$v.d --from keep/m-9000.nwc $X > gp/$v.log 2>&1 && mv gp/$v.d/val-0.bin gp/$v-m-9000.bin || echo "PARTSFAILED $v $(tail -1 gp/$v.log)"; }; done
+export NWC_STORE_BF16=0.1 NWC_VRAM=12000M; for l in c d e g; do [ -s gp/$l-now.bin ] && continue; python3 whyr.py at gp/$l.lst gp/at-$l; while IFS='	' read -r ct um s; do mkdir -p gp/w-$l/$s; /root/max/out/infer keep/now.nwc $ct gp/none --um $um --p 256 --raw gp/w-$l/$s --at gp/at-$l/$s.at --holes 1 --workers 8 2>&1 < /dev/null | tail -1 | cut -c1-160; done < gp/at-$l/scans.tsv; python3 whyr.py rec gp/$l.lst gp/w-$l gp/$l-now.bin && rm -r /root/ph2/run/gp/w-$l; done; echo PARTSREAD

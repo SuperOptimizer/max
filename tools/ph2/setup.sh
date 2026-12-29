@@ -1,0 +1,22 @@
+#!/bin/bash
+# setup.sh (on phase 2's machine, Ubuntu 24.04, as root; /root/max and /root/ph2 (in/, conf.py, conf-val.py, win.tsv, win-val.tsv, chunks/, chunks-val/, chunks-p4val/) there, /root/.h a header line "Authorization: Bearer .." of mode 600): packages, toolchain,
+# labels, scans, matching, the run's lists. frag24.tar may come from the laptop instead (its part waits an hour for it). Each part leaves a mark in /root/done and is not done twice. REPO: the private repo with the labels' tars
+cd /root; mkdir -p done cache lab/set scans ph2/run ph2/kit; REPO=${REPO:?}; NWC=${NWC:-4cada20}
+say() { echo "$(date -u +%H:%M:%S) $*"; }
+part() { n=$1; shift; [ -f done/$n ] && return; "$@" > done/$n.log 2>&1 || { say "SETUPFAILED $n: $(tail -2 done/$n.log | cut -c1-300)"; exit 1; }; touch done/$n; say "$n: $(tail -1 done/$n.log | cut -c1-200)"; }
+pull() { [ -s ph2/kit/$1 ] || { curl -sfL --retry 8 -H @/root/.h -o ph2/kit/$1.part https://huggingface.co/datasets/$REPO/resolve/main/labels/$1 && mv ph2/kit/$1.part ph2/kit/$1; }; }
+pk() { apt-get update -qq && apt-get install -y -qq zstd python3-numpy python3-pil procps git curl; }
+tool() { pull mcc-6290473-linux.tzst && { [ -d mcc ] || tar --zstd -xf ph2/kit/mcc-6290473-linux.tzst; } && { [ -d nwc ] || git clone -q https://github.com/SuperOptimizer/nwc; } && (cd nwc && git checkout -q $NWC && /root/mcc/mcc make -j16 MCC=/root/mcc/mcc | tail -1) && sh max/build.sh first24 box infer reach24 recode && echo 'export NWC_MCC=/root/mcc/mcc NWC_CACHE=/root/cache NWC_TUNE=0 NWC_SEARCH=0 NWC_ACT=bf16' > env.sh; }
+labs() { pull md5.txt && for t in hand24 pherc0172-s45 pherc0172-s17 pherc0139-w; do pull $t.tar && m=$(md5sum < ph2/kit/$t.tar | cut -c1-32) && grep -q "$m.*$t.tar" ph2/kit/md5.txt && tar xf ph2/kit/$t.tar -C lab/set --no-same-owner && rm ph2/kit/$t.tar || return 1; done; ls lab/set | wc -l; }
+frag() { pull frag24.tar || for i in $(seq 360); do [ -s ph2/kit/frag24.tar ] && break; sleep 10; done; grep -q "$(md5sum < ph2/kit/frag24.tar | cut -c1-32).*frag24.tar" ph2/kit/md5.txt && tar xf ph2/kit/frag24.tar -C /root/ph2/kit --no-same-owner && mv ph2/kit/frag lab/frag && mv ph2/kit/p4h /root/p4h && mv ph2/kit/ph1/sites.tsv ph2/run/ && mv ph2/kit/degrade9.bin /root/ && rm ph2/kit/frag24.tar && ln -sfn /root/max /root/ph && ln -sfn /root/ph2/run /root/ph1 && cp max/tools/ph1/p4f.py ph2/run/; }
+export VOLGET=/root/scans SCANS=/root/scans PH2IN=/root/ph2/in MAXDATA=/root/max/data MAPZ=/root/p4map/0 JOBS=${JOBS:-32}
+p4() { python3 max/tools/ph2/inkmap.py --p4h max/data/p4h-boxes.tsv /root 8 && python3 max/tools/ph2/inkmap.py ph2/in/p4blocks.lst 220 /root/p4map 12 && python3 max/tools/ph2/inkmap.py ph2/in/p4vblocks.lst 4 /root/p4map 4 && cp ph2/in/p4val.lst ph2/run/; }
+scan() { (cd ph2 && python3 ../max/tools/ph2/fetch.py chunks-val/fetch.tsv 64 && python3 ../max/tools/ph2/fetch.py chunks-p4val/fetch.tsv 64 && python3 - <<'P' && { python3 ../max/tools/ph2/fetch.py fetch.a 48 & python3 ../max/tools/ph2/fetch.py fetch.b 48 & python3 ../max/tools/ph2/fetch.py fetch.c 48 & wait; } && python3 ../max/tools/ph2/fetch.py chunks/fetch.tsv 64); }   # (three at once: the open bucket's, and the others in two equal parts; then the whole list once more, which fetches what is missing)
+import re
+L=[l for l in open("chunks/fetch.tsv")]; n={l:sum(1 for _ in open(l.split()[1])) for l in L}; a=[l for l in L if l.startswith("aws:")]; b=[[],[]]
+for l in sorted(set(L)-set(a),key=lambda l:-n[l]): min(b,key=lambda x:sum(n[i] for i in x)).append(l)
+for f,x in zip("abc",[a]+b): open("fetch."+f,"w").write("".join(x)); print(f,sum(n[i] for i in x),"chunks")
+P
+fit() { (cd ph2 && python3 ../max/tools/ph2/match.py conf-val.py win-val.tsv run/val3 /root/lab/set && sort -s -k8,8 -o run/val3.lst run/val3.lst && grep -v 20261206143101 run/val3.lst > run/val.lst && python3 ../max/tools/ph2/match.py conf.py win.tsv run/mix /root/lab/set && mv run/mix.lst run/mix-0.lst && python3 ../max/tools/ph2/clear.py run/mix-0.lst run/mix.boxes run/mix.lst); }
+try() { (. ./env.sh; cd ph2/run && MCUDA_BACKEND=cpu ../../max/out/first24 train mix.lst dry --hold mix.boxes --degrade /root/degrade9.bin --net24 8,48,128,256,320,320/0,1,2,2,4,3/0,0,1,1,1,0/8,384 --out 2.4 --dense 4.8 --p 1024 --hide .4 --curve .08 --workers 8 --dry 200); }
+part pk pk; part tool tool; part labs labs; part frag frag & part p4 p4 & part scan scan; wait; for p in frag p4 scan; do [ -f done/$p ] || exit 1; done; part fit fit; part try try; say SETUPDONE; df -h / | tail -1

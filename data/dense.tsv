@@ -1,0 +1,18 @@
+# the strips that are wound back into their volumes (docs/labels.md): a new strip is a line here, then sh tools/dense.sh NAME
+# air: a voxel is papyrus from this grey on (or from 20 under it where the scan smoothed by .7 voxels reaches it); bar: the first slice of the prize's reserved third, a dash where there is none (it must stand in data/forbidden.tsv); leave: columns of the strip that are not read, from:to
+# 0125 and 0846A: their air (90, 96) is what their like have, not measured yet: read it before a volume is built
+# scroll	unwrap	scan	level	um	air	bar	leave
+1447	max-unroll-20261227-vctomo	20261223155235-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr	0	8.64	90	16072	0:700
+1667	max-unroll-20261227	20251217075048-2.399um-0.2m-78keV-masked.zarr	2	9.596	84	-	-
+0211	max-unroll-20261227-vctomo	20261223201402-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	90	12877	0:700,67500:
+0358	max-unroll-20261227-vctomo	20261223203033-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	89	9717	105000:
+0139	max-unroll-20261228-vctomo	20261223220525-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	86	-	-
+0813	max-unroll-20261228-vctomo	20261223203449-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	92	11254	-
+0814	max-unroll-20261228-vctomo	20261223201937-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	86	-	-
+0826	max-unroll-20261228	20250821151701-9.362um-1.2m-113keV-masked.zarr	0	9.362	96	11280	-
+0191	max-unroll-20261228-vctomo	20261223220531-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	90	12583	-
+0257	max-unroll-20261228-vctomo	20261223202814-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	92	12513	-
+1203	max-unroll-20261228-vctomo	20261223201356-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	90	12581	-
+1545	max-unroll-20261228	20250821151648-9.362um-1.2m-113keV-masked.zarr	0	9.362	100	13974	-
+0125	max-unroll-20261228-vctomo	20261223220532-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	90	13828	-
+0846A	max-unroll-20261229	20250728152254-9.362um-1.2m-113keV-masked.zarr	0	9.362	96	-	-

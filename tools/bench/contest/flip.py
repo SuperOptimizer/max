@@ -1,0 +1,5 @@
+"""flip.py D K OUT [s]: slab K's digest with the count's step over the cut turned round (sense s -> -s): links over the cut get k - 2 s (s: what the slab was voted with, else read from w/sense)"""
+import sys, os, numpy as np
+D,K,O=sys.argv[1:4]; s=int(sys.argv[4] if len(sys.argv)>4 else open("w/sense").read()); f=open(f"{D}/{K}.g","rb"); n,m=map(int,f.readline().split()[1:]); c=np.fromfile(f,"i4",n); E=np.fromfile(f,[("a","i4"),("b","i4"),("k","i4"),("w","f4")],m); S=np.fromfile(f"{D}/{K}.s","i4")[:n]; be=(S>=1024)&(S<3072); up=(S>=2048).astype("i4"); a,b=E["a"],E["b"]; x=np.where(be[a]&be[b],up[b]-up[a],0); E["k"]-=2*s*x; os.makedirs(O,exist_ok=True); print("sense",s,"->",-s,"links turned",int((x!=0).sum()),"weight",round(float(E["w"][x!=0].sum())),"of",round(float(E["w"].sum())))
+with open(f"{O}/{K}.g","wb") as h: h.write(b"uwv1 %d %d\n"%(n,m)); h.write(c.tobytes()); h.write(E.tobytes())
+for e in ("s","geo.npz","spc.npy","npz","rel.npy"): os.path.exists(f"{D}/{K}.{e}") and not os.path.exists(f"{O}/{K}.{e}") and os.link(f"{D}/{K}.{e}",f"{O}/{K}.{e}")

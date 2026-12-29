@@ -1,0 +1,25 @@
+{
+ "url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1545/volumes/20250821151648-9.362um-1.2m-113keV-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc1545/volumes/20250821151648-9.362um-1.2m-113keV-masked.zarr/1/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1545/volumes/20250821151648-9.362um-1.2m-113keV-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1545/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "SharpMeow/vesuvius-center-lines, finder-v2, scan 20250821151648 (MIT); looked at on 11 sections round the core, 2026-12-27: right on 11 sections of the lower part; below z 1,600 only the holder",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  20961,
+  7506,
+  7506
+ ],
+ "bar": 13974,
+ "reserved": "z from 13974: not read here",
+ "never_train": [],
+ "um": 9.362,
+ "base": [
+  12602,
+  2144,
+  976
+ ],
+ "mask": 72
+}

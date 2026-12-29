@@ -1,0 +1,20 @@
+{
+ "S": "MANB",
+ "scroll": "PHercMANB",
+ "volume": "20260323091048-2.399um-0.2m-78keV-masked",
+ "level": 2,
+ "um": 9.596,
+ "shape": [
+  18171,
+  6681,
+  6681
+ ],
+ "coarse": 8,
+ "coarse_shape": [
+  2272,
+  836,
+  836
+ ],
+ "line": "MANB-line.json",
+ "line_from": "read by eye off 17 sections of the scan at 76.8 um, 2026-12-28: the roll is pressed flat, its core a slit up to 25 mm long; the point lies between the innermost folds of its two ends"
+}

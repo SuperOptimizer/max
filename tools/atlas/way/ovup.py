@@ -1,0 +1,7 @@
+"""ovup.py ID SEGMENT [ADDRESS]: a strip's overview (farov.py left it on the laying machine, or it is fetched there from ADDRESS on ash2txt) and strips/ovup/ID/README.md into the unwrap's own ink folder on ash2txt, straight from that verified machine; the login goes over ssh's stdin into pub.py's memory"""
+import sys,os,io,tarfile,subprocess,zstandard; sys.path.insert(0,"strips"); import far
+i,seg=sys.argv[1:3]; U=sys.argv[3] if len(sys.argv)>3 else ""; m=[x for x in far.machines() if x[0].startswith("max-spot-lay2")][0]; R=f"/root/a80a/ready/{i}"; b=io.BytesIO()
+with zstandard.ZstdCompressor().stream_writer(b,closefd=False) as z, tarfile.open(fileobj=z,mode="w|") as t: d=open(f"strips/ovup/{i}/README.md","rb").read(); q=tarfile.TarInfo("README.md"); q.size=len(d); t.addfile(q,io.BytesIO(d))
+far.put(m,R,b.getvalue()); c=f"cd {R} && "+(f"curl -sf -o overview.jpg {U} && " if U else "")+"ls -l && test -s overview.jpg"; r=subprocess.run(far.ssh(m)+[c],stdin=subprocess.DEVNULL,capture_output=True,text=True); print(r.stdout[-500:]); assert r.returncode==0
+with open(os.path.expanduser("~/ash2txt"),"rb") as k: r=subprocess.run(far.ssh(m)+[f"cd /root/a80a && exec v/bin/python -u pub.py {R} {seg}/ink/reader-v3-v4-studio -n 3 --readall --grow README.md"],stdin=k,capture_output=True,text=True)
+print(r.stdout.strip().split("\n")[-1][-400:],r.stderr[-300:] if r.returncode else ""); assert r.returncode==0 and " 0 faults" in r.stdout

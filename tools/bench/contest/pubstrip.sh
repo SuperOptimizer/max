@@ -1,0 +1,2 @@
+# pubstrip.sh S W BAR: the laid strip cut at W columns, then its folder for others
+S=$1; cd /root/$S; ls lay/s.held.u8 lay/s.jump.u8 lay/s.wall.u8 > /dev/null || exit 1; P="nice python3 -W ignore"; [ $(cut -d" " -f2 lay/s.txt | head -1) = $2 ] || $P /root/pkg/crop.py lay/s $2 || exit 1; $P /root/pkg/barcut.py lay/s $3 || exit 1; cd /root/pub; NP=20 bash mkpub.sh $S /root/$S lay | tee /root/logs/mkpub-$S.txt | tail -5; grep -q PUBLISHED-LOCALLY /root/logs/mkpub-$S.txt || { echo "$S FOLDER FAILED"; exit 1; }; echo "$(date -u +%T) $S FOLDER DONE"

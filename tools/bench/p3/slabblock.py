@@ -1,0 +1,13 @@
+"""slabblock.py UW PREFIX JUDGEDIR SIDE[,SIDE..] Z0 Y0 X0 NZ NY NX [RATIO]: how large should a block be that is solved alone? Around each judging box k0..k7 a block of SIDE voxels in y and x (the slab's whole height) is cut from a kept slab's links (PREFIX.g .lab.u8 .labt .phi.i8, links across the sheets as at 5 : 1, made RATIO : 1, 10 unless said), solved from its own spanning tree, and its middle written as f-wSIDE.npz in the box (docs/wsm.md, "How large a block") """
+import sys, os, numpy as np
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); from blocks import solve
+from multiprocessing import Pool
+UW, P, J = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3]; SD = [int(v) for v in sys.argv[4].split(",")]; O = np.array([int(v) for v in sys.argv[5:8]]); N = tuple(int(v) // 2 for v in sys.argv[8:11]); RT = float(sys.argv[11]) if len(sys.argv) > 11 else 10.
+f = open(P + ".g", "rb"); n, m = map(int, f.readline().split()[1:]); np.fromfile(f, "i4", n); E = np.fromfile(f, [("a", "i4"), ("b", "i4"), ("k", "i4"), ("w", "f4")], m); E["w"][E["k"] != 0] *= 5 / RT; f = open(P + ".labt", "rb"); bz, by, bx = map(int, f.readline().split()[1:]); at = np.fromfile(f, "i8", bz * by * bx + 1); tb = np.fromfile(f, "i4"); B = np.full(n, -1, "i8"); B[tb] = np.repeat(np.arange(bz * by * bx), np.diff(at))
+def one(a):
+    i, S = a; D = f"{J}/k{i}"; b = np.array([int(float(v)) for v in open(D + "/box.txt").read().split()[:6]]); o = (b[::2] - O) // 2; h = (b[1::2] - b[::2]) // 2; c = (o + h // 2) // 16; r = S // 64; y, x = B // bx % by, B % bx; q = (B >= 0) & (abs(y + .5 - c[1]) <= r) & (abs(x + .5 - c[2]) <= r); u = np.nonzero(q)[0]; loc = np.full(n, -1, "i4"); loc[u] = np.arange(len(u)); e = E[q[E["a"]] & q[E["b"]]].copy(); e["a"], e["b"] = loc[e["a"]], loc[e["b"]]; v = solve(UW, len(u), e); num = np.zeros(n, "i4"); num[u] = v
+    s = tuple(slice(p, p + w) for p, w in zip(o, h)); l = np.array(np.memmap(P + ".lab.u8", "u1", "r", shape=N)[s]).astype("i8"); g = [np.arange(p, p + w) // 16 for p, w in zip(o, h)]; k = (g[0][:, None, None] * by + g[1][None, :, None]) * bx + g[2][None, None]; t = tb[np.minimum(at[k] + l - 1, len(tb) - 1)]; ok = (l > 0) & q[t]; z = num[t]; z -= int(np.median(z[ok])); np.savez(f"{D}/f-w{S}.npz", num=np.where(ok, z, -32768).astype("i2"), phi=np.array(np.memmap(P + ".phi.i8", "i1", "r", shape=N)[s]), coh=np.zeros(l.shape, "u1"))
+    return f"  box {i} side {S}: {len(u)} patches, missed {float((e['w'] * abs(v[e['b']] - v[e['a']] - e['k'])).sum() / e['w'].sum()):.4f}, cells of the box without a number {1 - ok.sum() / (l > 0).sum():.4f}"
+if __name__ == "__main__":
+    with Pool(6) as p:
+        for r in p.imap(one, [(i, S) for S in SD for i in range(8)]): print(r, flush=True)

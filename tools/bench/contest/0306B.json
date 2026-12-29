@@ -1,0 +1,27 @@
+{
+ "url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0306B/volumes/20261202112005-8.640um-1.2m-116keV-vctomo-pag1000-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0306B/volumes/20261202112005-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr/1/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0306B/volumes/20261202112005-8.640um-1.2m-116keV-vctomo-pag1000-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0306B/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "SharpMeow/vesuvius-center-lines, finder-polished, scan 20250521133212 (MIT); right on 7 sections from z 4,400 to 12,900 as it is: the two scans lie on each other within what can be seen at 16 voxels; 2026-12-28",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  15898,
+  8849,
+  8849
+ ],
+ "bar": 16384,
+ "reserved": "none",
+ "never_train": [
+  "for ink the whole scroll until the ink net's test pair is given free"
+ ],
+ "um": 8.64,
+ "base": [
+  14194,
+  1072,
+  768
+ ],
+ "mask": 72
+}

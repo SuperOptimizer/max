@@ -1,0 +1,19 @@
+diff --git a/lib/ink_studio.c b/lib/ink_studio.c
+index 8e7c50d..ebfdc73 100644
+--- a/lib/ink_studio.c
++++ b/lib/ink_studio.c
+@@ -198,11 +198,14 @@ static int64_t infer(ink_model *m, const uint8_t *vol, int64_t D, int64_t H, int
+         else ny = c;
+     }
+     /* the windows whose central 96 px reach a pixel of the output (ok): the others' values are used nowhere */
++    const int inner = getenv("INK_STUDIO_INNER") != nullptr;
+     int64_t *todo = malloc(sizeof(int64_t) * (size_t)((int64_t)ny * nx)), nt_ = 0;
+     for (int64_t i = 0; i < (int64_t)ny * nx; i++) {
+         const int64_t y0 = ys[i / nx], x0 = xs[i % nx];
+         int any = 0;
+         for (int64_t y = y0; y < y0 + K && y < H && !any; y++) any = memchr(ok + y * W + x0, 1, (size_t)(x0 + K < W ? K : W - x0)) != nullptr;
++        /* INK_STUDIO_INNER=1: patches laid side by side with nothing between them: only the windows that lie whole inside one */
++        if (any && inner) any = y0 >= OFF && x0 >= OFF && y0 - OFF + T <= H && x0 - OFF + T <= W && ok[(y0 - OFF) * W + x0 - OFF] && ok[(y0 - OFF) * W + x0 - OFF + T - 1] && ok[(y0 - OFF + T - 1) * W + x0 - OFF] && ok[(y0 - OFF + T - 1) * W + x0 - OFF + T - 1];
+         if (any) todo[nt_++] = i;
+     }
+     float *kw = malloc(sizeof(float) * (size_t)(K * K)), *k1 = malloc(sizeof(float) * (size_t)K);

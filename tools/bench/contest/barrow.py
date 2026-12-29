@@ -1,0 +1,8 @@
+"""barrow.py O UM BAR DIR: the row at which each column of a strip of the whole height passes the slice BAR: DIR/bar-row.tsv (every 50th column; -1: not there), and the figures into DIR/strip.json, DIR/files.tsv"""
+import sys, json, os, hashlib, numpy as np
+O, UM, BAR, D = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), sys.argv[4]; h, w = map(int, open(O + ".txt").read().split()[:2]); X = np.memmap(O + ".xyz.f4", "f4", "r", shape=(h, w, 3)); c = np.arange(0, w, 50); z = np.asarray(X[:, c, 0]) * 2 - .5; up = np.nanmean(np.diff(np.nanmean(z, 1))) > 0
+g = np.where(np.isfinite(z), z >= BAR, False); f = np.isfinite(z); r = np.full(len(c), -1)
+for i in range(len(c)):   # the row that parts the two best
+    if f[:, i].any() and g[:, i].any() and (f[:, i] & ~g[:, i]).any(): a = np.cumsum(g[:, i]); b = np.cumsum(f[:, i] & ~g[:, i]); m = (b + a[-1] - a) if up else (a + b[-1] - b); r[i] = int(np.argmax(m)) + 1
+open(D + "/bar-row.tsv", "w").write("column\trow\n" + "".join(f"{a}\t{b}\n" for a, b in zip(c, r))); q = r[r >= 0]; j = json.load(open(D + "/strip.json")); j["bar_row"] = {"median": int(np.median(q)), "lowest": int(q.min()), "highest": int(q.max()), "reserved_rows": "this row and larger" if up else "smaller than this row", "by_column": "bar-row.tsv", "note": "map rows and columns; z of each point decides"}; json.dump(j, open(D + "/strip.json", "w"), indent=1); print(j["bar_row"])
+L = [l for l in open(D + "/files.tsv").read().split("\n") if l and l.split("\t")[0] not in ("strip.json", "bar-row.tsv")]; L += [f"{n}\t{os.path.getsize(D + '/' + n)}\t{hashlib.sha256(open(D + '/' + n, 'rb').read()).hexdigest()}" for n in ("bar-row.tsv", "strip.json")]; open(D + "/files.tsv", "w").write("\n".join(L) + "\n")

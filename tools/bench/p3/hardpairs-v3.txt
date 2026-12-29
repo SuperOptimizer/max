@@ -1,0 +1,11 @@
+winding surface model v3, one pass (no turning, one grid, one layer), 8-bit settings, each cube of 192 voxels alone
+10658 pairs read
+judge slab -5, 0.6 mm: 1200 pairs on 71 sheets, a turn off 0.034 +- 0.007; the phase spans 20.4 turns in a cube
+judge slab -5, 1.2 mm: 1200 pairs on 71 sheets, a turn off 0.062 +- 0.011; the phase spans 20.4 turns in a cube
+judge slab -5, 1.6 mm: 1142 pairs on 71 sheets, a turn off 0.070 +- 0.015; the phase spans 20.5 turns in a cube
+judge slab 3, 0.6 mm: 1200 pairs on 26 sheets, a turn off 0.030 +- 0.007; the phase spans 21.1 turns in a cube
+judge slab 3, 1.2 mm: 1200 pairs on 26 sheets, a turn off 0.074 +- 0.016; the phase spans 21.1 turns in a cube
+judge slab 3, 1.6 mm: 1151 pairs on 26 sheets, a turn off 0.090 +- 0.019; the phase spans 21.2 turns in a cube
+settings slab 1, 0.6 mm: 1200 pairs on 71 sheets, a turn off 0.034 +- 0.008; the phase spans 22.4 turns in a cube
+settings slab 1, 1.2 mm: 1200 pairs on 71 sheets, a turn off 0.079 +- 0.012; the phase spans 22.4 turns in a cube
+settings slab 1, 1.6 mm: 1165 pairs on 70 sheets, a turn off 0.089 +- 0.015; the phase spans 22.5 turns in a cube

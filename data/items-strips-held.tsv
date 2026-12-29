@@ -1,0 +1,3 @@
+# held back from the short comparison runs, for --val only, never in a training list; the long final run may take them (docs/labels.md)
+0841-strips-held	ct/20250821151531-9.366um-1.2m-113keV-masked.zarr/0	-	-	-	1	9.366	scroll:PHerc0841 20250821151531 HELD BACK T071-T075, herculaneum-strips, MIT (class c: a net's map over a cutoff inside boxes a person chose; which net is not recorded)	set/pherc0841-strips-held.zarr,set/pherc0841-strips-held-c8.zarr	1
+0814-strips-held	ct/20250804134230-9.362um-1.2m-113keV-masked.zarr/0	-	-	-	1	9.362	scroll:PHerc0814 20250804134230 HELD BACK T067-T069, herculaneum-strips, MIT (class c: a net's map over a cutoff inside boxes a person chose; which net is not recorded)	set/pherc0814-strips-held.zarr,set/pherc0814-strips-held-c8.zarr	1

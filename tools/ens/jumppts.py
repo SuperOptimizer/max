@@ -1,0 +1,7 @@
+"""jumppts.py STRIP_POINTS.npz JUMP.u8.zst ROWS COLS UM OUT.npz [MM 0]: a strip's points for cutpts.py, marked where s.jump.u8 is set (it holds the 2 mm round every jump already: places where the counted turn changes from one node to the next though the grade does not say so; the surface may pass from one sheet to another there; MM: so much more). Points: zyx (voxels of the scan), rc (row, column of the map). Prints the share marked"""
+import sys,subprocess,numpy as np; from scipy.ndimage import maximum_filter1d
+f,j,h,w,um,out=sys.argv[1:7]; h,w=int(h),int(w); r=int(round(float((sys.argv+["0"])[7] if len(sys.argv)>7 else 0)*1000/float(um)))
+import zstandard; J=np.frombuffer(zstandard.ZstdDecompressor().decompress(open(j,"rb").read(),max_output_size=h*w),"u1").reshape(h,w); print("jump",(J>0).mean(),np.unique(J[::7,::7])[:9]); D=(J>0).astype("u1"); D=maximum_filter1d(maximum_filter1d(D,2*r+1,axis=1),2*r+1,axis=0); print("near",D.mean())
+rc=np.load(f)["rc"]; M=D[rc[:,0],rc[:,1]]>0; del rc,D,J; P=np.load(f)["zyx"]; C=(P>>4).astype(np.int16); G=np.zeros(C.max(0)+3,bool); q=np.unique(C[M].astype(np.int64)@np.array([1<<32,1<<16,1])); q=np.stack([q>>32,(q>>16)&65535,q&65535],1)
+for d in np.ndindex(3,3,3): G[tuple((q+np.array(d)).T)]=True
+k=np.concatenate([G[tuple((C[i:i+10**7]+1).T)] for i in range(0,len(C),10**7)]); np.savez_compressed(out,P=P[k],M=np.packbits(M[k]),H=np.packbits(np.zeros(int(k.sum()),bool))); print("points",len(P),"marked %.4f"%M.mean(),"kept",int(k.sum()))

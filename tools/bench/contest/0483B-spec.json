@@ -1,0 +1,23 @@
+{
+ "S": "0483B",
+ "scroll": "PHerc0483B",
+ "volume": "20251124083638-8.640um-1.2m-116keV-masked",
+ "level": 0,
+ "um": 8.64,
+ "shape": [
+  11880,
+  8343,
+  8343
+ ],
+ "coarse": 16,
+ "read": "packed",
+ "coarse_shape": [
+  743,
+  522,
+  522
+ ],
+ "line": "PHerc0483B_20251124083638_finder-polished_umbilicus.json",
+ "from": 1160,
+ "to": 11880,
+ "line_from": "SharpMeow/vesuvius-center-lines, finder-polished, scan 20251124083638 (MIT); right by eye at z 3,000 to 6,000 and 8,800 to 10,700; elsewhere the core is pressed: a guess within some 300 voxels; 2026-12-28"
+}

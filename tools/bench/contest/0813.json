@@ -1,0 +1,25 @@
+{
+ "url": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0813/volumes/20261223203449-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr/0/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHerc0813/volumes/20261223203449-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr/1/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0813/volumes/20261223203449-9.362um-1.2m-113keV-vctomo-pag1000-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0813/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "SharpMeow/vesuvius-center-lines, finder-v2, scan 20250821151723 (MIT), moved to the vctomo scan by max tools/wind/maps-measured.json; looked at on 11 sections round the core, 2026-12-27: right at z 2,500 to 5,100 and 8,500 to 11,100; at z 5,900 to 7,700 the core is crushed flat",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  17000,
+  7949,
+  7949
+ ],
+ "bar": 11254,
+ "reserved": "z from 11254: not read here",
+ "never_train": [],
+ "um": 9.362,
+ "base": [
+  9530,
+  1168,
+  2032
+ ],
+ "mask": 72
+}

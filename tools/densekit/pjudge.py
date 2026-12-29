@@ -1,0 +1,3 @@
+# pjudge.py NAME (dense1): the readings on the judge place with its edges, so that a person can look
+import sys,numpy as np; from PIL import Image
+NM,a,b,r0,r1=sys.argv[1],*map(int,sys.argv[2:6]); D=f"/root/dn/{NM}/"; H,W=[int(v) for v in open(D+"map.txt").read().split()[:2]]; K=np.memmap(D+"ink.u8","u1","r",shape=(4*H,4*W)); m=100; k=np.array(K[max(4*(r0-m),0):4*(r1+m),4*(a-m):4*(b+m)]); o=np.where(k==0,128,255-k).astype("u1")[:,::-1]; y0=4*min(m,r0); x0=4*m; o[y0:y0+3]=0; o[y0+4*(r1-r0):y0+4*(r1-r0)+3]=0; o[:,x0:x0+3]=0; o[:,-x0-3:-x0]=0; print(o.shape); I=Image.fromarray(o); I.resize((1500,int(1500*o.shape[0]/o.shape[1]))).save(f"/root/dn/judge-{NM}.jpg",quality=85)

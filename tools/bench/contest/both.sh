@@ -1,0 +1,19 @@
+# both.sh S LO HI UM NJ: a contest scroll whose sets are kept counted anew as a whole, its reserved third with it, its turned blocks put right, and both strips laid from that one count: the whole one (RESERVED, /root/S-whole-RESERVED) and the lower part's own (/root/S, slabs LO .. 0, nothing from above the bar in it). Before it: redo.sh S LO 0 UM - sets, and the third's set (packj.sh's J-S-RESERVED) in /root/in/S-RESERVED. Logs: new-, after- of both names
+S=$1; LO=$2; HI=$3; UM=$4; NJ=${5:-6}; L=/root/$S; U=/root/$S-RESERVED; W=$S-whole-RESERVED; D=/root/$W; IN=/root/in/$S-RESERVED; cd /root; . /root/env.sh; t() { echo "$(date -u +%T) $S $*"; }; exec 9> both-$S.lock; flock -n 9 || { t "runs already"; exit 1; }
+[ -e $D/w/sets.done ] || { [ -e $L/env9.sh ] || cp env.sh $L/env9.sh; [ -e $U/RESERVED.json ] || python3 pkg/lift.py $S --reserved-read || { t "LIFT FAILED"; exit 1; }
+ mkdir -p $D/home $D/w $D/logs $D/x; for a in bin pkg w.pt.zst wsm-dec8.set; do [ -e $D/$a ] || ln -s $(readlink -f $U/$a) $D/$a; done; [ -d $D/max ] || cp -r $U/max $D/max; cp $U/RESERVED.json $U/umb0.txt $U/mask.bin $D/; cp $L/w/sense $D/w/; cp $L/w/sense $D/home/; cp pkg/$S-RESERVED.json pkg/$W.json; (cat $L/slabs.txt; awk '$1 > 0' $U/slabs.txt) | sort -n > $D/slabs.txt
+ for f in $(find $IN -name "*.tar.zst"); do tar -I zstd -xf $f -C $D/x || { t "SETS NOT WHOLE"; exit 1; }; done; for f in $(find $IN -path "*home/*" -type f ! -name "*.tar.zst"); do cp $f $D/home/; done; [ -d $D/x/home ] && cp $D/x/home/* $D/home/
+ mkdir -p $D/Jw; for k in $(seq $LO -1); do ln -f $L/Jw/$k.* $D/Jw/; done; for e in geo.npz rel.npy spc.npy n; do ln -f $L/Jw/0.$e $D/Jw/; done; X=$(dirname $(find $D/x -name "1.geo.npz")); for f in $X/*; do [ -e $D/Jw/${f##*/} ] || mv $f $D/Jw/; done; rm -rf $D/x $D/Jw/*.sgn.npz $D/Jw/signs.done   # slab 0 is the lower part's; its digest and its block are those with a neighbour above
+ for k in $(seq $LO 0); do cp $L/home/$k.grit.npy $L/home/$k.sums.txt $D/home/; done; for k in $(seq $LO $HI); do for e in g s geo.npz npz rel.npy spc.npy n; do [ -e $D/Jw/$k.$e ] || { t "SETS NOT WHOLE: $k.$e"; exit 1; }; done; [ -e $D/home/$k.grit.npy ] || { t "SETS NOT WHOLE: $k.grit"; exit 1; }; touch $D/home/$k.here; done; touch $D/w/sets.done; rm -r $IN; t "whole: $((HI - LO + 1)) slabs there"; }
+bash pkg/recount.sh $W $LO $HI $UM $NJ 9>&- &
+until [ -s $D/lay/u-units.npz ] && [ -s $D/lay/gate.txt ]; do kill -0 $! 2>/dev/null || { t "WHOLE FAILED"; exit 1; }; sleep 5; done
+[ -e $L/w/recount ] || { [ -e $L/lay ] && mv $L/lay $L/lay.asread; mkdir -p $L/lay/raw3; [ -e $L/lay.asread/raw3 ] && mv -T $L/lay.asread/raw3 $L/lay/raw3; touch $L/w/recount; }
+python3 - $L $D $LO <<'P' || { t "THE LOWER PART'S COUNT FAILED"; exit 1; }
+import sys, os, shutil, numpy as np
+L, D, lo = sys.argv[1], sys.argv[2], int(sys.argv[3]); z = np.load(D + "/lay/u-units.npz"); k = list(z["slabs"]); at = z["at"]; i, j = k.index(lo), k.index(0) + 1; u = np.fromfile(D + "/lay/u.n", "i4"); assert len(u) == at[-1]; a = at[i:j + 1]
+for q in range(lo, 1): shutil.copy(f"{D}/Jw.asread/{q}.sgn.npz", f"{L}/Jw/")   # the signs found in the whole, for the lower part's own files
+u[a[0]:a[-1]].tofile(L + "/lay/u.n"); np.savez(L + "/lay/u-units.npz", slabs=np.array(k[i:j]), at=a - a[0]); print("lower part:", j - i, "slabs", a[-1] - a[0], "patches")
+P
+cp max/tools/bench/p3/blocksigns.py $L/max/tools/bench/p3/; cd $L; [ -e Jw/signs.done ] || { rm -rf Jw.turn Jw.asread; python3 -W ignore max/tools/bench/p3/blocksigns.py turn Jw Jw.turn $(seq $LO 0) > logs/ready-signs.log && touch Jw.turn/signs.done && mv Jw Jw.asread && mv Jw.turn Jw || { t "TURN FAILED"; exit 1; }; }
+for k in $(seq $LO 0); do cmp -s Jw/$k.geo.npz $D/Jw/$k.geo.npz && cp $D/Jw/$k.n Jw/$k.n || t "slab $k has other signs in the lower part's files"; done
+bash /root/pkg/recount.sh $S $LO 0 $UM $NJ 9>&-; wait; t "BOTH DONE"

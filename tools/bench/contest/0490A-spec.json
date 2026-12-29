@@ -1,0 +1,41 @@
+{
+ "S": "0490A",
+ "scroll": "PHerc0490A",
+ "volume": "20261223153121-8.640um-1.2m-116keV-vctomo-pag1000-masked",
+ "level": 0,
+ "um": 8.64,
+ "shape": [
+  11698,
+  9101,
+  9101
+ ],
+ "coarse": 16,
+ "read": "packed",
+ "coarse_shape": [
+  732,
+  569,
+  569
+ ],
+ "line": "PHerc0490A_20250521151210_finder_umbilicus.json",
+ "line_map": [
+  [
+   1.0032975240172892,
+   -1.5227926859353626e-05,
+   -3.6447519659796746e-05,
+   -35.96082176611955
+  ],
+  [
+   -1.1453678405736586e-05,
+   0.9999254810801245,
+   -6.693633994858672e-06,
+   0.4555455622347174
+  ],
+  [
+   3.08794145372776e-05,
+   -1.4744759790907835e-05,
+   0.999938787963276,
+   0.19190663093833404
+  ]
+ ],
+ "line_from": "SharpMeow/vesuvius-center-lines, finder, scan 20250521151210 (MIT), moved to the vctomo scan by max tools/wind/maps-measured.json; right at z 3,700 to 9,800, where a bright stick marks the core; the sheets round it are folded and lie flat in places; 2026-12-28"
+}

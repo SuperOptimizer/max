@@ -1,0 +1,23 @@
+{
+ "S": "0172",
+ "scroll": "PHerc0172",
+ "volume": "20261206143101-7.910um-53keV-vctomo-pag80-masked",
+ "level": 0,
+ "um": 7.91,
+ "shape": [
+  20820,
+  6700,
+  9100
+ ],
+ "coarse": 16,
+ "read": "packed",
+ "coarse_shape": [
+  1302,
+  419,
+  569
+ ],
+ "line": "PHerc0172_20241024131838_finder_umbilicus.json",
+ "mask": 80,
+ "top": 19712,
+ "line_from": "SharpMeow/vesuvius-center-lines, finder, scan 20241024131838 (MIT); right on the 10 sections from z 2,000 to 18,800 as it is: the two scans lie on each other within what can be seen at 16 voxels; 2026-12-28"
+}

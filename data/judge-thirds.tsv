@@ -1,0 +1,20 @@
+# highest-z thirds of scrolls that are no contest scrolls, kept out of all teaching since 28 December 2026 as a judge for the prize's case (taught below, read above): scan, first barred voxel (2/3 of the height, as in reserved.tsv), scroll. A crop must end below it (tools/ens/zbar.py); labels end 3 mm below it
+# PHerc0139 had 48 crops above the bar in lists before this rule (parts 0 to 6 and the runs before): the judge leaves out what lies within 3 mm of them. PHerc0814's upper third is no judge for nets of this line: over 2,200 crops of it have been taught
+# 20260102150214: the same height, brought over with the label sets' matrices, the lower of the two
+# (28 December 2026, 21:10 UTC: 3 mm lower than before, since whole dense volumes hold labels right up to the third: the judge's ground keeps its distance)
+20261223220525	13663	PHerc0139	13983-20975
+20260102150214	50052	PHerc0139	51302-81900
+# the slab nearest under the bar of the contest scrolls that come now (28 December 2026): 6 mm under the reserved third are a judge, 3 mm below them hold no label, so a crop ends 9 mm below the bar of reserved.tsv. fourth field: the slab, first and last voxel. PHerc0211, 1447 and 0358 are not here: crops were taught there before the rule (2,537, 1,510 and 215). A net started from random weights must bar them too, from its first crop, and PHerc0814's highest third
+# ATLAS patches in a slab taught before the rule (crops): 0191 857, 0268 456, 0257 274, 0813 181, 0125 174, 0800 31, others none: the judge leaves out 3 mm round them
+20250821151701	10318	PHerc0826	10640-11279
+20261223220531	11621	PHerc0191	11943-12582
+20261223203449	10292	PHerc0813	10614-11253
+20261223201356	11619	PHerc1203	11941-12580
+20261223202814	11551	PHerc0257	11873-12512
+20250821151648	13012	PHerc1545	13334-13973
+20261223220532	12866	PHerc0125	13188-13827
+20250521135224	15156	PHerc0800	15504-16197
+20261223214137	8732	PHerc0268	9080-9773
+# 28 December 2026, 15:40 UTC: the judge slabs of the first contest scrolls too (their judge boxes: p0358judge, z 9,250 to 9,716; PHerc1447 z 15,400 to 16,071)
+20261223203033	8930	PHerc0358	9250-9716
+20261223155235	15053	PHerc1447	15400-16071

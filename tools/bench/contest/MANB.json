@@ -1,0 +1,25 @@
+{
+ "url": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHercMANB/volumes/20260323091048-2.399um-0.2m-78keV-masked.zarr/2/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHercMANB/volumes/20260323091048-2.399um-0.2m-78keV-masked.zarr/3/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercMANB/volumes/20260323091048-2.399um-0.2m-78keV-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/2/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercMANB/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "read by eye off 17 sections of the scan at 76.8 um, 2026-12-28: the roll is pressed flat, its core a slit up to 25 mm long; the point lies between the innermost folds of its two ends",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  18171,
+  6681,
+  6681
+ ],
+ "bar": 18432,
+ "reserved": "none",
+ "never_train": [],
+ "um": 9.596,
+ "base": [
+  17460,
+  3104,
+  1616
+ ],
+ "mask": 72
+}

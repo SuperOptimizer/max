@@ -1,0 +1,26 @@
+{
+ "S": "0846A",
+ "scroll": "PHerc0846A",
+ "volume": "20250728152254-9.362um-1.2m-113keV-masked",
+ "level": 0,
+ "um": 9.362,
+ "shape": [
+  14019,
+  7726,
+  7726
+ ],
+ "coarse": 16,
+ "read": "packed",
+ "coarse_shape": [
+  877,
+  483,
+  483
+ ],
+ "line": "PHerc0846A_20250728152254_finder-v2_umbilicus.json",
+ "from": 1480,
+ "to": 14000,
+ "line_from": "SharpMeow/vesuvius-center-lines, finder-v2, scan 20250728152254 (MIT); right at z 2,600 to 6,400; above it the core is pressed flat: a guess; 2026-12-28",
+ "never_train": [
+  "for every winding net, self-taught start and synthetic painter, the whole scroll: it is a judge of the winding net; ink nets may"
+ ]
+}

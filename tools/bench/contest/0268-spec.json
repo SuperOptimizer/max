@@ -1,0 +1,41 @@
+{
+ "S": "0268",
+ "scroll": "PHerc0268",
+ "volume": "20261223214137-8.640um-1.2m-116keV-vctomo-pag1000-masked",
+ "level": 0,
+ "um": 8.64,
+ "shape": [
+  14848,
+  12145,
+  12145
+ ],
+ "coarse": 16,
+ "coarse_shape": [
+  928,
+  760,
+  760
+ ],
+ "line": "PHerc0268_20251110183117_finder-v2_umbilicus.json",
+ "line_map": [
+  [
+   1.0032549464216047,
+   6.577090803909069e-05,
+   -2.606358392410915e-05,
+   -44.09516671096026
+  ],
+  [
+   -3.902812398033795e-05,
+   0.9999445946686848,
+   -3.1380131931824096e-06,
+   0.9158380817907339
+  ],
+  [
+   1.968608760943814e-05,
+   1.963829323481381e-05,
+   0.9999728590268496,
+   0.04646549296873782
+  ]
+ ],
+ "from": 650,
+ "line_from": "SharpMeow/vesuvius-center-lines, finder-v2, scan 20251110183117 (MIT), moved to the vctomo scan by max tools/wind/maps-measured.json; looked at on 11 sections round the core, 2026-12-27: right by eye at z 3,200 to 4,900; very crushed and cracked elsewhere: a guess"
+}

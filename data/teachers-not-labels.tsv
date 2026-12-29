@@ -1,0 +1,42 @@
+# NOT LABELS: maps of Reader V3, V4 and Studio that did not pass the tests for labels. For agreement only, never for training. u8 v3 v4 st (layers forward) and v3r v4r str (reverse), 0 not read, else 1 + 254 p; 9.362 um a pixel; the expected side is reverse
+scroll	piece	segment	cm2	lines_side	seen_before	share_over_2.5mm_from_training_labels	maps	mesh	ct	um
+PHerc0009B	s000	20250510172639	6.56	too small	0	0.74	labels/out/maps3/P9b/s000.npz	labels/out/sheets/P9b/s000	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s001	20250510172804	17.02	none	0	0.21	labels/out/maps3/P9b/s001.npz	labels/out/sheets/P9b/s001	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s002	20250511200236	1.91	too small	0	0.70	labels/out/maps3/P9b/s002.npz	labels/out/sheets/P9b/s002	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s003	20250919064353	5.49	seen	1	0.03	labels/out/maps3/P9b/s003.npz	labels/out/sheets/P9b/s003	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s004	20250919123506	22.57	none	0	0.65	labels/out/maps3/P9b/s004.npz	labels/out/sheets/P9b/s004	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s005	20250919124722	18.84	fwd	0	0.64	labels/out/maps3/P9b/s005.npz	labels/out/sheets/P9b/s005	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s006	20250919124917	7.02	none	0	0.74	labels/out/maps3/P9b/s006.npz	labels/out/sheets/P9b/s006	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s007	20250919125302	7.18	rev	0	0.41	labels/out/maps3/P9b/s007.npz	labels/out/sheets/P9b/s007	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s008	20250919125605	12.91	none	0	0.31	labels/out/maps3/P9b/s008.npz	labels/out/sheets/P9b/s008	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s009	20250919125754	23.01	seen	1	0.14	labels/out/maps3/P9b/s009.npz	labels/out/sheets/P9b/s009	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s010	20250919130642	17.15	rev	0	0.05	labels/out/maps3/P9b/s010.npz	labels/out/sheets/P9b/s010	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s011	20250919131352	6.77	too small	0	0.34	labels/out/maps3/P9b/s011.npz	labels/out/sheets/P9b/s011	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s012	20250919131642	12.30	rev	0	0.08	labels/out/maps3/P9b/s012.npz	labels/out/sheets/P9b/s012	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s013	20250919132115	28.52	seen	1	0.16	labels/out/maps3/P9b/s013.npz	labels/out/sheets/P9b/s013	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s014	20250919133208	13.76	rev	0	0.10	labels/out/maps3/P9b/s014.npz	labels/out/sheets/P9b/s014	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s015	20250919135433	27.49	rev	0	0.74	labels/out/maps3/P9b/s015.npz	labels/out/sheets/P9b/s015	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s016	20250919135915	18.10	none	0	0.26	labels/out/maps3/P9b/s016.npz	labels/out/sheets/P9b/s016	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0009B	s017	20250919140325	20.52	rev	0	0.09	labels/out/maps3/P9b/s017.npz	labels/out/sheets/P9b/s017	20250521125136-8.640um-1.2m-116keV-masked.zarr	8.64
+PHerc0500P2	s000	20250611153346	1.66	too small	0	0.31	labels/out/maps3/P500/s000.npz	labels/out/sheets/P500/s000	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s001	20250611154256	4.14	too small	0	0.04	labels/out/maps3/P500/s001.npz	labels/out/sheets/P500/s001	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s002	20250611161415	8.16	none	0	0.03	labels/out/maps3/P500/s002.npz	labels/out/sheets/P500/s002	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s003	20250611170257	7.33	fwd	0	0.08	labels/out/maps3/P500/s003.npz	labels/out/sheets/P500/s003	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s004	20250611170257	3.27	too small	0	0.03	labels/out/maps3/P500/s004.npz	labels/out/sheets/P500/s004	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s005	20250611171318	3.57	too small	0	0.09	labels/out/maps3/P500/s005.npz	labels/out/sheets/P500/s005	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s006	20250611172135	8.11	none	0	0.07	labels/out/maps3/P500/s006.npz	labels/out/sheets/P500/s006	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s007	20250628074500	12.22	seen	1	0.03	labels/out/maps3/P500/s007.npz	labels/out/sheets/P500/s007	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s008	20250716055227	2.01	too small	0	0.00	labels/out/maps3/P500/s008.npz	labels/out/sheets/P500/s008	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s009	20250716055228	3.32	too small	0	0.00	labels/out/maps3/P500/s009.npz	labels/out/sheets/P500/s009	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s010	20250716055230	9.54	rev	0	0.03	labels/out/maps3/P500/s010.npz	labels/out/sheets/P500/s010	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s011	20250716055232	1.59	too small	0	0.10	labels/out/maps3/P500/s011.npz	labels/out/sheets/P500/s011	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s012	20250716055233	6.43	none	0	0.05	labels/out/maps3/P500/s012.npz	labels/out/sheets/P500/s012	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s013	20250716055234	4.96	rev	0	0.00	labels/out/maps3/P500/s013.npz	labels/out/sheets/P500/s013	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s014	20250716055235	9.86	rev	0	0.00	labels/out/maps3/P500/s014.npz	labels/out/sheets/P500/s014	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s015	20250825181859	9.65	seen	1	0.02	labels/out/maps3/P500/s015.npz	labels/out/sheets/P500/s015	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s016	20250825181907	10.05	rev	0	0.02	labels/out/maps3/P500/s016.npz	labels/out/sheets/P500/s016	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s017	20250825181917	8.61	rev	0	0.00	labels/out/maps3/P500/s017.npz	labels/out/sheets/P500/s017	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s018	20250825181922	10.78	rev	0	0.02	labels/out/maps3/P500/s018.npz	labels/out/sheets/P500/s018	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s019	20250825181928	6.12	too small	0	0.02	labels/out/maps3/P500/s019.npz	labels/out/sheets/P500/s019	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s020	20250825181934	1.43	too small	0	0.10	labels/out/maps3/P500/s020.npz	labels/out/sheets/P500/s020	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362
+PHerc0500P2	s021	20250825181939	8.76	rev	0	0.02	labels/out/maps3/P500/s021.npz	labels/out/sheets/P500/s021	20250820143440-9.362um-1.2m-113keV-masked.zarr	9.362

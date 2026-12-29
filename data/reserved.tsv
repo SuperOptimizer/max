@@ -1,0 +1,102 @@
+# the prize's reserved regions (3D ink prize rules, read 2026-12: 'the highest-z third of each 8-9 um scroll volume listed under the 2027 Grand Prize', plus any other scan of the same region; no data of them in training in any form).
+# first barred z = floor(2 N / 3), N the volume's z voxels in the team's metadata. A crop, not only its label, must end below it. A scan that is not here has not been looked at: refuse it.
+# source: P the prize page's list and the metadata; O another scan of such a scroll, barred whole because the rule covers it and the regions were not mapped; N not one of the 13 scrolls (or a loose fragment of none of them)
+# T a reconstruction or scan that lies otherwise (2026-12-25): the old bar carried over by its transform, the lowest place of its cross-section, less 100 slices; the bar follows the papyrus, not the z number
+scan	scroll	first_barred_z	last_barred_z	level	um	source
+20250821151825	PHerc0125	13893	end	0	9.362	P, N 20840
+20250821151635	PHerc0191	12651	end	0	9.362	P, N 18977
+20250821151803	PHerc0211	12944	end	0	9.362	P, N 19416
+20250821151750	PHerc0257	12581	end	0	9.362	P, N 18872
+20251110183117	PHerc0268	9888	end	0	8.64	P, N 14833
+20250821151737	PHerc0358	9829	end	0	9.362	P, N 14744
+20250521135224	PHerc0800	16198	end	0	8.64	P, N 24298
+20250821151723	PHerc0813	11328	end	0	9.362	P, N 16993
+20250821151701	PHerc0826	11280	end	0	9.362	P, N 16920
+20250820131727	PHerc1203	12651	end	0	9.362	P, N 18977
+20250521120456	PHerc1218	15498	end	0	8.64	P, N 23247
+20250521151220	PHerc1447	16198	end	0	8.64	P, N 24297
+20250821151648	PHerc1545	13974	end	0	9.362	P, N 20961
+20261202110721	PHerc0125	0	end	0	9.362	O
+20260319130212	PHerc1203	17940	end	0	2.403	T, old bar 12651 at 18340 or higher; the scan ends below it, at 15168
+20250821151531	PHerc0841	none	none	0	9.366	N
+20250804134230	PHerc0814	none	none	0	9.362	N
+20250728140407	PHerc0139	none	none	0	9.362	N
+20250521125136	PHerc0009B	none	none	0	8.64	N
+20251217075048	PHerc1667	none	none	2	9.596	N
+20260411134726	PHercParis4	none	none	2	9.6	N
+20250820143440	PHerc0500P2	none	none	0	9.362	N
+20250728152254	PHerc0846A	none	none	0	9.362	N
+20250804142305	PHerc0846B	none	none	0	9.362	N
+20250521133212	PHerc0306B	none	none	0	8.64	N
+frag1	PHercParis2Fr47	none	none	0	9.36	N
+frag2	PHercParis2Fr143	none	none	0	9.36	N
+frag3	PHercParis1Fr34	none	none	0	9.36	N
+frag4	PHercParis1Fr39	none	none	0	9.36	N
+20250521134555	PHerc0343P	none	none	0	8.64	N
+20260311104824	PHercMAN5	none	none	2	9.596	N
+20241024131838	PHerc0172	none	none	0	7.91	N
+20241024131839	PHerc0172	none	none	0	7.91	N
+20261205154307	cass94snumero	none	none	0	8.139	N
+20261204170816	PHerc1592p	none	none	0	8.139	N
+20261205132653	PHerc1756p	none	none	0	8.139	N
+20261202220017	PHerc0525	none	none	0	8.139	N
+20261201174606	PHerc1482p	none	none	0	8.139	N
+20261205015902	PHerc1585p	none	none	0	8.139	N
+20250521140437	PHerc0343	none	none	0	8.64	N
+20260309130042	PHerc1299	none	none	2	9.596	N
+20261223203033	PHerc0358	9717	end	0	9.362	T, old bar 9829 at 9818 or higher
+20261223155235	PHerc1447	16072	end	0	8.64	T, old bar 16198 at 16173 or higher
+20261223111419	PHerc1447	0	end	0	8.139	O
+20261223152530	PHerc0009B	none	none	0	8.64	N
+20261223220525	PHerc0139	none	none	0	9.362	N
+20261223155043	PHerc0343	none	none	0	8.64	N
+20261223151716	PHerc0343P	none	none	0	8.64	N
+20261223201937	PHerc0814	none	none	0	9.362	N
+20261202112005	PHerc0306B	none	none	0	8.64	N
+20261206143101	PHerc0172	none	none	0	7.91	N
+20260319124803	PHerc0841	none	none	0	2.403	N
+20250820105138	PHerc0139	none	none	0	2.403	N
+20250822062710	PHerc0139	none	none	0	2.403	N
+20260102150214	PHerc0139	none	none	0	2.399	N
+20260319133050	PHerc0139	none	none	0	2.403	N
+20260319133554	PHerc0139	none	none	0	2.403	N
+20260309142202	PHerc0814	none	none	0	2.399	N
+20250820154339	PHerc0009B	none	none	0	2.401	N
+20260319104112	PHerc0009B	none	none	0	2.401	N
+20250526151718	PHerc0500P2	none	none	0	2.215	N
+20260304131111	PHerc0343P	none	none	0	2.215	N
+20260319102732	PHerc0846A	none	none	0	2.403	N
+20261223220532	PHerc0125	13828	end	0	9.362	T, old bar 13893 at 13929 or higher
+20261223201402	PHerc0211	12877	end	0	9.362	T, old bar 12944 at 12978 or higher
+20261223203449	PHerc0813	11254	end	0	9.362	T, old bar 11328 at 11355 or higher
+20260323153942	PHercParis4	none	none	0	2.4	N
+20260608103018	PHercParis4	none	none	0	1.129	N
+20261223220531	PHerc0191	12583	end	0	9.362	T, old bar 12651 at 12684 or higher
+20261223202814	PHerc0257	12513	end	0	9.362	T, old bar 12581 at 12614 or higher
+20261223214137	PHerc0268	9774	end	0	8.64	T, old bar 9888 at 9875 or higher
+20261223201356	PHerc1203	12581	end	0	9.362	T, old bar 12651 at 12682 or higher
+20261223210333	PHerc1218	15373	end	0	8.64	T, old bar 15498 at 15474 or higher
+20250521115057	PHerc0175A	none	none	0	8.64	N
+20250521151225	PHerc1451	none	none	0	8.64	N
+20250521125822	PHerc0175B	none	none	0	8.64	N
+20261223152650	PHerc0175B	none	none	0	8.64	N
+20250521140913	PHerc0483A	none	none	0	8.64	N
+20261223153213	PHerc0483A	none	none	0	8.64	N
+20251124083638	PHerc0483B	none	none	0	8.64	N
+20250521151210	PHerc0490A	none	none	0	8.64	N
+20261223153121	PHerc0490A	none	none	0	8.64	N
+20250521151215	PHerc0490B	none	none	0	8.64	N
+20261223160523	PHerc0490B	none	none	0	8.64	N
+20260323091048	PHercMANB	none	none	2	9.596	N
+20251216152116	PHercMANBp	none	none	2	9.596	N
+20260427095331	PHercParis3	none	none	0	2.4	N
+20261228235830	PHerc0842	none	none	0	7.91	N
+20261229035747	PHerc1542	none	none	0	7.91	N
+20261222180727	PHerc0608p	none	none	0	8.139	N
+20261229075617	PHerc1455	none	none	0	7.91	N
+20251211183505	PHerc0332	none	none	2	9.596	N
+20261229112640	PHerc0803	none	none	0	7.91	N
+20261229140000	PHerc0804	none	none	0	7.91	N
+20261229163000	PHerc0802	none	none	0	7.91	N
+20261229190000	PHerc1212	none	none	0	7.91	N
+20261229114206	PHerc0115	none	none	0	7.91	N

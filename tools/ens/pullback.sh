@@ -1,0 +1,9 @@
+#!/bin/bash
+# pullback.sh NET.nwc TAG A ..: the net pulled back to A of its way from the run's start S60 (better/pull.py), no training, read on the judges beside the net itself: never-taught hand pair and Paris 4 (elsewhere.sh, stilljudge.py), 1447's letters and nine places, 0306B against the readers (c306), and strokes there (strokejudge.py)
+# Rule, before the first number (28 December, 11:41 UTC; it holds for the start of the bridge's next step and for the entry): a step is taken only if no taught judge (letters, nine places) falls by two paired errors and the never-taught hand pair rises by two. Two steps read on one net: the better one is flattered a little
+cd /root/arm; . /root/env.sh; export PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=2; NET=$(readlink -f $1) V=$2; shift 2; L=/root/arm/long2; n=${V//-/}
+for A in "$@"; do a=$(echo $A | tr -d .); W=pull$a-$V w=pull$a$n; [ -s $L/br/$W.nwc ] || nice python3 better/pull.py /root/arm/stroke/keep/S60.nwc $NET $A $L/br/$W.nwc || { echo "PULLFAILED $A"; exit 1; }
+  while pgrep -x infer > /dev/null; do sleep 2; done; export LOCK=/root/arm/card.lock
+  REF=/root/arm/un/start.bin VRAM=14000M flock $LOCK bash elsewhere.sh $W $L/br/$W.nwc > $L/br/e-$W.txt 2>&1; for x in annlook ninelook; do bash $x.sh $w=$L/br/$W.nwc >> $L/br/avlook.log 2>&1; done; (cd /root/ph1; python3 /root/maxg/tools/ph2/p4pair.py $V $W) > $L/br/p4-$W-$V.txt 2>&1
+  (cd $L; python3 ../stilljudge.py pair $W $V 2> /dev/null) | grep "^PAIR"
+  bash topread.sh c306 S60=x $n=x $w=$L/br/$W.nwc 2>&1 | grep -A3 "^TOP all"; PAIR=1 UM=8.64 nice python3 strokejudge.py pts 0306B top/c306.npz top/c306 $n=top/c306-$n.npy $w=top/c306-$w.npy; PAIR=1 nice python3 strokejudge.py pic letters ann/pic-$w.npz tea_0 34.56 $n=ann/pic-$n.npz@nowF_0 $w=nowF_0; (cd /root/ph1; nice python3 /root/arm/p4edge.py $V $W); rm -rf ann/m-$w nine/m-$w; done; echo PULLDONE $(date -u +%T)

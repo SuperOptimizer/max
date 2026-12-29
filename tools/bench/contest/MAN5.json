@@ -1,0 +1,25 @@
+{
+ "url": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHercMAN5/volumes/20260311104824-2.399um-0.2m-78keV-masked.zarr/2/",
+ "l1": "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHercMAN5/volumes/20260311104824-2.399um-0.2m-78keV-masked.zarr/3/",
+ "packed": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercMAN5/volumes/20260311104824-2.399um-0.2m-78keV-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/2/",
+ "raw": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercMAN5/volumes/none-the-chunks-are-made-from-the-packed-scan",
+ "umb_from": "read by eye off 11 sections of the scan at 76.8 um, 2026-12-28: the middle of the hollow core, which is filled with froth",
+ "stream": 1,
+ "halve": 1,
+ "q": 1024,
+ "shape": [
+  7910,
+  4374,
+  4374
+ ],
+ "bar": 8192,
+ "reserved": "none",
+ "never_train": [],
+ "um": 9.596,
+ "base": [
+  7200,
+  1808,
+  768
+ ],
+ "mask": 72
+}

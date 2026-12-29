@@ -1,0 +1,41 @@
+{
+ "S": "0175B",
+ "scroll": "PHerc0175B",
+ "volume": "20261223152650-8.640um-1.2m-116keV-vctomo-pag1000-masked",
+ "level": 0,
+ "um": 8.64,
+ "shape": [
+  15899,
+  9613,
+  9613
+ ],
+ "coarse": 16,
+ "read": "packed",
+ "coarse_shape": [
+  994,
+  601,
+  601
+ ],
+ "line": "PHerc0175B_20250521125822_finder-polished_umbilicus.json",
+ "line_map": [
+  [
+   1.0033360774964735,
+   4.864091128734503e-05,
+   -2.495199618172614e-06,
+   -49.76715113576595
+  ],
+  [
+   -1.2161119258976906e-06,
+   1.000050138634002,
+   -3.301565999269673e-05,
+   -0.018421950325203433
+  ],
+  [
+   -2.3024385636637007e-06,
+   1.0869218326159391e-05,
+   1.0000125725879845,
+   -0.1634294528091179
+  ]
+ ],
+ "line_from": "SharpMeow/vesuvius-center-lines, finder-polished, scan 20250521125822 (MIT), moved to the vctomo scan by max tools/wind/maps-measured.json; right at z 2,000 to 5,900 and 10,900 to 12,300; between them within some 300 voxels; 2026-12-28"
+}

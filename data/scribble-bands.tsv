@@ -1,0 +1,10 @@
+# test ground of the scribble page's whole strips (tools/scribble/tiles.py, docs/labels.md): one band across each scroll, z0 to z1 in the scan's voxels of um, on every turn; lines drawn there test the 3D ink net and never teach it. No margin in it: trainers keep 2.5 mm clear, and the page marks that rim as test ground too. free: what lies between the pieces that were cut for teaching before
+# the small 2D net (docs/flat-ink.md): its long run and the 20,000-step runs beside it learn nothing in these bands (2.5 mm and half a piece round them), nor anywhere on 0846A; its first two runs of 20,000 steps, before the bands existed, saw the readers' maps in them on 0125, 0257 and 1545 among others: no clean candidates there
+scroll	scan	um	z0	z1	free
+PHerc0125	20261223220532	9.362	8450	10850	8151-11177
+PHerc0846A	20250728152254	9.362	5250	7330	by lot
+PHerc0826	20250821151701	9.362	5850	7700	round two test pieces of before
+PHerc0358	20261223203033	9.362	2750	4750	by lot out of 2750-4750 and 7900-9600
+PHerc0257	20261223202814	9.362	3450	5560	round two test pieces of before
+PHerc0139	20261223220525	9.362	8910	11310	by lot, clear of 5655-8624
+PHerc1545	20250821151648	9.362	2990	5390	by lot

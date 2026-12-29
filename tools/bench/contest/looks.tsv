@@ -1,0 +1,24 @@
+# Sections looked at by eye before a scroll is read (look5.py: whole sections of the scan at about 35 um over the whole height, the centre line drawn in). RESERVED: the part above the bar. Looked at on 29 December 2026. Rule since that day: no card is rented for a scroll before its line stands here
+scroll	z_looked_at	goes_round	line	what_to_mind
+PHerc0172	1636 5932 10228 14523 18819	yes, at all five	at the core or within the innermost turns	at 14,523 a little beside the hollow
+PHercParis4	1860 5768 9676 13583 17491	yes, at all five	at the core at 13,583 and 17,491; plausible in pressed ground at the three lower ones	
+PHercMANB	2218 5867 9516 13164 16813	yes, at all five	within the innermost turns at all five	at 13,164 in the pressed middle; the case beside the roll is in the scan, the mask must leave it out
+PHercMAN5	1025 2604 4184 5763 7342	yes, at all five	in the hollow core at all five	papyrus swollen and fused into a mass with bubbles, more and more towards high z: at 7,342 hardly a sheet can be told, at 1,025 the ring is broken open
+PHercMANBp	1243 2144 3044 3944	NO: a stack of sheets, ends at both sides	none	a loose piece, way through mostly y
+PHerc0490B	1100 1500 2700 3300 3900 4500 5100 5700 6300 6900 7500 8100 8700 9500	NO, nowhere: packets folded to and fro	wrong everywhere	read as a roll by mistake; a loose piece
+PHerc0343	9 sections from 2900 to 15500	yes, at all nine	at the core; at 4,300 to 7,200 the core is pressed, plausible	looked at before this list began (0343.json)
+PHerc0175B	2000 to 5900, 10900 to 12300	yes, where looked at	right there; between, within some 300 voxels	looked at before this list began (0175B.json)
+PHerc0842	25 sections from 200 to 10600	yes, at all of them (at 200 only a part of the turns is there)	laid by eye, in the hollow or within the innermost turns; below 900 the core is crushed, a guess	DLS scan; one block at the core read as a trial before
+PHerc0268	1600 2600 3600 4600 5600 6600 7600 8600 9300 9700	the outer turns yes; inside crushed packets folded every way	the finder's, a guess: it wanders by 2,000 voxels, no innermost turn can be told	looked at only after the reading
+PHerc0846B	1965 4579 7194 9808 12422	yes, at all five	at the core at 12,422, near it at 9,808; plausible in the flat pressed lower half	
+PHerc0483A	4770 7950 11130	yes, at all three	at or near the core	
+PHerc0483B	3564 5940 8316	yes, at all three	at or near the core	
+PHerc0490A	3510 5850 8190	yes, at all three	at or near the core	
+PHerc0125 RESERVED	13252 14961 16670 18378 20087	yes, at all five	at the core at the four upper ones; plausible at 13,252	
+PHerc0191 RESERVED	12130 13580 15030 16479 17929	yes, at all five	at the core at 12,130 and 17,929; plausible between, where packets are folded	
+PHerc0257 RESERVED	12130 13580 15030 16479 16700 17000 17300 17600 17929 18150 18400	yes up to 17,300	at the core at 12,130 to 17,300, but for 15,030 (pressed, plausible)	above 17,600 the core is broken away: only a bent part of the outer turns is left, the line runs in the air beside it
+PHerc0268 RESERVED	9009 9700 10329 10900 11300 11650 11900 12300 12700 12970	yes up to 12,300	at the core at 10,329 to 12,300; at 9,009 and 9,700 among cracks, not to be told	above 12,700 the core is broken away, a bowl of outer turns is left
+PHerc0800 RESERVED	14600 15350 15900 16500 17188 19026 20863 21700 22701	yes up to 21,700	at the core at 17,188 to 20,863; at 14,600 to 16,500 in the long pressed middle, plausible	at 22,701 only outer turns are left, the line runs in the air
+PHerc0813 RESERVED	9500 10082 10500 10900 11250 11532 12982 14431 15881	yes, at all nine	at the core from 10,900 on; BELOW 10,650 NOT AT THE CORE (that is the lower part, public: see docs/unroll.md)	
+PHerc1203 RESERVED	12130 13580 15030 16479 16900 17300 17600 17929 18100	yes up to 17,600	at the core at all of them	above 17,900 the core is broken away
+PHerc1545 RESERVED	13252 14961 16670 18378 20087	yes, at all five	pressed flat throughout: plausible at all five, sure at none	

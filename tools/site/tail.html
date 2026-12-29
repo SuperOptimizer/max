@@ -1,0 +1,9 @@
+<script>{
+const box = document.getElementById('find'), all = [...document.querySelectorAll('[data-k]')], secs = [...document.querySelectorAll('main section')];
+box.addEventListener('input', () => {
+  const w = box.value.trim().toLowerCase().replace(/\s+/g, ' ');
+  for (const e of all) e.hidden = w && !e.dataset.k.includes(w);
+  for (const s of secs) { const k = s.querySelectorAll('[data-k]'); s.hidden = !!w && ![...k].some(e => !e.hidden); }
+  if (w) scrollTo({ top: document.querySelector('main').offsetTop - 70 });
+});
+}</script></body></html>

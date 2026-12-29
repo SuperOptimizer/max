@@ -1,0 +1,23 @@
+{
+ "S": "0175A",
+ "scroll": "PHerc0175A",
+ "volume": "20250521115057-8.640um-1.2m-116keV-masked",
+ "level": 0,
+ "um": 8.64,
+ "shape": [
+  12748,
+  9363,
+  9363
+ ],
+ "coarse": 16,
+ "read": "packed",
+ "coarse_shape": [
+  797,
+  586,
+  586
+ ],
+ "line": "PHerc0175A_20250521115057_finder-polished_umbilicus.json",
+ "from": 1040,
+ "to": 11900,
+ "line_from": "SharpMeow/vesuvius-center-lines, finder-polished, scan 20250521115057 (MIT); right on the 8 sections from z 2,400 to 10,300; 2026-12-28"
+}

@@ -1,0 +1,24 @@
+{
+ "S": "0846B",
+ "scroll": "PHerc0846B",
+ "volume": "20250804142305-9.362um-1.2m-113keV-masked",
+ "level": 0,
+ "um": 9.362,
+ "shape": [
+  13926,
+  7859,
+  7859
+ ],
+ "coarse": 16,
+ "read": "packed",
+ "coarse_shape": [
+  871,
+  492,
+  492
+ ],
+ "line": "PHerc0846B_20250804142305_finder_umbilicus.json",
+ "from": 1040,
+ "to": 13360,
+ "x_to": 7300,
+ "line_from": "SharpMeow/vesuvius-center-lines, finder, scan 20250804142305 (MIT); right at z 5,600 to 12,400; below it the roll is pressed flat: a guess; 2026-12-28"
+}
