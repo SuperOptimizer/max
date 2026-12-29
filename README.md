@@ -28,7 +28,7 @@ It is a workshop, not a product. Programs come and go, many expect a rented mach
 - **Works:** whole scrolls and loose pieces laid as one flat strip, mostly without a hand in it, from scans of 8 to 9.6 um. Of the ground laid on papyrus the program itself calls about two fifths trusted and most of the rest likely.
 - **Does not yet:** a strip is not one unbroken sheet. The number of a turn may be off by one across thousands of short lines, and by the papyrus' own fibres 0 to 9 % of the steps on "likely" ground end on a wrong sheet. Crushed cores are the worst.
 - **Works:** the mean of the three flat readers shows letters on many of these strips, some of them known before from the challenge's own work.
-- **Works:** our small flat net comes near that mean (AUC .848 against .852 on eight scrolls it never saw) at a small part of its cost. It copies its teachers' false marks as well.
+- **Works:** our small flat net comes near that mean (AUC .848 against .852 on eight scrolls it never saw) at a small part of its cost. It copies its teachers' false marks as well. Where the writing is plain, its strokes are paler and more often broken than in the mean of the three readers: it is good for finding writing, not for reading it.
 - **Does not yet:** our 3D ink net. It ranks ink above blank on scrolls it never saw (AUC .77 to .78 against hand labels of two of them), but it draws patches and dots where the flat readers draw strokes. Its training rests until there are more hand labels.
 - **Did not help:** synthetic scrolls for the winding net, fibre links in the turn count, dense label volumes for the 3D net as we built them first. The pages say more.
 
