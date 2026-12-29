@@ -97,7 +97,7 @@ def book(V, out, k=9, wide=7800):
     G = []; w = V.shape[1] // k * k
     for r in range(0, V.shape[0] // k * k, k): v = V[r:r + k, :w].reshape(k, -1, k); n = (v > 0).sum((0, 2)); G.append(np.where(n > 0, np.clip(np.rint(v.sum((0, 2), dtype="u4") / np.maximum(n, 1)), 1, 255), 0))
     G = sp.soft(np.array(G))[:, ::-1]; n = max(1, -(-G.shape[1] // wide)); O = np.full((n * (G.shape[0] + 24) - 24, min(wide, G.shape[1])), 255, "u1")
-    for i in range(n): g = G[:, max(0, G.shape[1] - (n - i) * wide):G.shape[1] - (n - i - 1) * wide]; O[i * (G.shape[0] + 24):][:G.shape[0], O.shape[1] - g.shape[1]:] = g
+    for i in range(n): g = G[:, i * wide:(i + 1) * wide]; O[i * (G.shape[0] + 24):][:G.shape[0], :g.shape[1]] = g
     Image.fromarray(O).save(out + "/overview.jpg", quality=88)
 def main():
     a = sys.argv[1:]; opt = {}
