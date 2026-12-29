@@ -18,7 +18,7 @@ sys.path.insert(0,M); import fade; q=fade.main(D+"maps",D+"faded",J)   # (pieces
 if q: k=sum(bool(fade.cols(f)) for f in glob.glob(D+"maps/*.parquet")); a,b=fade.jumps(D+"maps"),fade.jumps(D+"faded"); os.rename(D+"maps",D+"maps-cut"); os.rename(D+"faded",D+"maps"); say(f"FADED {q[0]} pieces, {k} of {len(N)} files with rims; step at the joins (beside them) "+", ".join(f"{c[:2]} {a[c][0]:.2f} -> {b[c][0]:.2f} ({b[c][1]:.2f})" for c in b))
 def run(*a): r=subprocess.run([Y,*a],capture_output=True,text=True); (r.returncode and sys.exit(r.stderr[-1500:])); say(r.stdout.strip().split("\n")[-1][:200])
 os.makedirs(D+"live/pictures",exist_ok=True); os.makedirs(D+"tmp",exist_ok=True)
-run(M+"strippic.py",D+"maps",f"new/{I}/d/strip.json",D+"live/pictures","--strips",f"new/{I}/strips.tsv","--tmp",D+"tmp")
+run(M+"strippic.py",D+"maps",f"new/{I}/d/strip.json",D+"live/pictures","--strips",f"new/{I}/strips.tsv","--tmp",D+"tmp","--jobs",str(J))
 run("strips/whole8.py",I,D+"live/overview.jpg","core",rows); os.remove(D+"live/overview.jpg.npz"); run("strips/ovsend.py",I); run("strips/grades.py",I,D+"live/overview-grades.jpg",rows)
 r=lambda t:t.replace("ink-","ink-RESERVED-").replace("overview","overview-RESERVED") if R else t; shutil.rmtree(D+"up",True); os.makedirs(D+"up/live/pictures"); os.makedirs(D+"up/seg")
 for f in sorted(glob.glob(D+"live/pictures/*.jpg")): t=r(os.path.basename(f)); os.link(f,D+"up/live/pictures/"+t); os.link(f,D+"up/seg/"+t)
