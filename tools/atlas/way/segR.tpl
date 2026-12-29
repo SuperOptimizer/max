@@ -9,7 +9,7 @@ Reader V3, Reader V4 and Studio: the mean of their three ink maps on this unwrap
 - `overview-RESERVED-grades.jpg`: the unwrap's own grades in the same layout, to lay beside it. White: trusted; light grey: most likely; dark grey: bridged, that is drawn between two known places without papyrus being followed, and not read for ink; mid grey: nothing.
 - Dark means that the nets say ink: p .1 and less is white, .9 and more black. Mid grey: not read, because the ground there is not good enough.
 - The centimetres above and below count along the strip from its core end.
-- Only the side that faces the core was read, apart from single stretches as a check, and only the ground from z @BAR@ up, with a rim of up to 1 cm below it. The rest of the strip is grey here; it was read on [an unwrap of its own](https://dl.ash2txt.org/community-uploads/forrest/volcomp/@SCROLL@/segments/max-unroll-20261227-vctomo/ink/reader-v3-v4-studio/).
+- Only the side that faces the core was read, apart from single stretches as a check, and only the ground from z @BAR@ up, with a rim of up to 1 cm below it. The rest of the strip is grey here; it was read on an unwrap of its own, which lies in [the same scroll's folder](https://dl.ash2txt.org/community-uploads/forrest/volcomp/@SCROLL@/segments/).
 - @STATE@
 
 The full maps, each net on its own, and how it all was made: [@FOLDER@](https://dl.ash2txt.org/community-uploads/forrest/volcomp/@SCROLL@/representations/predictions/ink/@FOLDER@/).

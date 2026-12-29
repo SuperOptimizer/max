@@ -63,5 +63,8 @@
  },
  "PHerc0172": {
   "trained": "All three nets have learnt from labels of this papyrus, by their authors' lists. So clear answers here are no test of these nets, and where they were taught they may repeat what they were taught."
+ },
+ "PHerc0343": {
+  "trained": "None of the three nets is known to have been trained on this scroll itself, by what their authors name. But their lists do name PHerc0343P, a loose piece that carries the same number."
  }
 }
