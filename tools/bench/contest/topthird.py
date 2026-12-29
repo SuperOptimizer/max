@@ -33,7 +33,7 @@ if __name__=="__main__":
             s=slice(r,min(r+64,h)); x=np.asarray(X[s]); a,c=max(s.start,r0),min(s.stop,r1); y=np.full_like(x,np.nan); k=slice(a-r0,c-r0); q=slice(a-r,c-r)
             if a<c: y[q]=Y[k]
             z=np.where(np.isfinite(x[...,0]),x[...,0],y[...,0])*2-.5; v=np.clip((np.nan_to_num(z,nan=-1e9)-(b-PASS))/PASS,0,1).astype("f4")
-            if a<c and s.stop>=r1-1 and r1<h: v[r1-1-r:]=0
+            R=np.arange(s.start,s.stop); v[(R>=r1-1)&(r1<h)|(R<=r0)&(r0>0)]=0   # no passage outside the rows that were cut out: nothing moved lies there to pass to
             up=v>=.5; both=np.isfinite(x[...,0])&np.isfinite(y[...,0]); o=np.where(both[...,None],(1-v[...,None])*x+v[...,None]*y,np.where(up[...,None],y,x)).astype("f4"); o[v==0]=x[v==0]; same+=int((v==0).sum()); o.tofile(F["xyz.f4"]); d=32*np.linalg.norm(o-x,axis=-1)
             for e in new:
                 n=np.zeros(x.shape[:2],"u1")
