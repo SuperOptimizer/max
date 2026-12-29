@@ -33,7 +33,7 @@ if W == "gather":
     if x is not None: np.repeat(np.repeat(x.reshape(-(-h // 4), -(-w // 4)), 4, 0), 4, 1)[:h, :w].tofile(D + "/m/s.x4.u8"); L.append("x4")
     J = find(S, "air.json"); J = json.loads(bytes(J)) if J is not None else {}; N = json.load(open(MV + "/s.air.json")); was = J.get("cm2") or {k: [round(n * mm2, 2)] for k, n in zip(("trusted", "likely"), atall)}; J.update(N); s_ = sum(v[0] for v in J["cm2"].values()); all_ = sum(atall) * mm2
     if abs(all_ - s_) > .1 * all_ + 1:   # the mover counted the part that it moved: the whole strip by its layer, what had been followed there as the laying counted it
-        J["cm2"] = {k: [was[k][0], *J["cm2"][k][1:]] for k in ("trusted", "likely", "bridged")}; J["cm2"]["bridged"][0] = round(max(all_ - was["trusted"][0] - was["likely"][0], 0), 2); print(f"air: {s_:.0f} cm2 in the moved part, {all_:.0f} in the whole strip")
+        J["cm2"] = {k: [was[k][0] if k != "bridged" else 0, *J["cm2"][k][1:]] for k in ("trusted", "likely", "bridged")}; J["cm2"]["bridged"][0] = round(max(all_ - was["trusted"][0] - was["likely"][0], 0), 2); print(f"air: {s_:.0f} cm2 in the moved part, {all_:.0f} in the whole strip")
     J.setdefault("wall", {"cm2": [0, 0], "followed": 0, "even_inside": 0, "rough": 0}); json.dump(J, open(D + "/lay/s.air.json", "w")); open(D + "/m/layers", "w").write(" ".join(L)); print(h, w, L)
 if W == "raw":
     D = sys.argv[2]; n = D + "/lay/n"; h, w = shape(n)
