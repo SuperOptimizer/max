@@ -1,5 +1,5 @@
 # remark.sh S UM [OLD MOVED]: a finished strip /root/S marked anew by lowgrade.py's DOUBT rule from the grades as they were before the marks; OLD: the laying's name, MOVED ground that the mover had taken down for its shape alone gets its place back (its grades from before: /root/geo/OLD or the kit /root/in/OLD)
-S=$1; UM=$2; OLD=$3; D=/root/$S; G=/root/geo/$S; cd $D; . /root/env.sh; P="nice python3 -W ignore"; [ -e lay/geo.done ] && [ -e $G/g0.u8 ] && [ -e $G/g.u8 ] || { echo "$S: no geocheck: REMARK FAILED"; exit 1; }
+S=$1; export UM=$2; OLD=$3; D=/root/$S; G=/root/geo/$S; cd $D; . /root/env.sh; P="nice python3 -W ignore"; [ -e lay/geo.done ] && [ -e $G/g0.u8 ] && [ -e $G/g.u8 ] || { echo "$S: no geocheck: REMARK FAILED"; exit 1; }
 if [ -n "$OLD" ] && [ ! -e lay/s.pre.u8 ]; then python3 - $OLD $D <<'Y' || exit 1
 import sys, os, subprocess, numpy as np
 S, D = sys.argv[1:]; h, w = (int(v) for v in open(D + "/m/s.txt").read().split()[:2]); p = next(q for q in (f"/root/geo/{S}/g.u8", f"/root/in/{S}/geo-g.u8.zst") if os.path.exists(q)); a = np.fromfile(p, "u1") if p[-1] == "8" else np.frombuffer(subprocess.run(["zstd", "-dcq", p], stdout=subprocess.PIPE, check=True).stdout, "u1"); g = np.fromfile(D + "/m/s.g.u8", "u1"); assert a.size == g.size == h * w; np.where((g == 1) & (a >= 2), 2, 0).astype("u1").tofile(D + "/m/s.pre.u8")
