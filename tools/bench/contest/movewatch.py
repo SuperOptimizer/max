@@ -60,7 +60,9 @@ def main():
                 if there(f"out/{n}/figures.json"):
                     r=sp.run([PY,K+"/tools/bench/contest/movepass.py",f"in/{n}",f"out/{n}"],env={**E,"UM":scan(n)[1],"PASSNAME":"top-passed" if there(f"in/{n}/crop.json") else "PASSED"},stdout=sp.PIPE,stderr=sp.STDOUT,text=True); say(n,r.stdout.strip()[-600:])
                     if there(f"out/{n}/top-passed"): r=sp.run([PY,K+"/tools/bench/contest/topthird.py","back",f"in/{n}",f"out/{n}",f"{IN}/{n}"],stdout=sp.PIPE,stderr=sp.STDOUT,text=True); say(n,r.stdout.strip()[-600:]); os.rename(f"out/{n}/top-passed",f"out/{n}/"+("HELD" if r.returncode else "PASSED"))
-                    if there(f"out/{n}/PASSED"): shutil.rmtree(f"out/{n}/work",ignore_errors=True); open("SKIP","a").write(n+"\n")   # (its kit still lies there when out/NAME has been fetched and is gone)
+                    if there(f"out/{n}/PASSED"):   # s.txt with the laying's corner, as the kit has it: takemap.py puts 0 0 there
+                        k,o=(open(f).read() for f in (f"{IN}/{n}/s.txt",f"out/{n}/s.txt")); k.split()[:2]==o.split()[:2] and (open(f"out/{n}/s.txt.new","w").write(k),os.replace(f"out/{n}/s.txt.new",f"out/{n}/s.txt"))
+                        shutil.rmtree(f"out/{n}/work",ignore_errors=True); open("SKIP","a").write(n+"\n")   # (its kit still lies there when out/NAME has been fetched and is gone)
                 else:
                     T[n]=T.get(n,0)+1; say(n,"stopped short, time",T[n])
                     if T[n]>2: open(f"out/{n}/FAILED","w").close(); say(n,"FAILED: left for a person to look at")
