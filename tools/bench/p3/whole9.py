@@ -89,11 +89,12 @@ def tiles(k, p, a, b, again=3):   # layers a .. b - 1 of grid p
     if have(k, p, a, b): return
     if b - a > 1: [tiles(k, p, i, i + 1) for i in range(a, b)]; return   # a layer at a time: no slower, and wants less free disk
     if I["k"] != k: idle(); I.update(k=k, t=I["end"] or time.time(), idle=0, scan=0, disk=0)
-    e = I["end"] or time.time(); t = time.time(); C = box(k, a); u = time.time(); I["scan"] += u - t; room(4 * (b - a) + 14); t = time.time(); I["disk"] += t - u; os.makedirs(d, exist_ok=True); ct_k(k, C)
+    e = I["end"] or time.time(); t = time.time(); C = box(k, a); u = time.time(); I["scan"] += u - t; ct_k(k, C)
     for f in glob.glob(CT("*")): f not in [CT(j) for j in (k, *WANT)] and os.remove(f)
     for f in glob.glob(CT("*") + ".part"):
         n = int(os.path.basename(f)[2:-8])
         if f != C and (os.path.exists(f[:-5]) or n not in (k, *WANT, *CUT)): os.path.exists(f[:-5]) or GOT.pop(n, None); os.remove(f)
+    room(4 * (b - a) + 14); t = time.time(); I["disk"] += t - u; os.makedirs(d, exist_ok=True)   # (only when the boxes no slab wants any more are gone: on a small disk it would wait for what nobody else takes away)
     I["idle"] += time.time() - e; l = wsm([f"{C}@{(s[0] + 154 * a) * ny * nx}", str(154 * (b - a - 1) + 192), str(ny), str(nx), d, "--overlap", "38", "--shift", f"0,{s[1]},{s[2]}"] + ["--pack", "1"]); I["end"] = time.time()
     if not l and again: log(f"again in a minute: tiles {k} {p} {a}: wsm ended, see logs/wsm.log"); time.sleep(60); return tiles(k, p, a, b, again - 1)
     if not l: die(f"tiles {k} {p} {a}: wsm ended, see logs/wsm.log")

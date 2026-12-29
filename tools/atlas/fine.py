@@ -45,9 +45,9 @@ def fetch(pool, L, w, F, say):
 CUT = os.environ.get("MAX_CUTFINE") or os.path.join(os.path.dirname(zr.BOX), "cutfine" + (".exe" if os.name == "nt" else ""))
 def layers(a):
     """a piece's 62 (V5: 21) layers in a file, as the net reads them"""
-    t, w, F, core = a; t0 = time.time(); o = f"{w}/{name(t)}.f62"; m = np.load(f"{w}/{name(t)}.m.npy")
+    t, w, F, core, step = a; t0 = time.time(); o = f"{w}/{name(t)}.f62"; m = np.load(f"{w}/{name(t)}.m.npy")
     if not m.any(): return t, None, 0.
-    p = pickle.load(open(f"{w}/{name(t)}.p", "rb")); b = np.array([64, 0, 0, 0, *p.s.shape[:2], *p.r.shape[:2], SIDE, SIDE, RIM * ND, RIM * ND, 0, 0, 0, 0], np.int32); d = np.array([V_, p.m, patch.D, 24, K_ / 2 if V5 else 1.], np.float64)
+    p = pickle.load(open(f"{w}/{name(t)}.p", "rb")); b = np.array([64, 0, 0, 0, *p.s.shape[:2], *p.r.shape[:2], SIDE, SIDE, RIM * ND, RIM * ND, 0, 0, 0, 0], np.int32); d = np.array([V_, p.m, patch.D, 24, step], np.float64)
     with open(o, "wb") as f: subprocess.run([CUT, F, *((str(-OUT), str(LAY), "0") if core == "+n" else (str(OUT), str(LAY), "1"))], input=b"".join(v.tobytes() for v in (b, d, p.s.astype(np.float64) * K_ + O_, p.n.astype(np.float64), (p.r * K_).astype(np.float32), m.astype(np.uint8))), stdout=f, stderr=subprocess.PIPE, check=True)
     if SC != 1: q = shrunk(np.fromfile(o, np.uint8).reshape(LAY, SIDE, SIDE)); q.tofile(o)
     return t, o, time.time() - t0
@@ -61,15 +61,21 @@ def after(a):
     o = ndi.map_coordinates(ndi.gaussian_filter(np.where(ok, v, 0), 1.155), [y, x], **g); k = ndi.map_coordinates(ok.astype(np.float32), [y, x], **g) > .999; np.save(f"{w}/{name(t)}.cn.npy", np.where(k, np.clip(np.rint(1 + 254 * o), 1, 255), 0).astype(np.uint8))
     h = SIDE // 2; q = lambda a: a.reshape(h, 2, h, 2); m = q(v).mean((1, 3)); k = q(ok).all((1, 3)); e = N * ND // 2; b //= 2; G, _ = ST.pixels(t["row"], e, e, 4.); i = np.minimum(((np.arange(h) + b) * p.px / 4 + .5).astype(int), min(p.H, p.W) - 1); k &= G[b:b + h, b:b + h] & p.ok[np.ix_(i, i)]
     r0, r1, c0, c1 = (min(max(z * ND // 2 - b, 0), h) for z in ST.own(t["row"])); r, c = divmod(t["row"], 1000000); np.savez(f"{w}/{name(t)}.fine.npz", at=[r * ND // 2 + b + r0, c * ND // 2 + b + c0], m=np.where(k, 1 + 4 * np.rint(63 * m), 0).astype(np.uint8)[r0:r1, c0:c1]); os.path.exists(f) and os.remove(f)
+def passes(X, ck, shape, o, n):
+    """the net's map of the layers in file o. n 4: turned and mirrored copies as well, and of the four answers the mean of the middle two (Reader V5's --passes 4). strip.json's "passes"; its "step": scan voxels between two layers"""
+    if n == 1: return nets.run(X, PROF, ck, shape, *NET, vol=o)[0]["forward"]
+    s = shape.shape; assert n == 4 and s[1] == s[2]; v = np.fromfile(o, np.uint8).reshape(s); M = []
+    for k, mirror in ((0, False), (1, False), (0, True), (1, True)): np.ascontiguousarray(np.rot90(v[:, :, ::-1] if mirror else v, k, axes=(1, 2))).tofile(o); m = np.rot90(nets.run(X, PROF, ck, shape, *NET, vol=o)[0]["forward"], -k); M.append(m[:, ::-1] if mirror else m)
+    M = np.sort(np.stack(M), 0); return np.where(M[0] > 0, np.rint(M[1:3].mean(0, dtype=np.float32)), 0).astype(np.uint8)
 def read(pool, X, ck, L, w, F, ST, say):
     """a chunk's pieces through the net, their layers cut by the pool a few pieces ahead"""
-    q = list(L); W = set(); A = []; s = dict(cut=0., net=0., wait=0., pieces=0); core = ST.J["core"]; shape = np.broadcast_to(np.uint8(0), (LAY, NS, NS)); ahead = int(os.environ.get("FINE_AHEAD", "7")); t0 = time.time()
+    q = list(L); W = set(); A = []; s = dict(cut=0., net=0., wait=0., pieces=0); core = ST.J["core"]; step = ST.J.get("step", K_ / 2 if V5 else 1.); shape = np.broadcast_to(np.uint8(0), (LAY, NS, NS)); ahead = int(os.environ.get("FINE_AHEAD", "7")); t0 = time.time()
     while q or W:
-        while q and len(W) < ahead: W.add(pool.submit(layers, (q.pop(0), w, F, core)))
+        while q and len(W) < ahead: W.add(pool.submit(layers, (q.pop(0), w, F, core, step)))
         t1 = time.time(); D, W = wait(W, return_when=FIRST_COMPLETED); s["wait"] += time.time() - t1
         for d in D:
             t, o, c = d.result(); s["cut"] += c
-            if o: t1 = time.time(); m, _ = nets.run(X, PROF, ck, shape, *NET, vol=o); os.remove(o); m = m["forward"]; np.save(f"{w}/{name(t)}.net.npy", m if core == "+n" else m[:, ::-1]); s["net"] += time.time() - t1; s["pieces"] += 1
+            if o: t1 = time.time(); m = passes(X, ck, shape, o, ST.J.get("passes", 1)); os.remove(o); np.save(f"{w}/{name(t)}.net.npy", m if core == "+n" else m[:, ::-1]); s["net"] += time.time() - t1; s["pieces"] += 1
             A.append(pool.submit(after, (t, w, ST)))
     [a.result() for a in A]; say("fine", {k: round(v, 1) for k, v in s.items()}, "all %.0f s" % (time.time() - t0))
 def out(L, w, f, meta):

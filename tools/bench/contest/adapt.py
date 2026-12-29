@@ -10,7 +10,7 @@ def sub(f, pairs):
         t = t.replace(a, b)
     open(P + f, "w", encoding="utf-8").write(t)
 base = [("11944", str(B[0]))]
-for f in ("getraw.py", "gritmask.py", "gritwatch.py", "doubt.py", "hardpairs.py", "wholebox.py"): sub(f, base)
+for f in ("getraw.py", "gritmask.py", "gritwatch.py", "hardpairs.py", "wholebox.py"): sub(f, base)
 sub("steplinks.py", [("5972", str(B[0] // 2))])
 top = max(int(l.split()[1]) for l in open(f"{R}/pkg/{S}-slabs.txt")) + HC
 UP = C.get("upto", 0)
