@@ -41,7 +41,7 @@ if __name__=="__main__":
                 if e=="moved": u=np.where(np.isfinite(d)&(n<255),np.minimum(np.rint(np.nan_to_num(d)),254),np.where(np.isfinite(o[...,0]),255,0)); u=np.where(v==0,0,u)
                 elif e=="state": u=np.where(up,n,np.where((v>0)&(d>=8),1,0))
                 else: u=np.where(up,n,np.asarray(old[e][s]))
-                if e=="g": u=np.where(np.isfinite(o[...,0]),np.maximum(u,1),0)
+                if e=="g": u=np.where(np.isfinite(o[...,0]),np.maximum(u,1),0); u=np.where(~up&(np.asarray(old["air"][s])>0)&(u>1),1,u)   # the kit's grades are from before airdown.py, which lowers them in s.g0 alone
                 u.astype("u1").tofile(F[e+".u8"])
         for e,f in F.items(): f.close(); os.rename(f"{O}/s.{e}.tmp",f"{O}/s.{e}")
         open(O+"/s.txt","w").write(open(I+"/whole.txt").read()); json.dump({**J,"passage_voxels":PASS,"nodes_untouched":same},open(O+"/crop.json","w")); g,o=np.memmap(O+"/s.g.u8","u1","r",shape=(h,w)),np.memmap(O+"/s.xyz.f4","f4","r",shape=(h,w,3)); bad=sum(int(((np.asarray(g[r:r+64])>0)!=np.isfinite(o[r:r+64,:,0])).sum()) for r in range(0,h,64)); print("the whole strip again:",h,"x",w,"| nodes untouched",same,"| grade and place at odds",bad); sys.exit(bad>0)
