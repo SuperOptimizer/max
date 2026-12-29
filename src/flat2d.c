@@ -18,6 +18,7 @@
 #include <immintrin.h>
 #include <math.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -884,7 +885,7 @@ static int export(const char *ck, const char *out, const char *nets)
    A pixel is 9.362 um, the window's middle layer lies on the surface, papyrus first. Between the nodes straight lines; the normal: the plane through the nodes round about, weights of 2 nodes' spread. Beyond the ground and in holes
    the surface is carried on straight for FILL nodes (the net sees it, no answer is kept there). An answer counts where all four nodes round it are of grade GRADE or more and off the grit. */
 enum { RN = 4, FILL = 12, PADN = RN + FILL + 1, GROUP = 512, SIDE = 128, RIM = 256 };
-typedef struct { const char *grid, *ct; double um, zmin, node; int core, grade; int64_t h, w, S[3], N[3]; uint8_t **c, *want; FILE *fx, *fg, *ft; _Atomic int64_t lost; } ground;   /* lost: places whose chunk was not asked for: none, or cut_ask is wrong */
+typedef struct { const char *grid, *ct; double um, zmin, node; int core, grade; int64_t h, w, S[3], N[3]; uint8_t **c; _Atomic uint32_t *want; uint32_t *got; FILE *fx, *fg, *ft; _Atomic int64_t lost; } ground;   /* lost: places whose chunk was not asked for: none, or cut_ask is wrong */
 static ground GD = {.um = 9.362, .zmin = -1, .node = 8, .core = 1, .grade = 2};
 /* the nodes [h][m] from column c0 on: place, normal, ok (1 ground, 2 carried on, 0 nothing), good (its answers count) */
 typedef struct { int64_t c0, m; float *x, *n, *d; uint8_t *ok, *good, *nk; } nodes;
@@ -1029,14 +1030,19 @@ static void cut_ask(void *v, int64_t i)   /* the chunks that the pixels of the c
         if (!joined(a, b, 9 * GD.node * GD.node) || !joined(a, d, 9 * GD.node * GD.node) || !joined(b, f, 9 * GD.node * GD.node) || !joined(d, f, 9 * GD.node * GD.node)) continue;
         double turn = 1;   /* corners whose normals differ much: between them they may look anywhere */
         for (int g = 0; g < 4; g++) for (int t = 0; t < g; t++) { const float *n = q->n + o[g] * 3, *w = q->n + o[t] * 3; turn = fmin(turn, (double)n[0] * w[0] + (double)n[1] * w[1] + (double)n[2] * w[2]); }
-        int64_t lo[3], hi[3];
+        int64_t lo[3], hi[3], v0[3], v1[3];   /* the chunks, and the voxels */
         for (int z = 0; z < 3; z++) {
             double l = 1e9, h = -1e9;
             for (int g = 0; g < 4; g++) { const double p = q->x[o[g] * 3 + z], n = L * (turn < .8 ? 1 : fabs((double)q->n[o[g] * 3 + z])); l = fmin(l, p - n), h = fmax(h, p + n); }
-            l = floor(l) - 3, h = floor(h) + 4, lo[z] = l < 0 ? 0 : (int64_t)l / SIDE, hi[z] = h < 0 ? -1 : (int64_t)h / SIDE;
+            l = floor(l) - 3, h = floor(h) + 4, v0[z] = l < 0 ? 0 : (int64_t)l, v1[z] = h < 0 ? -1 : (int64_t)h, lo[z] = v0[z] / SIDE, hi[z] = h < 0 ? -1 : v1[z] / SIDE;
             if (hi[z] >= GD.N[z]) hi[z] = GD.N[z] - 1;
         }
-        for (int64_t z = lo[0]; z <= hi[0]; z++) for (int64_t y = lo[1]; y <= hi[1]; y++) for (int64_t x = lo[2]; x <= hi[2]; x++) GD.want[(z * GD.N[1] + y) * GD.N[2] + x] = 1;
+        for (int64_t z = lo[0]; z <= hi[0]; z++) for (int64_t y = lo[1]; y <= hi[1]; y++) for (int64_t x = lo[2]; x <= hi[2]; x++) {
+            uint32_t m = 0;   /* a packed chunk is 32 streams, each 16 voxels of z by 32 of y by all 128 of x: only those that are looked at are unpacked */
+            _Atomic uint32_t *w = &GD.want[(z * GD.N[1] + y) * GD.N[2] + x];
+            for (int64_t s = z * 8 > v0[0] / 16 ? z * 8 : v0[0] / 16; s <= v1[0] / 16 && s < z * 8 + 8; s++) for (int64_t t = y * 4 > v0[1] / 32 ? y * 4 : v0[1] / 32; t <= v1[1] / 32 && t < y * 4 + 4; t++) m |= 1u << ((s & 7) * 4 + (t & 3));
+            if (m & ~atomic_load_explicit(w, memory_order_relaxed)) atomic_fetch_or_explicit(w, m, memory_order_relaxed);
+        }
     }
 }
 static uint8_t ZERO[SIDE * SIDE * SIDE];
@@ -1047,12 +1053,19 @@ static void cut_unpack(void *v, int64_t i)
     char f[1200];
     snprintf(f, sizeof f, "%s/c/%lld/%lld/%lld", GD.ct, (long long)(k / GD.N[2] / GD.N[1]), (long long)(k / GD.N[2] % GD.N[1]), (long long)(k % GD.N[2]));
     FILE *q = fopen(f, "rb");
-    if (!q) { GD.c[k] = ZERO; return; }
+    const uint32_t want = GD.want[k] & ~GD.got[k];
+    if (!q) { GD.c[k] = ZERO, GD.got[k] = ~0u; return; }
     fseeko(q, 0, SEEK_END);
     const size_t n = (size_t)ftello(q);
-    uint8_t *b = xm(n + 64), *o = xm(sizeof ZERO);
+    uint8_t *b = xm(n + 64), *o = GD.c[k] ? GD.c[k] : xm(sizeof ZERO);
+    vf_parsed p;
     rewind(q);
-    if (fread(b, 1, n, q) != n || volcomp_decode(b, n, o, sizeof ZERO)) die("a chunk is broken:", f);
+    if (fread(b, 1, n, q) != n) die("a chunk is broken:", f);
+    if (n > 5 && b[5] == VLL_MODE_LOSSY) {
+        if (vf_parse(b, n, &p)) die("a chunk is broken:", f);
+        for (uint32_t s = 0; s < VF_NSUB; s++) if (want >> s & 1 && vf_decode_sub(&p, s, o, -1, nullptr)) die("a chunk is broken:", f);
+        GD.got[k] |= want;
+    } else { if (volcomp_decode(b, n, o, sizeof ZERO)) die("a chunk is broken:", f); GD.got[k] = ~0u; }
     fclose(q), free(b), GD.c[k] = o;
 }
 static void cut_layers(void *v, int64_t r)
@@ -1110,23 +1123,23 @@ static void *swath_cut(void *v)
             if ((g = fopen(s, "rb"))) die("told to stop by", s);
         }
         e->waited = now() - t;
-    } else memset(GD.want, 0, (size_t)all);
+    } else memset((void *)GD.want, 0, 4 * (size_t)all);
     for (c.g0 = c.a; c.g0 < c.a + c.W; c.g0 += GROUP) {
         c.g1 = c.g0 + GROUP < c.a + c.W ? c.g0 + GROUP : c.a + c.W;
-        if (!e->plan) memset(GD.want, 0, (size_t)all);
+        if (!e->plan) memset((void *)GD.want, 0, 4 * (size_t)all);
         crewed(cut_ask, &c, GD.h - 1);
         if (e->plan) continue;
         int64_t n = 0;
         for (int64_t k = 0; k < all; k++) {
-            if (GD.c[k] && !GD.want[k]) { if (GD.c[k] != ZERO) free(GD.c[k]); GD.c[k] = nullptr; }
-            e->chunks += GD.want[k];
-            if (GD.want[k] && !GD.c[k]) c.list[n++] = k;
+            if (GD.c[k] && !GD.want[k]) { if (GD.c[k] != ZERO) free(GD.c[k]); GD.c[k] = nullptr, GD.got[k] = 0; }
+            e->chunks += GD.want[k] != 0;
+            if (GD.want[k] & ~GD.got[k]) c.list[n++] = k;
         }
         e->fresh += n, crewed(cut_unpack, &c, n), crewed(cut_layers, &c, R);
     }
     if (e->plan) {
         int32_t n = 0;
-        for (int64_t k = 0; k < all; k++) n += GD.want[k];
+        for (int64_t k = 0; k < all; k++) n += GD.want[k] != 0;
         fwrite(&n, 4, 1, e->plan);
         for (int64_t k = 0; k < all; k++) if (GD.want[k]) fwrite((int32_t[]){(int32_t)(k / GD.N[2] / GD.N[1]), (int32_t)(k / GD.N[2] % GD.N[1]), (int32_t)(k % GD.N[2])}, 4, 3, e->plan);
         fflush(e->plan);
@@ -1145,8 +1158,8 @@ static int64_t ground_open(void)   /* the strip's width in pixels */
     if (!GD.S[0]) die("--shape Z,Y,X: the scan's voxels", nullptr);
     for (int i = 0; i < 3; i++) GD.N[i] = (GD.S[i] + SIDE - 1) / SIDE;
     const size_t n = (size_t)(GD.N[0] * GD.N[1] * GD.N[2]);
-    GD.c = calloc(n, sizeof *GD.c), GD.want = calloc(n, 1);
-    if (!GD.c || !GD.want) die("out of memory", nullptr);
+    GD.c = calloc(n, sizeof *GD.c), GD.want = calloc(n, sizeof *GD.want), GD.got = calloc(n, 4);
+    if (!GD.c || !GD.want || !GD.got) die("out of memory", nullptr);
     return (int64_t)((double)(GD.w - 1) * GD.node * GD.um / UMP) + 1;
 }
 static void plan_ground(int64_t C, const char *out)
