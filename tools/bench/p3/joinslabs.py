@@ -38,13 +38,13 @@ def digest(H, J, k):
     global A, B, NP, GA
     if os.path.exists(f"{J}/{k}.npz"): return
     t = time.time(); os.makedirs(J, exist_ok=True); [subprocess.run(["zstd", "-q", "-f", "-d", "-o", f"{J}/{k}.{e}", f"{H}/{k}.{e}.zst"], check=True) for e in ("g", "s")]; NP = int(open(f"{J}/{k}.g", "rb").readline().split()[1]); A = load(H, k); assert A["tb"].min() >= 0; B = load(H, k + 1, 64) if k + 1 in T and os.path.exists(f"{H}/{k + 1}.sums.txt") else None; F = np.zeros((3, 3, NP), "i4"); tb = A["tb"]; n16 = np.repeat(np.arange(len(A["at"]) - 1), np.diff(A["at"])); bl = np.full(NP, -1, "i4"); bl[tb] = n16[:len(tb)]; r = {}
-    with Pool(24) as q:
+    with Pool(int(os.environ.get("NPD", 24))) as q:
         for u, f in q.imap_unordered(one, range(0, NZ, 16)): F[:, :, u] += f
     if B is not None:
         GA = 0.
-        with Pool(24) as q: s = q.map(share, range(0, 64, 4))
+        with Pool(int(os.environ.get("NPD", 24))) as q: s = q.map(share, range(0, 64, 4))
         w = sum(x[2] for x in s); n = sum(x[4] for x in s); say(f"slab {k} and {k + 1}: phases alike {abs(w) / n:.3f} at {np.angle(w) / 2 / np.pi:+.3f} turns (mirrored {abs(sum(x[3] for x in s)) / n:.3f})"); GA = float(np.angle(w) / 2 / np.pi)
-        with Pool(24) as q: s = q.map(share, range(64))
+        with Pool(int(os.environ.get("NPD", 24))) as q: s = q.map(share, range(64))
         v, i = np.unique(np.concatenate([x[0] for x in s]), return_inverse=True); c = np.bincount(i, np.concatenate([x[1] for x in s])); r = dict(oa=(v // 5 >> 31).astype("i4"), ob=(v // 5 & (1 << 31) - 1).astype("i4"), ok=(v % 5 - 2).astype("i4"), oc=c.astype("f4"), gauge=GA); n = sum(x[4] for x in s); say(f"  {n} shared cells, phase over .25 turn off on {sum(x[5] for x in s) / n:.4f}, {len(v)} pairs of patches")
     np.savez(f"{J}/tmp{k}.npz", area=np.sqrt((F.astype("f4") ** 2).sum(1)) * C * C, block=bl, dims=np.array([A["by"], A["bx"]]), **r); os.replace(f"{J}/tmp{k}.npz", f"{J}/{k}.npz"); say(f"slab {k}: {NP} patches, surface {np.sqrt((F.astype('f4') ** 2).sum(1)).sum() * C * C:.0f} cm2, {time.time() - t:.0f} s")
 def run(UW, g, n, s): r = subprocess.run([UW, "solve", g, n, "--slot", s, "--sect", "128,32,8", "--all", "0"], capture_output=True, text=True); assert not r.returncode, r.stderr; return r.stdout.strip().splitlines()[-1]
