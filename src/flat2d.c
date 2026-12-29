@@ -482,18 +482,19 @@ static void crewed(void (*fn)(void *, int64_t), void *a, int64_t n)
     pthread_mutex_destroy(&c.mu);
 }
 enum { BAND = 256 };   /* rows a thread takes at a time */
-typedef struct { const bank *b; const piece *p; const double *ya, *xa; int n, vw; slot s; float *z, *o, *den; const float *hn; } reading;
+typedef struct { const bank *b; const piece *p; const double *ya, *xa; int n; const uint8_t *vw; slot s; float *z, *o, *den; const float *hn; } reading;
 static void window_in(void *v, int64_t j)   /* window j as the net wants it, with its four numbers */
 {
     const reading *a = v;
     const int64_t H = a->b->H, W = a->b->W;
+    const int vw = a->vw[j];
     slot q = at(&a->s, j);
     if (SHIFT == floor(SHIFT) && NL / 2 - ND / 2 + SHIFT >= 0 && NL / 2 + ND / 2 + SHIFT < NL) {   /* on the grid: copied, not sampled */
         const int64_t y0 = (int64_t)a->ya[j], x0 = (int64_t)a->xa[j], l = NL / 2 - ND / 2 + (int64_t)SHIFT;
         for (int64_t u = 0; u < T; u++) for (int64_t e = 0; e < T; e++) {
-            int64_t c = a->vw & 4 ? e : u, d = a->vw & 4 ? u : e;
-            if (a->vw & 1) c = T - 1 - c;
-            if (a->vw & 2) d = T - 1 - d;
+            int64_t c = vw & 4 ? e : u, d = vw & 4 ? u : e;
+            if (vw & 1) c = T - 1 - c;
+            if (vw & 2) d = T - 1 - d;
             c += y0, d += x0;
             uint8_t *x = q.x + (u * T + e) * ND;
             if (c < 0 || d < 0 || c >= H || d >= W) memset(x, 0, (size_t)ND); else memcpy(x, a->p->v + (c * W + d) * NL + l, (size_t)ND);
@@ -501,7 +502,7 @@ static void window_in(void *v, int64_t j)   /* window j as the net wants it, wit
         stats(q.x, q.st);
         return;
     }
-    if (a->vw) die("views need whole shifts", nullptr);
+    if (vw) die("views need whole shifts", nullptr);
     rng r = {1};
     uint8_t *x = xm((size_t)((int64_t)T * T * ND) + 8), *to = q.x;   /* (view writes past its window's end) */
     q.x = x, view(a->b, a->p, a->ya[j] + T / 2 - .5, a->xa[j] + T / 2 - .5, &r, 0, &q);
@@ -513,8 +514,9 @@ static void windows_out(void *v, int64_t g)   /* the windows' answers added up u
     const int64_t H = a->b->H, W = a->b->W, t = (int64_t)T * T, r0 = g * BAND, r1 = r0 + BAND < H ? r0 + BAND : H;
     for (int j = 0; j < a->n; j++) {
         const int64_t y0 = (int64_t)a->ya[j], x0 = (int64_t)a->xa[j];
+        const int vw = a->vw[j];
         for (int64_t c = y0 < r0 ? r0 - y0 : 0; c < T && y0 + c < r1; c++) for (int64_t d = x0 < 0 ? -x0 : 0; d < T && x0 + d < W; d++) {
-            const int64_t e = a->vw & 1 ? T - 1 - c : c, f = a->vw & 2 ? T - 1 - d : d, u = a->vw & 4 ? f : e, x = a->vw & 4 ? e : f, k = (y0 + c) * W + x0 + d;
+            const int64_t e = vw & 1 ? T - 1 - c : c, f = vw & 2 ? T - 1 - d : d, u = vw & 4 ? f : e, x = vw & 4 ? e : f, k = (y0 + c) * W + x0 + d;
             const float w = a->hn[u] * a->hn[x] + 1e-3f;
             a->den[k] += w;
             for (int h = 0; h < HEADS; h++) { const float z = a->z[(j * HEADS + h) * t + u * T + x]; a->o[h * H * W + k] += w * (LOGIT ? z : 1 / (1 + expf(-z))); }
@@ -527,45 +529,61 @@ static void sums_zero(void *v, int64_t g) { const sums *a = v; const int64_t i =
 static void sums_part(void *v, int64_t g) { const sums *a = v; for (int h = 0; h < HEADS; h++) for (int64_t i = a->A * g / SUMS; i < a->A * (g + 1) / SUMS; i++) if (a->den[i] > 0) a->o[h * a->A + i] /= a->den[i]; else if (LOGIT) a->o[h * a->A + i] = -20; }
 static void sums_add(void *v, int64_t g) { const sums *a = v; for (int64_t i = a->A * g / SUMS; i < a->A * (g + 1) / SUMS; i++) { a->o[i] += a->q[i]; if (a->sd) a->sd[i] += a->q[i] * a->q[i]; } }
 static void sums_mean(void *v, int64_t g) { const sums *a = v; for (int64_t i = a->A * g / SUMS; i < a->A * (g + 1) / SUMS; i++) { a->o[i] /= a->n; if (a->sd) a->sd[i] = sqrtf(fmaxf(a->sd[i] / a->n - a->o[i] * a->o[i], 0)); if (LOGIT) a->o[i] = 1 / (1 + expf(-a->o[i])); } }
-static void read_once(const bank *b, const piece *p, int B, float *o, int vw)   /* vw: 1 upside down, 2 mirrored, 4 rows for columns */
+static int HOP = 0;   /* reading: windows so many pixels apart; 0: T / OVER. Over T / 2 each view's grid stands half a hop beside the others' and all views are summed under one hat, so that every pixel lies well inside a window of some view */
+static void *group_in(void *v) { reading *a = v; crewed(window_in, a, a->n); return nullptr; }
+static void *group_out(void *v) { reading *a = v; crewed(windows_out, a, (a->b->H + BAND - 1) / BAND); return nullptr; }
+static void read_once(const bank *b, const piece *p, int B, float *o, int v0, int v1)   /* the views v0 .. v1 - 1 under one sum; a view: 1 upside down, 2 mirrored, 4 rows for columns */
 {
-    const int64_t H = b->H, W = b->W, t = (int64_t)T * T;
+    const int64_t H = b->H, W = b->W, t = (int64_t)T * T, hop = HOP ? HOP : T / OVER;
     enum { GO = 8 };   /* batches whose windows are made at once */
-    static slot s;
-    static float *z, *den;
+    static slot ss[2];   /* a group is made while the card reads the one before and the answers of the one before that are added up */
+    static float *zz[2], *den;
     static int64_t cap;
     if (B > 64) die("--batch up to 64 when reading", nullptr);
-    if (!s.x) s = (slot){xm((size_t)(GO * B * t * ND) + 8), nullptr, nullptr, xm(16 * (size_t)(GO * B))}, z = xm(4 * (size_t)(GO * B * t * HEADS));
+    if (!ss[0].x) for (int i = 0; i < 2; i++) ss[i] = (slot){xm((size_t)(GO * B * t * ND) + 8), nullptr, nullptr, xm(16 * (size_t)(GO * B))}, zz[i] = xm(4 * (size_t)(GO * B * t * HEADS));
     if (H * W > cap) free(den), den = xm(4 * (size_t)(cap = H * W));
     crewed(sums_zero, &(sums){.o = o, .den = den, .A = H * W}, SUMS);
-    static double *ya, *xa;
+    double *ya = nullptr, *xa = nullptr;
+    uint8_t *va = nullptr;
     int n = 0, room = 0;
     float hn[1024];
     for (int i = 0; i < T; i++) hn[i] = (float)(.5 - .5 * cos(2 * M_PI * (i + .5) / T));
-    ya = xa = nullptr;
-    for (int64_t y = H > T ? 0 : (H - T) / 2;; y += T / OVER) {
-        const int64_t y1 = H > T && y > H - T ? H - T : y;
-        for (int64_t x = W > T ? 0 : (W - T) / 2;; x += T / OVER) {
-            const int64_t x1 = W > T && x > W - T ? W - T : x;
-            int any = 0;
-            for (int64_t u = y1 < 0 ? 0 : y1; u < y1 + T && u < H && !any; u += 8) for (int64_t v = x1 < 0 ? 0 : x1; v < x1 + T && v < W && !any; v += 8) any = p->need ? p->need[u * W + v] > 1 : p->v[(u * W + v) * NL + NL / 2];
-            if (any) { if (n == room) room = room ? 2 * room : 256, ya = realloc(ya, 8 * (size_t)room), xa = realloc(xa, 8 * (size_t)room); ya[n] = (double)y1, xa[n++] = (double)x1; }
-            if (x1 + T >= W) break;
+    for (int vw = v0; vw < v1; vw++) {
+        const int64_t oy = 2 * hop > T && (vw == 1 || vw == 2) ? hop / 2 : 0, ox = 2 * hop > T && (vw == 1 || vw == 3) ? hop / 2 : 0;
+        for (int64_t y = H > T ? -oy : (H - T) / 2;; y += hop) {
+            const int64_t y1 = H > T && y > H - T ? H - T : y;
+            for (int64_t x = W > T ? -ox : (W - T) / 2;; x += hop) {
+                const int64_t x1 = W > T && x > W - T ? W - T : x;
+                int any = 0;
+                for (int64_t u = y1 < 0 ? 0 : y1; u < y1 + T && u < H && !any; u += 8) for (int64_t v = x1 < 0 ? 0 : x1; v < x1 + T && v < W && !any; v += 8) any = p->need ? p->need[u * W + v] > 1 : p->v[(u * W + v) * NL + NL / 2];
+                if (any) { if (n == room) room = room ? 2 * room : 256, ya = realloc(ya, 8 * (size_t)room), xa = realloc(xa, 8 * (size_t)room), va = realloc(va, (size_t)room); va[n] = (uint8_t)vw, ya[n] = (double)y1, xa[n++] = (double)x1; }
+                if (x1 + T >= W) break;
+            }
+            if (y1 + T >= H) break;
         }
-        if (y1 + T >= H) break;
     }
     float *keep = RIMS ? xm(4 * (size_t)(n * t)) : nullptr;
-    for (int i0 = 0; i0 < n; i0 += GO * B) {
-        reading a = {b, p, ya + i0, xa + i0, n - i0 < GO * B ? n - i0 : GO * B, vw, s, z, o, den, hn};
-        crewed(window_in, &a, a.n);
-        for (int j = a.n; j % B; j++) memcpy(s.x + j * t * ND, s.x + (a.n - 1) * t * ND, (size_t)(t * ND)), memcpy(s.st + 4 * j, s.st + 4 * (a.n - 1), 16);
-        for (int g = 0; g < a.n; g += B) {
-            float st[4 * 64];
-            for (int j = 0; j < B; j++) for (int k = 0; k < 4; k++) st[k * B + j] = ONE ? ONE[k] : s.st[4 * (g + j) + k];
-            nt_step_begin(), nt_out(net(feed_in(s.x + g * t * ND, st, B)), z + g * t * HEADS), nt_step_end();
+    reading a[3];   /* before, now, next */
+    pthread_t to, ti;
+    const int G = GO * B;
+    for (int i0 = -G; i0 < n + G; i0 += G) {   /* i0: the group that the card reads in this round */
+        const int out = i0 >= G, in = i0 + G < n;
+        if (in) a[2] = (reading){b, p, ya + i0 + G, xa + i0 + G, n - i0 - G < G ? n - i0 - G : G, va + i0 + G, ss[(i0 / G + 1) & 1], zz[(i0 / G + 1) & 1], o, den, hn};
+        if (in && pthread_create(&ti, nullptr, group_in, &a[2])) die("no thread", nullptr);
+        if (out && pthread_create(&to, nullptr, group_out, &a[0])) die("no thread", nullptr);
+        if (i0 >= 0 && i0 < n) {
+            reading *q = &a[1];
+            for (int j = q->n; j % B; j++) memcpy(q->s.x + j * t * ND, q->s.x + (q->n - 1) * t * ND, (size_t)(t * ND)), memcpy(q->s.st + 4 * j, q->s.st + 4 * (q->n - 1), 16);
+            for (int g = 0; g < q->n; g += B) {
+                float st[4 * 64];
+                for (int j = 0; j < B; j++) for (int k = 0; k < 4; k++) st[k * B + j] = ONE ? ONE[k] : q->s.st[4 * (g + j) + k];
+                nt_step_begin(), nt_out(net(feed_in(q->s.x + g * t * ND, st, B)), q->z + g * t * HEADS), nt_step_end();
+            }
+            if (keep) for (int j = 0; j < q->n; j++) for (int64_t k = 0; k < t; k++) { const float e = q->z[j * HEADS * t + k]; keep[(i0 + j) * t + k] = LOGIT ? e : 1 / (1 + expf(-e)); }
         }
-        if (keep) for (int j = 0; j < a.n; j++) for (int64_t k = 0; k < t; k++) { const float e = z[j * HEADS * t + k]; keep[(i0 + j) * t + k] = LOGIT ? e : 1 / (1 + expf(-e)); }
-        crewed(windows_out, &a, (H + BAND - 1) / BAND);
+        if (in) pthread_join(ti, nullptr);
+        if (out) pthread_join(to, nullptr);
+        a[0] = a[1], a[1] = a[2];
     }
     crewed(sums_part, &(sums){.o = o, .den = den, .A = H * W}, SUMS);
     if (keep) {   /* a window's answers against the blend of all, by the distance from its rim: 8 rings */
@@ -580,18 +598,24 @@ static void read_once(const bank *b, const piece *p, int B, float *o, int vw)   
         for (int g = 0; g < 8; g++) RM[0][g] += e[g], RM[1][g] += m[g], RM[2][g] += c[g];
         free(keep);
     }
-    free(ya), free(xa);
+    free(ya), free(xa), free(va);
 }
 /* every view and every shift of the surface, their mean (of logits, --logit 1) as p in o; sd: how far they lie apart, in logits */
 static void read_piece(const bank *b, const piece *p, int B, float *o, float *sd)
 {
-    if (VIEWS == 1 && NSH == 1 && !SH[0] && !LOGIT) { read_once(b, p, B, o, 0); return; }
+    if (VIEWS == 1 && NSH == 1 && !SH[0] && !LOGIT) { read_once(b, p, B, o, 0, 1); return; }
     const int64_t A = b->H * b->W * HEADS;
+    if (2 * HOP > T) {   /* (one sum over all views) */
+        if (sd || NSH != 1 || !LOGIT) die("--hop over half a window goes with --logit 1 and without shifts", nullptr);
+        read_once(b, p, B, o, 0, VIEWS);
+        crewed(sums_mean, &(sums){.o = o, .A = A, .n = 1}, SUMS);
+        return;
+    }
     float *q = xm(4 * (size_t)A);
     memset(o, 0, 4 * (size_t)A);
     if (sd) memset(sd, 0, 4 * (size_t)A);
     for (int k = 0; k < NSH; k++) for (int w = 0; w < VIEWS; w++) {
-        SHIFT = SH[k], read_once(b, p, B, q, w);
+        SHIFT = SH[k], read_once(b, p, B, q, w, w + 1);
         crewed(sums_add, &(sums){.o = o, .q = q, .sd = sd, .A = A}, SUMS);
     }
     SHIFT = 0;
@@ -856,12 +880,12 @@ static int export(const char *ck, const char *out, const char *nets)
     printf("flat2d: %d tensors, %lld numbers\n", n, (long long)ink_model_nparams(m));
     return 0;
 }
-/* ---- a whole strip straight from the scan: nodes every 8 voxels (tools/bench/p3/mappack.py unpack: GRID.xyz.f4, .g.u8, .grit.u8, .txt), the scan's packed chunks as files CT/c/Z/Y/X; nothing is written in between ----
+/* ---- a whole strip straight from the scan: nodes every 8 voxels (--node: others; tools/bench/p3/mappack.py unpack: GRID.xyz.f4, .g.u8, .grit.u8, .txt), the scan's packed chunks as files CT/c/Z/Y/X; nothing is written in between ----
    A pixel is 9.362 um, the window's middle layer lies on the surface, papyrus first. Between the nodes straight lines; the normal: the plane through the nodes round about, weights of 2 nodes' spread. Beyond the ground and in holes
    the surface is carried on straight for FILL nodes (the net sees it, no answer is kept there). An answer counts where all four nodes round it are of grade GRADE or more and off the grit. */
-enum { RN = 4, FILL = 12, PADN = RN + FILL + 1, GROUP = 512, SIDE = 128, FAR2 = 24 * 24, RIM = 256 };
-typedef struct { const char *grid, *ct; double um, zmin; int core, grade; int64_t h, w, S[3], N[3]; uint8_t **c, *want; FILE *fx, *fg, *ft; } ground;
-static ground GD = {.um = 9.362, .zmin = -1, .core = 1, .grade = 2};
+enum { RN = 4, FILL = 12, PADN = RN + FILL + 1, GROUP = 512, SIDE = 128, RIM = 256 };
+typedef struct { const char *grid, *ct; double um, zmin, node; int core, grade; int64_t h, w, S[3], N[3]; uint8_t **c, *want; FILE *fx, *fg, *ft; _Atomic int64_t lost; } ground;   /* lost: places whose chunk was not asked for: none, or cut_ask is wrong */
+static ground GD = {.um = 9.362, .zmin = -1, .node = 8, .core = 1, .grade = 2};
 /* the nodes [h][m] from column c0 on: place, normal, ok (1 ground, 2 carried on, 0 nothing), good (its answers count) */
 typedef struct { int64_t c0, m; float *x, *n, *d; uint8_t *ok, *good, *nk; } nodes;
 typedef struct { nodes *q; int64_t a, W, H, g0, g1; piece *w; uint8_t *mask; int64_t *list; double step; } cutting;
@@ -879,7 +903,7 @@ static void nodes_plane(void *v, int64_t i)   /* row i: the plane through the no
         for (int64_t a = -RN; a <= RN; a++) for (int64_t b = -RN; b <= RN; b++) {
             const int64_t y = i + a, x = j + b, k = y * q->m + x;
             if (y < 0 || y >= GD.h || x < 0 || x >= q->m || !q->ok[k]) continue;
-            const double r = 14 * sqrt((double)(a * a + b * b)) + 8, w = W2[a < 0 ? -a : a] * W2[b < 0 ? -b : b], fa = (double)a, fb = (double)b;
+            const double r = (1.75 * sqrt((double)(a * a + b * b)) + 1) * GD.node, w = W2[a < 0 ? -a : a] * W2[b < 0 ? -b : b], fa = (double)a, fb = (double)b;
             if (!joined(p, q->x + k * 3, r * r)) continue;
             s[0] += w, s[1] += w * fa, s[2] += w * fb, s[3] += w * fa * fa, s[4] += w * fa * fb, s[5] += w * fb * fb;
             for (int c = 0; c < 3; c++) { const double z = w * (q->x[k * 3 + c] - p[c]); e[c][0] += z, e[c][1] += z * fa, e[c][2] += z * fb; }
@@ -902,7 +926,7 @@ static void nodes_soft(void *v, int64_t i)   /* row i, written to n: each node d
         for (int g = 0; g < 2; g++) {
             const int64_t s = g ? 1 : q->m;
             if (g ? j == 0 || j == q->m - 1 : i == 0 || i == GD.h - 1) continue;
-            if (!q->ok[k - s] || !q->ok[k + s] || !joined(p, p - s * 3, FAR2) || !joined(p, p + s * 3, FAR2)) continue;
+            if (!q->ok[k - s] || !q->ok[k + s] || !joined(p, p - s * 3, 9 * GD.node * GD.node) || !joined(p, p + s * 3, 9 * GD.node * GD.node)) continue;
             for (int c = 0; c < 3; c++) o[c] += .106f * (p[c - s * 3] + p[c + s * 3] - 2 * p[c]);
         }
     }
@@ -980,7 +1004,7 @@ static int pixel_at(const cutting *c, int64_t y, int64_t x, double *p, double *n
     const int64_t k = i * q->m + j, o[4] = {k, k + 1, k + q->m, k + q->m + 1};
     if (!q->ok[o[0]] || !q->ok[o[1]] || !q->ok[o[2]] || !q->ok[o[3]]) return 0;
     const float *a = q->x + o[0] * 3, *b = q->x + o[1] * 3, *d = q->x + o[2] * 3, *e = q->x + o[3] * 3;
-    if (!joined(a, b, FAR2) || !joined(a, d, FAR2) || !joined(b, e, FAR2) || !joined(d, e, FAR2)) return 0;
+    if (!joined(a, b, 9 * GD.node * GD.node) || !joined(a, d, 9 * GD.node * GD.node) || !joined(b, e, 9 * GD.node * GD.node) || !joined(d, e, 9 * GD.node * GD.node)) return 0;
     double l = 0;
     for (int z = 0; z < 3; z++) {
         p[z] = n[z] = 0;
@@ -992,23 +1016,27 @@ static int pixel_at(const cutting *c, int64_t y, int64_t x, double *p, double *n
     for (int z = 0; z < 3; z++) n[z] *= l;
     return 1 + (q->good[o[0]] && q->good[o[1]] && q->good[o[2]] && q->good[o[3]]);
 }
-static void cut_ask(void *v, int64_t r)   /* the chunks that a band's pixels need */
+static void cut_ask(void *v, int64_t i)   /* the chunks that the pixels of the cells of node row i need: a box about each cell and its layers, 3 voxels wider */
 {
     const cutting *c = v;
-    double p[3], n[3];
-    for (int64_t y = r * 64; y < (r + 1) * 64 && y < c->H; y++) for (int64_t x = c->g0; x < c->g1; x++) {
-        if (!pixel_at(c, y, x, p, n)) continue;
-        int64_t was = -1;
-        for (int l = -(ND / 2); l <= ND / 2; l++) {
-            int64_t f[3], a[3], b[3];
-            int in = 1;
-            for (int z = 0; z < 3; z++) { f[z] = (int64_t)floorf((float)(p[z] + n[z] * l)), a[z] = f[z] / SIDE, b[z] = (f[z] + 1) / SIDE; if (f[z] < 0 || f[z] + 1 >= GD.S[z]) in = 0; }
-            if (!in) continue;
-            const int64_t k = (a[0] * GD.N[1] + a[1]) * GD.N[2] + a[2], e = (b[0] * GD.N[1] + b[1]) * GD.N[2] + b[2];
-            if (k == was && e == k) continue;
-            was = k, GD.want[k] = 1;
-            if (e != k) for (int g = 1; g < 8; g++) GD.want[((g & 4 ? b[0] : a[0]) * GD.N[1] + (g & 2 ? b[1] : a[1])) * GD.N[2] + (g & 1 ? b[2] : a[2])] = 1;
+    const nodes *q = c->q;
+    const double L = (ND / 2) * UMP / GD.um;
+    int64_t j = (int64_t)floor((double)c->g0 / c->step) - q->c0, e = (int64_t)floor((double)(c->g1 - 1) / c->step) - q->c0;
+    for (j = j < 0 ? 0 : j, e = e > q->m - 2 ? q->m - 2 : e; j <= e; j++) {
+        const int64_t k = i * q->m + j, o[4] = {k, k + 1, k + q->m, k + q->m + 1};
+        if (!q->ok[o[0]] || !q->ok[o[1]] || !q->ok[o[2]] || !q->ok[o[3]]) continue;
+        const float *a = q->x + o[0] * 3, *b = q->x + o[1] * 3, *d = q->x + o[2] * 3, *f = q->x + o[3] * 3;
+        if (!joined(a, b, 9 * GD.node * GD.node) || !joined(a, d, 9 * GD.node * GD.node) || !joined(b, f, 9 * GD.node * GD.node) || !joined(d, f, 9 * GD.node * GD.node)) continue;
+        double turn = 1;   /* corners whose normals differ much: between them they may look anywhere */
+        for (int g = 0; g < 4; g++) for (int t = 0; t < g; t++) { const float *n = q->n + o[g] * 3, *w = q->n + o[t] * 3; turn = fmin(turn, (double)n[0] * w[0] + (double)n[1] * w[1] + (double)n[2] * w[2]); }
+        int64_t lo[3], hi[3];
+        for (int z = 0; z < 3; z++) {
+            double l = 1e9, h = -1e9;
+            for (int g = 0; g < 4; g++) { const double p = q->x[o[g] * 3 + z], n = L * (turn < .8 ? 1 : fabs((double)q->n[o[g] * 3 + z])); l = fmin(l, p - n), h = fmax(h, p + n); }
+            l = floor(l) - 3, h = floor(h) + 4, lo[z] = l < 0 ? 0 : (int64_t)l / SIDE, hi[z] = h < 0 ? -1 : (int64_t)h / SIDE;
+            if (hi[z] >= GD.N[z]) hi[z] = GD.N[z] - 1;
         }
+        for (int64_t z = lo[0]; z <= hi[0]; z++) for (int64_t y = lo[1]; y <= hi[1]; y++) for (int64_t x = lo[2]; x <= hi[2]; x++) GD.want[(z * GD.N[1] + y) * GD.N[2] + x] = 1;
     }
 }
 static uint8_t ZERO[SIDE * SIDE * SIDE];
@@ -1045,9 +1073,11 @@ static void cut_layers(void *v, int64_t r)
             const int64_t mz = iz & 127, my = iy & 127, mx = ix & 127;
             float a[8];
             if (mz < 127 && my < 127 && mx < 127) {
-                const uint8_t *b = GD.c[((iz >> 7) * GD.N[1] + (iy >> 7)) * GD.N[2] + (ix >> 7)] + (mz * 128 + my) * 128 + mx;
+                const uint8_t *b = GD.c[((iz >> 7) * GD.N[1] + (iy >> 7)) * GD.N[2] + (ix >> 7)];
+                if (!b) { GD.lost++; continue; }
+                b += (mz * 128 + my) * 128 + mx;
                 a[0] = b[0], a[1] = b[1], a[2] = b[128], a[3] = b[129], b += 128 * 128, a[4] = b[0], a[5] = b[1], a[6] = b[128], a[7] = b[129];
-            } else for (int g = 0; g < 8; g++) { const int64_t u = iz + (g >> 2), h = iy + (g >> 1 & 1), e = ix + (g & 1); a[g] = GD.c[((u >> 7) * GD.N[1] + (h >> 7)) * GD.N[2] + (e >> 7)][((u & 127) * 128 + (h & 127)) * 128 + (e & 127)]; }
+            } else for (int g = 0; g < 8; g++) { const int64_t u = iz + (g >> 2), h = iy + (g >> 1 & 1), e = ix + (g & 1); const uint8_t *b = GD.c[((u >> 7) * GD.N[1] + (h >> 7)) * GD.N[2] + (e >> 7)]; if (b) a[g] = b[((u & 127) * 128 + (h & 127)) * 128 + (e & 127)]; else a[g] = 0, GD.lost++; }
             for (int g = 0; g < 4; g++) a[g] += fz * (a[4 + g] - a[g]);
             a[0] += fy * (a[2] - a[0]), a[1] += fy * (a[3] - a[1]);
             o[l] = (uint8_t)(a[0] + fx * (a[1] - a[0]) + .5f);
@@ -1061,7 +1091,7 @@ typedef struct { int64_t c, C, k, chunks, fresh; const char *out; FILE *plan; pi
 static void *swath_cut(void *v)
 {
     swath *e = v;
-    const double t0 = now(), step = 8 * GD.um / UMP;
+    const double t0 = now(), step = GD.node * GD.um / UMP;
     nodes q;
     cutting c = {.q = &q, .a = e->c - RIM, .W = e->C + 2 * RIM, .H = (int64_t)((double)(GD.h - 1) * step) + 1, .w = &e->w, .step = step};
     const int64_t R = (c.H + 63) / 64, all = GD.N[0] * GD.N[1] * GD.N[2];
@@ -1084,7 +1114,7 @@ static void *swath_cut(void *v)
     for (c.g0 = c.a; c.g0 < c.a + c.W; c.g0 += GROUP) {
         c.g1 = c.g0 + GROUP < c.a + c.W ? c.g0 + GROUP : c.a + c.W;
         if (!e->plan) memset(GD.want, 0, (size_t)all);
-        crewed(cut_ask, &c, R);
+        crewed(cut_ask, &c, GD.h - 1);
         if (e->plan) continue;
         int64_t n = 0;
         for (int64_t k = 0; k < all; k++) {
@@ -1117,7 +1147,7 @@ static int64_t ground_open(void)   /* the strip's width in pixels */
     const size_t n = (size_t)(GD.N[0] * GD.N[1] * GD.N[2]);
     GD.c = calloc(n, sizeof *GD.c), GD.want = calloc(n, 1);
     if (!GD.c || !GD.want) die("out of memory", nullptr);
-    return (int64_t)((double)(GD.w - 1) * 8 * GD.um / UMP) + 1;
+    return (int64_t)((double)(GD.w - 1) * GD.node * GD.um / UMP) + 1;
 }
 static void plan_ground(int64_t C, const char *out)
 {
@@ -1142,7 +1172,7 @@ static void read_ground(int B, int64_t C, const char *out)
         if (k < n) { swath *a = &e[k & 1]; a->c = k * C, a->C = C, a->k = k, a->out = out, a->on = 1; if (pthread_create(&a->th, nullptr, swath_cut, a)) die("no thread", nullptr); }
         if (!z->on) continue;
         z->on = 0;
-        const int64_t H = (int64_t)((double)(GD.h - 1) * 8 * GD.um / UMP) + 1, V = C + 2 * RIM;
+        const int64_t H = (int64_t)((double)(GD.h - 1) * GD.node * GD.um / UMP) + 1, V = C + 2 * RIM;
         bank s = {.H = H, .W = V};
         float *o = xm(4 * (size_t)(H * V));
         z->w.need = z->mask, read_piece(&s, &z->w, B, o, nullptr);
@@ -1151,11 +1181,13 @@ static void read_ground(int B, int64_t C, const char *out)
         for (int64_t y = 0; y < H; y++) for (int64_t x = 0; x < C; x++) { const int64_t i = y * V + RIM + x; u[y * C + x] = z->mask[i] > 1 ? (uint8_t)(1.5f + 254 * fminf(fmaxf(o[i], 0), 1)) : 0, m += z->mask[i] > 1; }
         char nm[1300];
         snprintf(nm, sizeof nm, "%s/strip-%lld-0-%lld-%lld.u8", out, (long long)z->c, (long long)H, (long long)C);
-        FILE *f = fopen(nm, "wb");
-        if (!f || fwrite(u, 1, (size_t)(H * C), f) != (size_t)(H * C) || fclose(f)) die("cannot write", nm);
+        char tm[1310];
+        snprintf(tm, sizeof tm, "%s.t", nm);
+        FILE *f = fopen(tm, "wb");
+        if (!f || fwrite(u, 1, (size_t)(H * C), f) != (size_t)(H * C) || fclose(f) || rename(tm, nm)) die("cannot write", nm);
         cm += (double)m * UMP * UMP * 1e-8;
-        printf("flat2d: swath %lld of %lld, %.1f cm2, cut in %.1f s (%.1f of them waiting for the scan), %lld chunks, %lld unpacked; waited %.1f s, read in %.1f s; %.0f cm2 in %.0f s\n", (long long)z->k + 1, (long long)n, (double)m * UMP * UMP * 1e-8, z->s, z->waited,
-            (long long)z->chunks, (long long)z->fresh, t2 - t1, now() - t2, cm, now() - t0), fflush(stdout), free(u), free(o);
+        printf("flat2d: swath %lld of %lld, %.1f cm2, cut in %.1f s (%.1f of them waiting for the scan), %lld chunks, %lld unpacked; waited %.1f s, read in %.1f s; %.0f cm2 in %.0f s%s\n", (long long)z->k + 1, (long long)n, (double)m * UMP * UMP * 1e-8, z->s, z->waited,
+            (long long)z->chunks, (long long)z->fresh, t2 - t1, now() - t2, cm, now() - t0, GD.lost ? "; PLACES WITHOUT THEIR CHUNK" : ""), fflush(stdout), free(u), free(o);
     }
 }
 int main(int argc, char **argv)
@@ -1179,9 +1211,9 @@ int main(int argc, char **argv)
         if (!strcmp(a, "--net")) nets = v; else if (!strcmp(a, "--heads")) HEADS = atoi(v); else if (!strcmp(a, "--steps")) steps = atoll(v); else if (!strcmp(a, "--batch")) B = atoi(v); else if (!strcmp(a, "--win")) T = atoi(v);
         else if (!strcmp(a, "--lr")) lr = atof(v); else if (!strcmp(a, "--wd")) wd = atof(v); else if (!strcmp(a, "--warmup")) warm = atoll(v); else if (!strcmp(a, "--ema")) ema = atof(v); else if (!strcmp(a, "--seed")) seed = strtoull(v, nullptr, 10);
         else if (!strcmp(a, "--jobs")) JOBS = atoi(v), JOBS = JOBS < 1 ? 1 : JOBS > 64 ? 64 : JOBS; else if (!strcmp(a, "--every")) every = atoll(v); else if (!strcmp(a, "--depth")) ND = atoi(v); else if (!strcmp(a, "--stop")) stop = atoll(v); else if (!strcmp(a, "--strong")) STRONG = atoi(v); else if (!strcmp(a, "--teach")) TLOG = atoi(v); else if (!strcmp(a, "--hand")) HW = (float)atof(v); else if (!strcmp(a, "--keep")) keep = atoll(v);
-        else if (!strcmp(a, "--sheet")) sheet = atoi(v); else if (!strcmp(a, "--strip")) strip = atoll(v); else if (!strcmp(a, "--over")) OVER = atoi(v); else if (!strcmp(a, "--rims")) RIMS = atoi(v); else if (!strcmp(a, "--logit")) LOGIT = atoi(v); else if (!strcmp(a, "--views")) VIEWS = atoi(v);
+        else if (!strcmp(a, "--sheet")) sheet = atoi(v); else if (!strcmp(a, "--strip")) strip = atoll(v); else if (!strcmp(a, "--over")) OVER = atoi(v); else if (!strcmp(a, "--hop")) HOP = atoi(v), HOP = HOP < 0 || HOP > T ? 0 : HOP; else if (!strcmp(a, "--rims")) RIMS = atoi(v); else if (!strcmp(a, "--logit")) LOGIT = atoi(v); else if (!strcmp(a, "--views")) VIEWS = atoi(v);
         else if (!strcmp(a, "--shift")) { char *e = (char *)v; for (NSH = 0; NSH < 16; e++) { SH[NSH++] = strtod(e, &e); if (*e != ',') break; } }
-        else if (!strcmp(a, "--ct")) GD.ct = v; else if (!strcmp(a, "--um")) GD.um = atof(v); else if (!strcmp(a, "--core")) GD.core = v[0] == '-' ? -1 : 1; else if (!strcmp(a, "--grade")) GD.grade = atoi(v); else if (!strcmp(a, "--zmin")) GD.zmin = atof(v);
+        else if (!strcmp(a, "--ct")) GD.ct = v; else if (!strcmp(a, "--um")) GD.um = atof(v); else if (!strcmp(a, "--core")) GD.core = v[0] == '-' ? -1 : 1; else if (!strcmp(a, "--grade")) GD.grade = atoi(v); else if (!strcmp(a, "--zmin")) GD.zmin = atof(v); else if (!strcmp(a, "--node")) GD.node = atof(v);
         else if (!strcmp(a, "--shape")) { long long z, y, x; if (sscanf(v, "%lld,%lld,%lld", &z, &y, &x) != 3) die("--shape Z,Y,X", v); GD.S[0] = z, GD.S[1] = y, GD.S[2] = x; }
         else die("what is", a);
     }
