@@ -231,7 +231,7 @@ static int coarser(solver *s, int t, level *L)
         meet(s);
         ROWS(L) s->lot[i] = (int32_t)GET(s->par, s->lot[i]);   /* a root's par is its lot's number now */
         meet(s);
-        const int few = (double)s->lots > .8 * (double)n;
+        const int few = (double)s->lots > .4 * (double)n;   /* under this a level is worth its cost: at .8 PHerc0268's sixth kept 12706 of 17970 rows, with rows so long that the next Pt A P was not done in two hours */
         meet(s);
         if (t == 0) { s->weak /= 2; if (few) s->h *= 2; }
         meet(s);
