@@ -315,6 +315,19 @@ def rooms():   # what the store may hold, in steps of time
 def relist():   # a job's file and list written anew: the limits that they do not name stay, and the list is theirs, line for line
     world(P(6, s=.3), cards=1, setup_max=77); q = spot.read(spot.D + "/j.json"); q.pop("setup_max"); json.dump(q, open(spot.D + "/k.json", "w")); spot.add(spot.D + "/k.json"); assert spot.read(J().d + "/job.json")["setup_max"] == 77
     open(spot.D + "/q.txt", "w").write('p004\t{"s": 0.1}\np001\t{"s": 0.3}\np009\t{}\n'); spot.relist("t", spot.D + "/q.txt"); assert open(J().d + "/pieces.txt").read() == open(spot.D + "/q.txt").read(); time.sleep(1.1); turn(full(3)); assert set(J().done) == {"p004", "p001", "p009"} and list(J().done)[0] == "p004", list(J().done)
+def gates():   # a command says which pieces may enter a job's list: by hand, as a new list, and for all jobs of a group
+    g = spot.D + "/gate.py"; world(P(2), cards=1); g = spot.D.replace(os.sep, "/") + "/gate.py"; open(g, "w").write("import sys\nL = sys.stdin.read().split('\\n')[:-1]\nprint(sys.argv[1], len(L))\nsys.exit(any('bad' in l for l in L))\n"); f = J().d + "/pieces.txt"; was = open(f).read()
+    def tries(t, how):
+        open(spot.D + "/q.txt", "w").write(t)
+        try: how(); return True
+        except SystemExit as e: assert "gate refuses" in str(e) and "t 1" in str(e), e; return False
+    lst = lambda: spot.relist("t", spot.D + "/q.txt"); more = lambda: spot.add(spot.D + "/j.json", spot.D + "/q.txt")
+    assert tries(was + "p7\t{\"bad\": 0}\n", lst); spot.write(J().d + "/job.json", {**spot.read(J().d + "/job.json"), "gate": [PY, g]}); assert not tries(was + "p8\t{\"bad\": 0}\n", lst) and not tries("p8\t{\"bad\": 0}\n", more) and "p8" not in open(f).read()
+    assert tries(was + "p7\t{\"bad\": 0}\np9\t{}\n", lst) and tries("p6\t{}\n", more) and "p6" in open(f).read()   # (a line that stands there already is not judged again)
+    q = spot.read(J().d + "/job.json"); q.pop("gate"); spot.write(J().d + "/job.json", {**q, "group": "read"}); spot.rentset.C["gate"] = {"read": [PY, g]}
+    try: assert not tries(was + "p8\t{\"bad\": 0}\n", lst)
+    finally: spot.rentset.C.pop("gate")
+    for m in J().live(): R.end(J(), m, "test")
 def takes(): world(P(9, s=.7), cards=1, ahead_min=600); turn(running); J().J["cards"] = 2; J().left = lambda: 1e5; turn(full(9)); check(N(9)); assert len({l[2] for l in J().done.values()}) == 2
 def group(): world(P(6, s=.5), cards=3, group="x", group_cards=1); turn(full(6)); check(N(6)); assert len(J().S["m"]) == 1   # one machine at a time for all jobs of a group
 def purse():   # two jobs with one purse: what one has spent is gone for the other
@@ -397,7 +410,7 @@ def names():   # a package with our name in it goes nowhere, washed it does
     spot.SH.run = lambda m, c, data, t: (lambda r: (r.returncode, r.stdout.replace(b"\r", b"")))(subprocess.run([sys.executable, "-c", c.split("'", 1)[1].rpartition("'")[0].replace("/dev/null", "nul" if os.name == "nt" else "/dev/null")], input=data, stdout=subprocess.PIPE))   # (looked at on a machine: what only our own words find is found at home)
     for k, F, w in ((1, dict(a=b"by zorblat"), "account"), (2, dict(zorblat=b"\0"), "account"), (3, dict(a=K.encode()), "a key"), (5, dict(big=b"12 /x/zorblat/34\n" * (1 << 17)), "account"), (4, dict(a=b"well", ct=bytes(range(1, 256)) * 400, **{"n.i8": b"QRST" * (1 << 19)}, big=b"x" * (1 << 21)), "CLEAN")): q["files"] = [put(f"pkg/{k}.tgz", tar("", **F))]; p = (f"pkg/{k}.tgz", q["files"][0]["sha256"], None); r = spot.look([p], dict(label="there"))[p[0]]; assert w in r and (w == "CLEAN") == (spot.looked()[p[1]] == "CLEAN"), (w, r)
     assert "1 texts over 1 MB by their different words" in spot.table("looked.tsv")[-1][3]; job(open(g, "rb").read()); turn(full(3)); check(N(3)); assert not J().S["unseen"]
-ALL = [names, shut, twins, lookup, bigs, shared, fair, rooms, plain, pairs, drop, serve, boom, dies, outbid, fallback, cut, restart, away, away_outbid, badhost, unsent, hour, badpiece, mute, spoiled, resent, recopied, shorted, weak, inkfirst, storeoff, storedeaf, storeslow, bundle, refusal, saves, heir, anew, patient, orders, hang, babble, stray, slow, first, renew, later, order, changed, linger, money, end, takes, relist, group, purse, line, rank, passes, holds, byhand, guest, lost, reads, chaos]
+ALL = [names, shut, twins, lookup, bigs, shared, fair, rooms, plain, pairs, drop, serve, boom, dies, outbid, fallback, cut, restart, away, away_outbid, badhost, unsent, hour, badpiece, mute, spoiled, resent, recopied, shorted, weak, inkfirst, storeoff, storedeaf, storeslow, bundle, refusal, saves, heir, anew, patient, orders, hang, babble, stray, gates, slow, first, renew, later, order, changed, linger, money, end, takes, relist, group, purse, line, rank, passes, holds, byhand, guest, lost, reads, chaos]
 if __name__ == "__main__":
     os.makedirs(spot.D, exist_ok=True); MINE = open(T + "/test.pid", "w+b"); hold(MINE); left(False); say = spot.say; bad = 0
     for f in ALL:

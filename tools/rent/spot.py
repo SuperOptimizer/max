@@ -787,6 +787,11 @@ def moved(n, url):
         if same: out.append((p, o))
     for i in range(0, len(out), 50): ST.commit([], [p for p, o in out[i:i + 50]]); ST.wipe([o for p, o in out[i:i + 50]])
     if out: say(n, len(out), "results lie at their own place, the same bytes: taken out of the store")
+def gate(J, L):   # may these lines enter the job's list? A command of yours says so, for the job ("gate") or for all jobs of its group (settings.json, "gate": {GROUP: COMMAND}); it gets the job's name and, on its standard input, the new and the changed lines. Any answer but 0 keeps them out
+    c = J.get("gate") or rentset.C.get("gate", {}).get(J.get("group", ""))
+    if c and L:
+        q = subprocess.run([*(c if isinstance(c, list) else c.split()), J["name"]], input="\n".join(L) + "\n", capture_output=True, text=True, encoding="utf8"); t = (q.stdout + q.stderr).strip(); say(J["name"], "gate:", "refused:" if q.returncode else "passed:", t[-300:])
+        if q.returncode: raise SystemExit(f"{J['name']}: the gate refuses these pieces, nothing is entered: {t}")
 def add(f, pieces=None):
     J = json.load(open(f)); n = J["name"]; assert re.fullmatch(r"[a-z0-9]+", n), "a job's name: small letters and digits"; d = f"{D}/jobs/{n}"; os.makedirs(d, exist_ok=True); assert J.get("each") or J.get("serve"); assert J.get("end"), "a job has an end time"
     for x in J.get("files", []): assert x.get("sha256") and x.get("size") and (x.get("store") or x.get("url")), f"no hash or size: {x}"; assert x.get("to") or x.get("unpack"), f"where does it go? \"to\" or \"unpack\" is missing: {x.get('store') or x.get('url')}"
@@ -796,12 +801,14 @@ def add(f, pieces=None):
     if pieces:
         old = {l[0] for l in table(f"jobs/{n}/pieces.txt")}; L = [l.rstrip("\n") for l in open(pieces, encoding="utf8") if l.strip()]
         for l in L: assert re.fullmatch(r"[A-Za-z0-9][\w.-]*", l.split("\t")[0]), "a piece's name: " + l[:50]
-        with open(d + "/pieces.txt", "a", encoding="utf8", newline="\n") as g: g.writelines(l + "\n" for l in L if l.split("\t")[0] not in old)
+        L = [l for l in L if l.split("\t")[0] not in old]; gate(J, L)
+        with open(d + "/pieces.txt", "a", encoding="utf8", newline="\n") as g: g.writelines(l + "\n" for l in L)
     print(n, len(table(f"jobs/{n}/pieces.txt")), "pieces")
 def relist(n, f):   # the file is the job's list from now on: its order, its lines, and no others
     L = [l.rstrip("\n") for l in open(f, encoding="utf8") if l.strip()]; N = [l.split("\t")[0] for l in L]; assert len(set(N)) == len(N), "a name stands there twice"; g = f"{D}/jobs/{n}/pieces.txt"
     for l in L: assert re.fullmatch(r"[A-Za-z0-9][\w.-]*", l.split("\t")[0]), "a piece's name: " + l[:50]; len(l.split("\t")) > 1 and json.loads(l.split("\t")[1])
     O = {l.split("\t")[0]: l.rstrip("\n") for l in open(g, encoding="utf8") if l.strip()}
+    gate({"name": n, **read(f"{D}/jobs/{n}/job.json", {})}, [l for x, l in zip(N, L) if O.get(x) != l])
     with open(g + ".t", "w", encoding="utf8", newline="\n") as h: h.writelines(l + "\n" for l in L)
     os.replace(g + ".t", g); print(n, len(L), "pieces; new:", [x for x in N if x not in O], "changed:", [x for x, l in zip(N, L) if x in O and O[x] != l], "off:", [x for x in O if x not in N])
 def take(n, pat):
