@@ -1,5 +1,5 @@
 """movewatch.py KIT [IN]: takes laid strips on to their written face by itself, on a rented machine, as their kits come (docs/fibre.md, 15). Runs in its work folder until a file STOP lies there.
-Kits: folders IN/NAME (/root/in) as moveline.sh describes them, whole once sums.txt is there and right. In the order in which they came, reserved thirds last; a file ORDER in the work folder (a name a line) goes before that, a file SKIP names those to leave alone, a file TOP those whose lower part has its ink already: there only the reserved third moves (topthird.py).
+Kits: folders IN/NAME (/root/in) as moveline.sh describes them, whole once sums.txt is there and right. In the order in which they came, reserved thirds last; a file ORDER in the work folder (a name a line) goes before that, a file SKIP names those to leave alone (so does a file NOT-FOR-THE-MOVER in the kit itself), a file TOP those whose lower part has its ink already: there only the reserved third moves (topthird.py).
 AT (2) programs compute at once: the first strip in the line gets every free place (a second program on one strip: HELP in tools/onface.py), what is left over goes to the next. A strip on its last look (geocheck over the whole, 6 to 15 GB) holds no place any more, unless LASTHOLDS is set, for machines short of memory.
 A strip that is through is judged by movepass.py: out/NAME/PASSED or out/NAME/HELD. One that fails is taken up again where it stopped, twice at most, then out/NAME/FAILED. SHARE (""): a command before each program ("python3 /root/bin/share.py 24"). GB (8), THREADS (24), JOBS (6), STRETCH (14336). Says what it does in watch.log."""
 import sys,os,re,math,time,json,shutil,subprocess as sp
@@ -60,11 +60,13 @@ def main():
                 if there(f"out/{n}/figures.json"):
                     r=sp.run([PY,K+"/tools/bench/contest/movepass.py",f"in/{n}",f"out/{n}"],env={**E,"UM":scan(n)[1],"PASSNAME":"top-passed" if there(f"in/{n}/crop.json") else "PASSED"},stdout=sp.PIPE,stderr=sp.STDOUT,text=True); say(n,r.stdout.strip()[-600:])
                     if there(f"out/{n}/top-passed"): r=sp.run([PY,K+"/tools/bench/contest/topthird.py","back",f"in/{n}",f"out/{n}",f"{IN}/{n}"],stdout=sp.PIPE,stderr=sp.STDOUT,text=True); say(n,r.stdout.strip()[-600:]); os.rename(f"out/{n}/top-passed",f"out/{n}/"+("HELD" if r.returncode else "PASSED"))
-                    if there(f"out/{n}/PASSED"): shutil.rmtree(f"out/{n}/work",ignore_errors=True); open("SKIP","a").write(n+"\n")   # (its kit still lies there when out/NAME has been fetched and is gone)
+                    if there(f"out/{n}/PASSED"):   # s.txt with the laying's corner, as the kit has it: takemap.py puts 0 0 there
+                        k,o=(open(f).read() for f in (f"{IN}/{n}/s.txt",f"out/{n}/s.txt")); k.split()[:2]==o.split()[:2] and (open(f"out/{n}/s.txt.new","w").write(k),os.replace(f"out/{n}/s.txt.new",f"out/{n}/s.txt"))
+                        shutil.rmtree(f"out/{n}/work",ignore_errors=True); open("SKIP","a").write(n+"\n")   # (its kit still lies there when out/NAME has been fetched and is gone)
                 else:
                     T[n]=T.get(n,0)+1; say(n,"stopped short, time",T[n])
                     if T[n]>2: open(f"out/{n}/FAILED","w").close(); say(n,"FAILED: left for a person to look at")
-        skip=set(lines("SKIP")); N=[n for n in os.listdir(IN) if n not in skip and there(f"{IN}/{n}/sums.txt")] if there(IN) else []; first=lines("ORDER"); N.sort(key=lambda n:(first.index(n) if n in first else len(first),"RESERVED" in n,os.path.getmtime(f"{IN}/{n}/sums.txt")))
+        skip=set(lines("SKIP")); N=[n for n in os.listdir(IN) if n not in skip and not there(f"{IN}/{n}/NOT-FOR-THE-MOVER") and there(f"{IN}/{n}/sums.txt")] if there(IN) else []; first=lines("ORDER"); N.sort(key=lambda n:(first.index(n) if n in first else len(first),"RESERVED" in n,os.path.getmtime(f"{IN}/{n}/sums.txt")))
         N=[n for n in N if not any(there(f"out/{n}/{e}") for e in ("figures.json","FAILED"))]
         last=lambda n: there(f"in/{n}/ready") and len({f for f in note(n)[0]})>=stretches(n)   # only the last look is left
         busy=sum("helper" in q for q in P.values())+sum(1 for n,q in P.items() if "strip" in q and ("LASTHOLDS" in E or not last(n))); did=False
