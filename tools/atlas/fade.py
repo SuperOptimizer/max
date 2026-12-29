@@ -62,21 +62,24 @@ def main(maps, out, jobs=8):
     k = len({c for _, c in R}); own = int((G[:, 2] * G[:, 3]).sum()) * k; X = None; return sum(n for _, n in N), sum(n for n, _ in N) / own, sum(map(len, R.values()))
 def jumps(maps):
     """for each column of answers: the mean step between neighbouring pixels where two pieces' own grounds touch, and at eight lines inside each piece, in grey levels of 254"""
-    o = {}
+    o, inside, n = {}, {}, np.s_   # (of every piece its four outermost lines alone: all pieces of a long strip whole were 50 GB)
+    def step(p, q): m = (p > 0) & (q > 0); return int(np.abs(p[m].astype(int) - q[m]).sum()), int(m.sum())
     for f in sorted(glob.glob(maps + "/*.parquet")):
-        K = [n for n in pq.read_schema(f).names if n.endswith("_core")]; t = pq.read_table(f, columns=[*GEO, *K])
-        for r in t.to_pylist(): [o.setdefault(c, {}).__setitem__((r["top"], r["left"]), np.frombuffer(r[c], "u1").reshape(r["height"], r["width"])) for c in K]
+        K = [c for c in pq.read_schema(f).names if c.endswith("_core")]
+        for t in pq.ParquetFile(f).iter_batches(16, columns=[*GEO, *K]):
+            for r in t.to_pylist():
+                for c in K:
+                    v = np.frombuffer(r[c], "u1").reshape(r["height"], r["width"]); o.setdefault(c, {})[r["top"], r["left"]] = v.shape, *(v[e].copy() for e in (n[:, 0], n[:, -1], n[0], n[-1])); b = inside.setdefault(c, [0, 0])
+                    for k in (100, 211, 333, 507):
+                        if k + 1 < min(v.shape):
+                            for d in (step(v[:, k], v[:, k + 1]), step(v[k], v[k + 1])): b[0] += d[0]; b[1] += d[1]
     S = {}
     for c, P in o.items():
-        a, b = [], []
-        for (y, x), v in P.items():
-            for q, e, i in ((P.get((y, x + v.shape[1])), v[:, -1:], np.s_[:, :1]), (P.get((y + v.shape[0], x)), v[-1:], np.s_[:1])):
-                if q is None: continue
-                g = q[i]
-                if g.shape == e.shape: m = (g > 0) & (e > 0); a.append(np.abs(g[m].astype(int) - e[m]))
-            for k in (100, 211, 333, 507):
-                if k + 1 < min(v.shape): p, q = v[:, k], v[:, k + 1]; m = (p > 0) & (q > 0); b.append(np.abs(p[m].astype(int) - q[m])); p, q = v[k], v[k + 1]; m = (p > 0) & (q > 0); b.append(np.abs(p[m].astype(int) - q[m]))
-        S[c] = float(np.concatenate(a).mean()) if a else float("nan"), float(np.concatenate(b).mean()), int(sum(map(len, a)))
+        a = [0, 0]
+        for (y, x), (s, _, right, _, low) in P.items():
+            for q, e, i in ((P.get((y, x + s[1])), right, 1), (P.get((y + s[0], x)), low, 3)):
+                if q is not None and q[i].shape == e.shape: d = step(q[i], e); a[0] += d[0]; a[1] += d[1]
+        S[c] = a[0] / a[1] if a[1] else float("nan"), inside[c][0] / inside[c][1] if inside[c][1] else float("nan"), a[1]
     return S
 if __name__ == "__main__":
     if sys.argv[1] == "jumps": [print("%-10s at the joins %.2f, beside them %.2f (%d pixels)" % (c, *v)) for c, v in jumps(sys.argv[2]).items()]

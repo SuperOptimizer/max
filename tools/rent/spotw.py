@@ -287,6 +287,7 @@ class Daemon:
             S["dropped"] = [n for n in S["dropped"] if n not in d.get("dropack", [])]
             for n in d.get("badack", []): S["bad"].pop(n, None)
             for k in d.get("ack", []):   # (it lies there, checked)
+                if k in S["ship"] and S["ship"][k]["kind"] == "keep" and d.get("ackof", {}).get(k, S["ship"][k]["sha256"]) != S["ship"][k]["sha256"]: continue   # (it says yes to what the file was a moment ago, while it was still being written: the whole one is still to go)
                 f = S["ship"].pop(k, None)
                 if f and f["kind"] == "piece": gone(f["path"])
                 elif f: S["sent"][k] = f["stamp"]
