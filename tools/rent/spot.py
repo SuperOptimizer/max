@@ -436,7 +436,7 @@ class Run:
         return {p: c[1] for p, c in C.items()}
     def word(s, j, m, **k):   # what the machine is told
         L = {} if m.get("guest") else s.left(j, m)
-        with MU: return dict(lease=[{**j.P[p], **({"left": L[p]} if p in L else {})} for p, l in j.S["lease"].items() if l["m"] == m["label"] and p in j.P], drop=m.get("drop", []), ack=m.get("ack", []), badack=m.get("badack", []), dropack=m.get("dropack", []), deadline=0 if m.get("guest") else m["dead"], **k)
+        with MU: return dict(lease=[{**j.P[p], **({"left": L[p]} if p in L else {})} for p, l in j.S["lease"].items() if l["m"] == m["label"] and p in j.P], drop=m.get("drop", []), ack=m.get("ack", []), ackof={k: j.S["kept"][k][0] for k in m.get("ack", []) if k in j.S["kept"]}, badack=m.get("badack", []), dropack=m.get("dropack", []), deadline=0 if m.get("guest") else m["dead"], **k)
     def hear(s, j, m, q):   # what it says
         if not q.get("t"): raise OSError("no status yet")
         J, S, L = j.J, j.S, m["label"]; t = now(); links = {}; g = q.get("gpu")
@@ -461,7 +461,7 @@ class Run:
             room = 8e9   # (what can be sent within the hour that a link lives: the small ones first)
             for k, f in sorted(q["ship"].items(), key=lambda x: (x[1]["kind"] != "piece", x[1]["size"])):
                 if f["kind"] == "piece" and (k in j.done or k in S["out"]): m["ack"].append(k)   # (counted already: the first copy counts)
-                elif f["kind"] == "keep" and tuple(S["kept"].get(k, ())) == (f["sha256"], f["size"]): m["ack"].append(k)
+                elif f["kind"] == "keep" and tuple(S["kept"].get(k, ())) == (f["sha256"], f["size"]): m["ack"].append(k); m.get("asked", {}).pop(k, None)
                 elif f.get("put") == 1: s.C.append((j, m, k, f))
                 elif "put" not in f and room > 0 and t - m.setdefault("asked", {}).get(k, 0) > 600 and len(links) < 50: links[k] = f; room -= f["size"]
         if links and s.t.get("full"): links = {}   # (the store is full: results wait on the machines)
@@ -627,7 +627,7 @@ class Run:
                 if (bid or h) <= min(J["max_bid"], J["max_per_speed"] * v): O.append(((h / v + J["gb_hour"] * o["inet_down_cost"]) * (1 if od else k) + (0 if od else starts * gb * o["inet_down_cost"] / v), h, bid, o))   # (gb_hour: what a card of speed 1 fetches in an hour)
         best = min((x[0] for x in O if x[2] is None), default=1e9); return sorted((x for x in O if x[2] is None or x[0] < J["bid_under"] * best), key=lambda x: x[0])   # (a bid must be worth its trouble)
     def money(s, j): G = [x for x in s.A.values() if x.J["group"] == j.J["group"]]; return min(j.J["dollars"] - j.spent(), j.J["group_dollars"] - sum(x.spent() for x in G) if j.J["group"] and j.J["group_dollars"] else 1e9)   # what is left for it: its own, and its group's
-    def turn(s, j): return j.J["rank"] + (100 if j.J["group"] == "read" and any(not m.get("guest") for m in j.live()) else 0)   # whose turn it is to rent: by rank, but a reading's second and further cards come after every other job, so that a strip that lies ready is inked first. One order for all: a rule for pairs of jobs alone could have three wait for each other
+    def turn(s, j): return j.J["rank"] + (100 if j.J["group"] == "read" and len(j.P) > 2 and any(not m.get("guest") for m in j.live()) else 0)   # whose turn it is to rent: by rank, but a reading's second and further cards come after every other job, so that a strip that lies ready is inked first; not the second card of a first look at a scroll (a list of two pieces: all the rest of its reading waits for both). One order for all: a rule for pairs of jobs alone could have three wait for each other
     def lack(s, j): live = lambda x: len([m for m in x.live() if not m.get("guest")]); n = s.want(j) - live(j); return min(n, j.J["group_cards"] - sum(live(x) for x in s.A.values() if x.J["group"] == j.J["group"])) if j.J["group"] else n   # cards it should have and has not
     def rent(s, j, L):
         J, S = j.J, j.S; left = s.money(j); t = now()
@@ -733,6 +733,8 @@ class Run:
         for g, ram in (("RTX 5090", 48), ("RTX 5090", 100), ("RTX 5080", 30), ("RTX 5070 Ti", 30), ("RTX 5060 Ti", 30), ("RTX 4090", 30), ("RTX 4080S", 30), ("RTX 4070S Ti", 30), ("RTX 3090", 30)):
             for od in (False, True): O = sorted((o["dph_base"] if od else o["min_bid"]) for o in V.offers({**DEF, "ram": ram, "cores": 8}, g, od)); line("prices.tsv", int(now()), g, ram, "on-demand" if od else "bid", len(O), *[f"{x:.3f}" for x in O[:5]])
     def go(s, minutes=1e9):
+        for j in s.A.values():
+            for m in j.live(): m["asked"] = {}   # (what it was given links for, or what the store had already, may have been lost with the coordinator before this one)
         end = now() + minutes * 60; say("coordinator begins:", {n: f"{len(j.done)} of {len(j.P)}" for n, j in s.A.items()})
         while now() < end and not s.stop:
             t = now(); s.safe(s.round)

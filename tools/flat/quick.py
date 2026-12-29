@@ -80,10 +80,10 @@ class Keep:
         os.replace(f + ".t", f); return F
 def load(d, a=0, b=None):
     """rows a .. b of the map in folder d"""
-    J = json.load(open(d + "/map.json")); b = b or J["rows"]; f = open(d + "/map.u8.zst", "rb"); o = []
+    J = json.load(open(d + "/map.json")); b = min(b or J["rows"], J["rows"]); f = open(d + "/map.u8.zst", "rb"); o = np.empty((b - a, J["columns"]), "u1")   # (written into its place: a map may take 13 GB)
     for r, n, at, l in J["frames"]:
-        if r < b and r + n > a: f.seek(at); o.append(np.frombuffer(zs.ZstdDecompressor().decompress(f.read(l), max_output_size=1 << 31), "u1").reshape(n, -1)[max(0, a - r):b - r])
-    return np.concatenate(o)
+        if r < b and r + n > a: f.seek(at); o[max(r, a) - a:min(r + n, b) - a] = np.frombuffer(zs.ZstdDecompressor().decompress(f.read(l), max_output_size=n * J["columns"]), "u1").reshape(n, -1)[max(0, a - r):b - r]
+    return o
 def pictures(V, S, out):
     """as the readers' pictures of a strip (tools/atlas/strippic.py): half size, 50 cm each, 1 cm shared, as seen from the core, ink dark; and book()'s overview"""
     import strippic as sp; from PIL import Image
