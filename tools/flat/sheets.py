@@ -25,18 +25,22 @@ def main():
     a = sys.argv[1:]; ck, u, out, *o = a; stage = o[o.index("--stage") + 1] if "--stage" in o else ""; D = out + "/lay"; u = ct.ASH + u.rstrip("/").replace(ct.ASH, "")
     if not os.path.exists(D + "/strip.json"): lay(u, D)
     ctd = ["--ct", out + "/ct"]; Q = [sys.executable, "-u", H + "/quick.py", ck, D]
-    subprocess.run([*Q, out + "/large_y", "--side", "+n", *ctd, "--pictures", "0", *o], check=True)
+    face = lambda q, side: os.path.exists(f"{out}/{q}/times.txt") or subprocess.run([*Q, f"{out}/{q}", "--side", side, *ctd, "--pictures", "0", *o], check=True); face("large_y", "+n")   # (a face that is read stays read)
     if stage == "fetch": return
-    subprocess.run([*Q, out + "/small_y", "--side", "-n", *ctd, "--pictures", "0", *o], check=True); os.makedirs(out + "/sheets", exist_ok=True); B = [l.split("\t") for l in open(D + "/blocks.tsv").read().splitlines()[1:]]; T = ["sheet\tfile\tface\trows\tcols\tread_cm2\tover_half\tmesh_rows_a_pixel\tmesh_cols_a_pixel"]
+    face("small_y", "-n"); os.makedirs(out + "/sheets", exist_ok=True); B = [l.split("\t") for l in open(D + "/blocks.tsv").read().splitlines()[1:]]; T = ["sheet\tfile\tface\trows\tcols\tread_cm2\tover_half\tmesh_rows_a_pixel\tmesh_cols_a_pixel"]
     for q in ("large_y", "small_y"):
         J = json.load(open(f"{out}/{q}/map.json")); J["surface"] = u.replace(ct.ASH, ""); J["face"] = q; J["column_0"] = "the sheets stand side by side: ../sheets.tsv, lay.tsv"; json.dump(J, open(f"{out}/{q}/map.json", "w"), indent=1); M = quick.load(f"{out}/{q}"); f = 8 * J["scan_voxel_um"] / 9.362; P = []
         def one(b):
             s, at, h, w = b[0], *map(int, b[1:4]); sr, sc = map(float, b[4:6]); l = round(at * f); m = np.ascontiguousarray(M[:round(h * f), l:l + round(w * f)]); Image.fromarray(m).save(f"{out}/sheets/{s}-{q}.png"); k = m > 0; v = sp.half(sp.half(m, k), sp.half(m, k) > 0); return f"{s}\tsheets/{s}-{q}.png\t{q}\t{m.shape[0]}\t{m.shape[1]}\t{k.sum() * 9.362e-4 ** 2:.2f}\t{(m > 128).sum() / max(1, k.sum()):.4f}\t{1 / f / sr:.6f}\t{1 / f / sc:.6f}", sp.soft(v if q == "large_y" else v[:, ::-1])
         with ThreadPoolExecutor(16) as e: V = list(e.map(one, B))
-        T += [t for t, _ in V]; x = y = tall = 0; at = []; W = 6000
-        for _, v in V:
-            if x and x + v.shape[1] > W: x = 0; y += tall + 40; tall = 0
-            at.append((y, x)); x += v.shape[1] + 40; tall = max(tall, v.shape[0])
+        T += [t for t, _ in V]
+        M = None
+        for W in (6000, 12000, 24000, 48000):   # (a jpeg holds 65,500 rows: many sheets stand in longer lines)
+            x = y = tall = 0; at = []
+            for _, v in V:
+                if x and x + v.shape[1] > W: x = 0; y += tall + 40; tall = 0
+                at.append((y, x)); x += v.shape[1] + 40; tall = max(tall, v.shape[0])
+            if y + tall < 30000: break
         I = np.full((y + tall, max(W, max(c + v.shape[1] for (_, c), (_, v) in zip(at, V)))), 255, "u1")
         for (r, c), (_, v) in zip(at, V): I[r:r + v.shape[0], c:c + v.shape[1]] = v
         Image.fromarray(I).save(f"{out}/overview-{q}.jpg", quality=88)
