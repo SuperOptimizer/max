@@ -90,7 +90,8 @@ def main():
         if f.endswith(TEXT) and (m := BAD.search(open(f"{S}/{f}", "rb").read())): raise SystemExit(f"{f} holds {m[0][:12]!r}..: nothing went up")
     private(D)
     login = sys.stdin.read(); init(login); T = TOP + D; [mkdirs(d) for d in sorted({(T + "/" + f).rsplit("/", 1)[0] for f in L})]; drop(); b = 0; bad = 0; n = 0; t0 = time.time()
-    with mp.get_context("fork" if os.name != "nt" else "spawn").Pool(min(N, len(L)), init, (login,)) as pool:
+    # never fork: the connection's thread may hold a lock just then, and a worker that inherits it waits for ever (12 of 16 did)
+    with mp.get_context("spawn").Pool(min(N, len(L)), init, (login,)) as pool:
         for p, s, r, t in pool.imap_unordered(one, [(f"{S}/{f}", f"{T}/{f}", f in G, read) for f in L]):
             if r in ("up", "new"): b += s; n += 1
             elif r != "there": bad += 1
