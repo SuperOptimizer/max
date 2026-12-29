@@ -62,7 +62,7 @@ def after(a):
     h = SIDE // 2; q = lambda a: a.reshape(h, 2, h, 2); m = q(v).mean((1, 3)); k = q(ok).all((1, 3)); e = N * ND // 2; b //= 2; G, _ = ST.pixels(t["row"], e, e, 4.); i = np.minimum(((np.arange(h) + b) * p.px / 4 + .5).astype(int), min(p.H, p.W) - 1); k &= G[b:b + h, b:b + h] & p.ok[np.ix_(i, i)]
     r0, r1, c0, c1 = (min(max(z * ND // 2 - b, 0), h) for z in ST.own(t["row"])); r, c = divmod(t["row"], 1000000); np.savez(f"{w}/{name(t)}.fine.npz", at=[r * ND // 2 + b + r0, c * ND // 2 + b + c0], m=np.where(k, 1 + 4 * np.rint(63 * m), 0).astype(np.uint8)[r0:r1, c0:c1]); os.path.exists(f) and os.remove(f)
 def passes(X, ck, shape, o, n):
-    """the net's map of the layers in file o. n 4: turned and mirrored copies as well, and of the four answers the mean of the middle two (Reader V5's --passes 4). strip.json's "passes"; its "step": scan voxels between two layers"""
+    """the net's map of the layers in file o. n 4: turned and mirrored copies as well, and of the four answers the mean of the middle two (Reader V5's --passes 4). strip.json's "passes", else env PASSES; its "step": scan voxels between two layers"""
     if n == 1: return nets.run(X, PROF, ck, shape, *NET, vol=o)[0]["forward"]
     s = shape.shape; assert n == 4 and s[1] == s[2]; v = np.fromfile(o, np.uint8).reshape(s); M = []
     for k, mirror in ((0, False), (1, False), (0, True), (1, True)): np.ascontiguousarray(np.rot90(v[:, :, ::-1] if mirror else v, k, axes=(1, 2))).tofile(o); m = np.rot90(nets.run(X, PROF, ck, shape, *NET, vol=o)[0]["forward"], -k); M.append(m[:, ::-1] if mirror else m)
@@ -75,7 +75,7 @@ def read(pool, X, ck, L, w, F, ST, say):
         t1 = time.time(); D, W = wait(W, return_when=FIRST_COMPLETED); s["wait"] += time.time() - t1
         for d in D:
             t, o, c = d.result(); s["cut"] += c
-            if o: t1 = time.time(); m = passes(X, ck, shape, o, ST.J.get("passes", 1)); os.remove(o); np.save(f"{w}/{name(t)}.net.npy", m if core == "+n" else m[:, ::-1]); s["net"] += time.time() - t1; s["pieces"] += 1
+            if o: t1 = time.time(); m = passes(X, ck, shape, o, ST.J.get("passes", int(os.environ.get("PASSES", 1)))); os.remove(o); np.save(f"{w}/{name(t)}.net.npy", m if core == "+n" else m[:, ::-1]); s["net"] += time.time() - t1; s["pieces"] += 1
             A.append(pool.submit(after, (t, w, ST)))
     [a.result() for a in A]; say("fine", {k: round(v, 1) for k, v in s.items()}, "all %.0f s" % (time.time() - t0))
 def out(L, w, f, meta):
