@@ -489,6 +489,14 @@ class Run:
         cold = cold and t - m.setdefault("cold", t) > J["hang_max"] * 10
         if cold and not m.get("again"): m.pop("cold"); m.pop("low"); m["again"] = t; say(j.n, L, "hangs: the job is begun again"); SH.talk(m, s.word(j, m, restart=1))
         elif cold and t - m["again"] > J["hang_max"] * 60: return s.end(j, m, "hang", 24)
+        # .. or a processor is busy without end: the card is cold, and a piece has taken eight times as long as its like (a fit that never ended kept a card for 76 minutes). The machine goes, and the piece counts as tried there
+        far = [p for p, v in (q.get("begun") or {}).items() if p in j.P and v > max(8 * j.secs(m["gpu"]) * j.P[p]["w"], J["hang_max"] * 180)] if len(j.done) >= 8 and not m.get("guest") and (g is None or g < 5) and not q["ship"] else []
+        if not far: m.pop("far", None)
+        elif t - m.setdefault("far", t) > J["hang_max"] * 10:
+            for p in far:
+                T = S["tries"].setdefault(p, []); T.append(m["machine"])
+                if len(set(T)) >= 2: S["lease"].pop(p, None); S["bad"][p] = "it never ends"; say(j.n, p, "is left out: it never ended on", len(T), "machines")
+            return s.end(j, m, f"hang: {far[0]} takes more than eight times as long as others", 24)
     # -- what was sent is looked at, and if it lies in the store whole, it is out: the machine need not keep it, and has a free hand. Its name there comes a little later, for all machines together, and then it counts
     def count(s):
         with MU: C, s.C = s.C, []
