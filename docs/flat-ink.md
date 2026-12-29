@@ -28,6 +28,7 @@ A square centimetre takes it .14 s on a laptop's RTX 5080; the three together ta
 - **It copies its teachers' mistakes.** Where most likely nobody has written it marks 3 % of the ground, as they do, and longer training did not change that.
 - The error of one training run is about .007 in AUC. One long run was made.
 - The figures above count pixels, not letters. Where the writing is plain, its strokes are paler and more often broken than in the mean of the three readers: it is good for finding writing, not for reading it. We use it for a first look, not in place of the three.
+- **To choose where the three should read first:** on three scrolls (PHerc1667, 0009B, 0841), cut into squares of 2 cm, the half of the ground where the small net marks the most strokes held .95 to 1.00 of the tenth where the three mark the most, its best 30 % held .85 to .99, its best fifth .72 to .94. That is agreement with the three, not with the truth.
 
 To train one: `tools/flat/cut.py` and `wide.py` cut the ground (with the published maps as labels, and without what `data/forbidden.tsv` and `data/heldout-ink.tsv` bar), `flat2d train LIST OUT --net 12/18,36,72,108,144,144/1,2,2,3,2,1` trains, `tools/flat/bench.py` judges, `flat2d read` and `tools/flat/whole.py` read what `cut.py` has cut.
 
