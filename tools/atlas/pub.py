@@ -67,12 +67,13 @@ def same(f, p):
         while d := a.read(1 << 20): h.update(d)
     for t in range(4):
         try:
-            g = hashlib.sha256(); u = WEB + urllib.parse.quote(p) + "?t=%d" % time.time()
+            g = hashlib.sha256(); m = 0; u = WEB + urllib.parse.quote(p) + "?t=%d" % time.time()
             with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "python"}), timeout=60) as r:
-                while d := r.read(1 << 18): wire and wire.take(len(d)); g.update(d)
+                while d := r.read(1 << 18): wire and wire.take(len(d)); g.update(d); m += len(d)
+                if m < int(r.headers.get("Content-Length") or 0): raise OSError("the line broke")   # read() ends there without a word
             return h.digest() == g.digest()
         except Exception: time.sleep(5 * 2**t)
-    return False
+    return None
 PRIVATE = r"(?!)"   # names of which nothing may go up; none since 28 December 2026
 def private(p):
     if re.search(PRIVATE, p): raise SystemExit("this scroll's ink, unwraps, votes and maps are listed as private here: nothing went up")
@@ -82,7 +83,7 @@ def one(j):
     try: r = put(f, p, grow)
     except SystemExit as e: return p, 0, "STOP " + str(e), 0
     except Exception as e: return p, 0, f"FAILED {type(e).__name__}", 0
-    if read and (r != "there" or read > 1) and not same(f, p): r = "NOT THE SAME read back"
+    if read and (r != "there" or read > 1) and (q := same(f, p)) is not True: r = "COULD NOT BE read back" if q is None else "NOT THE SAME read back"
     return p, os.path.getsize(f), r, time.time() - t
 def main():
     a = sys.argv[1:]; read = 2 if "--readall" in a else int("--read" in a); opt = lambda k, d: a[a.index(k) + 1] if k in a else d; S, D = a[0], a[1].strip("/"); G = [g for g in opt("--grow", "").split(",") if g]; N = int(opt("-n", "8")); side = opt("--side", ""); assert re.fullmatch(r"[a-z0-9]{0,8}", side); side = side and "." + side
