@@ -32,8 +32,9 @@ def scroll(s):
         for k in ls(p + "representations/predictions/") or {}:
             if k.endswith("/"): o["pred"][k] = ls(p + "representations/predictions/" + k) or {}
     return o
+TOPS = ("atlas-30k-ink/", "ink3d/", "models/", "nwc-warm/", "surfcomp/", "tsm/", "ufsm/", "volcomp/")   # the page itself stands in place of the listing of the folder, so its folders are named here
 def crawl():
-    top = ls(""); S = [x[:-1] for x in ls("volcomp/") if x.endswith("/")]
+    top = ls("") or {d: ("", "") for d in TOPS if ls(d)}; S = [x[:-1] for x in ls("volcomp/") if x.endswith("/")]
     with cf.ThreadPoolExecutor(6) as ex: R = list(ex.map(scroll, S))
     t = {"time": time.strftime("%Y-%m-%d %H:%M", time.gmtime()), "top": top, "scrolls": R, "atlas": ls("atlas-30k-ink/") or {}}
     json.dump(t, open(H + "tree.json", "w", encoding="utf-8"), indent=0); return t
