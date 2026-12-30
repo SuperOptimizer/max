@@ -1,0 +1,2 @@
+# herelate.sh S J K ..: a slab whose digest was made on another machine is marked as there only once the digest has come: its votes lack the big file (dphi) that only a digest reads, an empty one stands for it
+S=$1; J=$2; shift 2; cd /root; for k in "$@"; do until [ -s $S/$J/$k.npz ] && [ -s $S/$J/$k.geo.npz ] && [ -s $S/$J/$k.rel.npy ]; do sleep 4; done; [ -e votes/$S/home/$k.dphi.zst ] || : > votes/$S/home/$k.dphi.zst; touch votes/$S/home/$k.here; done; echo ALL MARKED

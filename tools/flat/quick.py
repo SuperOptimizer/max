@@ -32,7 +32,7 @@ def grid(u, G, ex):
     M.flush(); return hh, w
 class Chunks:
     """the scan's packed chunks as files d/c/Z/Y/X, each fetched once; what lies between two that are asked for is kept too"""
-    def __init__(s, u, d, lines): s.u, s.d = u, d; s.sh, s.n, s.N = ct.meta(u, d); assert s.n == 128, "chunks of 128 are read"; s.x = {}; s.have = set(); s.mu = threading.Lock(); i = max(1, lines // 4); s.ex = ThreadPoolExecutor(max(1, lines - i)); s.ix = ThreadPoolExecutor(i)   # (lines: connections in all; a server that is slow under many is everybody's)
+    def __init__(s, u, d, lines): s.u, s.d = u, d; s.sh, s.n, s.N = ct.meta(u, d); assert s.n == 128, "chunks of 128 are read"; s.x = {}; s.have = set(); s.want = None; s.mu = threading.Lock(); i = max(1, lines // 4); s.ex = ThreadPoolExecutor(max(1, lines - i)); s.ix = ThreadPoolExecutor(i)   # (lines: connections in all; a server that is slow under many is everybody's)
     def index(s, k):
         with s.mu:
             if k not in s.x: s.x[k] = s.ix.submit(lambda: ct.fetch(s.u + "/c/%d/%d/%d" % k, f"-{s.N ** 3 * 16 + 4}", s.N ** 3 * 16 + 4))
@@ -53,6 +53,16 @@ class Chunks:
             b = x.result()
             if b is None: continue
             I = np.frombuffer(b[:-4], "<u8").reshape(-1, 2); L = sorted((int(o), int(l), tuple(k[i] * s.N + int(v) for i, v in enumerate(np.unravel_index(j, (s.N,) * 3)))) for j, (o, l) in enumerate(I) if o != 2 ** 64 - 1); g = []; gap = []
+            if s.want is not None:   # the whole plan is known: what later swaths need comes along where it lies near, so that a strip takes a few large requests and not one for each chunk
+                G = []
+                for r in L:
+                    if r[2] not in S[k] and (r[2] in s.have or r[2] not in s.want): gap.append(r); continue
+                    if G and r[0] + r[1] - G[-1][0][0] < 1 << 23 and sum(v[1] for v in gap) < 1 << 20: G[-1] += [v for v in gap if v[2] not in s.have] + [r]
+                    else: G.append([r])
+                    gap = []
+                for g in G:
+                    if any(r[2] in S[k] for r in g): s.have.update(r[2] for r in g); F.append(s.ex.submit(s.one, k, g))
+                continue
             for r in L:
                 if r[2] in S[k]:
                     if g and r[0] + r[1] - g[0][0] < 1 << 23: g += [v for v in gap if v[2] not in s.have] + [r]; s.have.update(v[2] for v in gap)
@@ -153,7 +163,9 @@ def main():
         try: f()
         except BaseException as e: print("fetching failed:", e, flush=True); T1.append(None); open(out + "/raw/stop", "w").close()
     def ask():
-        for k in range(n): m = struct.unpack("<i", need(4))[0]; K = np.frombuffer(need(12 * m), "<i4").reshape(-1, 3); P.append(K); Q.append(C.ask(K))
+        ahead = opt.get("stage") == "fetch"
+        for k in range(n): m = struct.unpack("<i", need(4))[0]; K = np.frombuffer(need(12 * m), "<i4").reshape(-1, 3); P.append(K); ahead or Q.append(C.ask(K))
+        if ahead: C.want = set(map(tuple, np.unique(np.concatenate(P), axis=0).tolist())); C.have = {c for c in C.want if os.path.exists(f"{ctd}/c/%d/%d/%d" % c)}; [Q.append(C.ask(K)) for K in P]
         pl.wait()
     def wait():   # a swath is told ready when all it asked for, and all before it, is there
         for k in range(n):
