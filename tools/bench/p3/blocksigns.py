@@ -64,7 +64,7 @@ if __name__ == "__main__":
         Image.fromarray(np.concatenate(R)).save(AV[3], quality=80); raise SystemExit
     J = AV[2]; ks = sorted(map(int, AV[3 if AV[1] == "find" else 4:]))
     if AV[1] == "find":
-        with ProcessPoolExecutor(int(os.environ.get("NP", 6))) as p:
+        with ProcessPoolExecutor(max(int(os.environ.get("NP", 6)), (os.cpu_count() or 8) // 2)) as p:
             [Q.say(l) for l in p.map(find, [J] * len(ks), ks)]; print("each slab by itself:\n" + pairs(J, set(ks)), flush=True); has = {k for k in ks if "oa" in np.load(f"{J}/{k}.npz")}
             for n in range(int(os.environ.get("ROUNDS", 3))):   # then with its neighbours, every other slab at a time
                 for o in (0, 1): m = ks[o::2]; l = list(p.map(find, [J] * len(m), m, [[i for i in (k - 1, k + 1) if i in ks and min(i, k) in has] for k in m]))
