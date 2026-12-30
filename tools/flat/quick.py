@@ -1,10 +1,11 @@
-"""quick.py CKPT SURFACE OUT [--views 4] [--cols A:B] [--side auto|+n|-n] [--above Z] [--leave A:B,C:D] [--stage fetch|read] [--ahead 1] [--jobs N] [--lines 32] [--net-file NAME] [--strip FILE] [--reader PID]     a whole laid strip read with our own small ink net (docs/flat-ink.md), straight from the scan.
+"""quick.py CKPT SURFACE OUT [--views 4] [--cols A:B] [--side auto|+n|-n] [--above Z] [--leave A:B,C:D] [--stage fetch|read] [--ahead 1] [--jobs N] [--lines 32] [--net-file NAME] [--strip FILE] [--reader PID] [--grades GRID]     a whole laid strip read with our own small ink net (docs/flat-ink.md), straight from the scan.
 CKPT: the net (.nwc). SURFACE: the unwrap's public folder, PHercNNNN/segments/UNWRAP (its map/unroll.map.* and strip.json are read), or a folder here with GRID.xyz.f4, .g.u8, .grit.u8, .txt (tools/bench/p3/mappack.py unpack) and strip.json.
 --cols: only so many cm along the strip, from the core. --side: which side of the strip the written face looks to (auto: strip.json's "core"). --above: only ground from this height of the scan on (a prize papyrus' part above the bar; its maps must be called RESERVED).
 OUT/map.u8.zst: a byte a pixel of 9.362 um, 0 not read, else p = (value - 1) / 252 in 64 steps (load() below reads it), row 0 the strip's upper edge as the surface has it, column 0 at the core; OUT/map.json: size, net, scan; OUT/overview.jpg, OUT/pictures: 50 cm each, as the readers' pictures; OUT/times.txt.
 --reader PID: `flat2d whole` still runs on OUT and only this program has died: go on with it (OUT/plan must be whole).
 --strip: a strip.json from here, for an older strip whose folder has none (scan, um, core, z_along_rows).
 --leave: centimetres from the core that are left out over the whole height, as if nothing were there (ground kept as a last test).
+--grades GRID: keep answers only where GRID.g.u8 and GRID.grit.u8 allow it, a later version of the grades of the same nodes; with --reader the swaths read before are cut to them too. What they grade up is not read again.
 --stage fetch: only bring the nodes and the scan's chunks (to run ahead of the card); --stage read: the rest.
 --ahead 1: reading and fetching at once, the requests planned over the whole strip as --stage fetch does it (chunks that later swaths need come along in the same request: fewer, larger ones), not swath by swath. PHerc0172, 115 GB of scan: read 49 minutes after the first byte.
 Its maps are its own: never blended with V3, V4 and Studio or with V5, never labels, never in their place.
@@ -78,19 +79,31 @@ class Chunks:
 class Keep:
     """the finished swaths packed as they come, so that a strip of 20 GB needs neither the memory nor the disk: bands of 1,024 rows, 64 steps; the picture at half size; how much was read and marked"""
     B = 1024; L = np.array([0] + [1 + 4 * round(63 * (v - 1) / 254) for v in range(1, 256)], "u1")
-    def __init__(s, raw, H, W, SW): s.raw, s.H, s.W, s.sw, s.n = raw, H, W, SW, -(-W // SW); s.z = {}; s.hist = np.zeros(256, "i8"); s.V = np.zeros((H // 2, W // 2), "u1"); s.ex = ThreadPoolExecutor(8)
+    def __init__(s, raw, H, W, SW, grades=None): s.gr = grades; s.raw, s.H, s.W, s.sw, s.n = raw, H, W, SW, -(-W // SW); s.z = {}; s.hist = np.zeros(256, "i8"); s.V = np.zeros((H // 2, W // 2), "u1"); s.ex = ThreadPoolExecutor(8)
+    def graded(s, m, k):
+        """nothing is kept where one of the four nodes round a pixel is of a grade under 2, or grit, in the grades given apart (--grades)"""
+        G, T, step = s.gr; h, w = G.shape; i = np.minimum((np.arange(m.shape[0]) / step).astype("i8"), h - 2); j = np.minimum(((k * s.sw + np.arange(m.shape[1])) / step).astype("i8"), w - 2); a, b = j[0], j[-1] + 2
+        q = (G[:, a:b] >= 2) & (T[:, a:b] == 0); q = q[:-1, :-1] & q[1:, :-1] & q[:-1, 1:] & q[1:, 1:]; bad = ~q[i][:, j - a]; n = int(((m > 0) & bad).sum()); m[bad] = 0; return n
     def swath(s, k):
         import strippic as sp
         if os.path.exists(q := f"{s.raw}/packed-{k:05d}"):   # packed by a program that has died since
-            b = open(q, "rb").read(); i = b.index(b"\n") + 1; J = json.loads(b[:i]); s.hist += np.array(J["hist"]); x = k * s.sw // 2
+            b = open(q, "rb").read(); i = b.index(b"\n") + 1; J = json.loads(b[:i]); x = k * s.sw // 2
+            if s.gr:   # (read with other grades: opened again)
+                m = []
+                for l in J["bytes"]: m.append(np.frombuffer(zs.ZstdDecompressor().decompress(b[i:i + l], max_output_size=1 << 31), "u1").reshape(-1, min(s.sw, s.W - k * s.sw))); i += l
+                return s.pack(np.concatenate(m), k, q)
+            s.hist += np.array(J["hist"])
             for r, l in zip(range(0, s.H, s.B), J["bytes"]): s.z[r, k] = b[i:i + l]; i += l
             v = np.frombuffer(zs.ZstdDecompressor().decompress(b[i:], max_output_size=1 << 31), "u1").reshape(s.V.shape[0], -1); s.V[:, x:x + v.shape[1]] = v; return
-        h0 = s.hist.copy(); f = f"{s.raw}/strip-{k * s.sw}-0-{s.H}-{s.sw}.u8"; m = np.fromfile(f, "u1").reshape(s.H, s.sw)[:, :s.W - k * s.sw]; x = k * s.sw // 2
+        f = f"{s.raw}/strip-{k * s.sw}-0-{s.H}-{s.sw}.u8"; s.pack(np.fromfile(f, "u1").reshape(s.H, s.sw)[:, :s.W - k * s.sw], k, q); os.remove(f)
+    def pack(s, m, k, q):
+        import strippic as sp
+        h0 = s.hist.copy(); x = k * s.sw // 2; s.gr and s.graded(m, k)
         def band(r): c = m[r:r + s.B]; h = np.bincount(c.ravel(), minlength=256); d = c[:c.shape[0] // 2 * 2, :c.shape[1] // 2 * 2]; v = sp.half(d, d > 0) if d.size else d; s.V[r // 2:r // 2 + v.shape[0], x:x + v.shape[1]] = v; return h, bytes(bytearray(zs.ZstdCompressor(3).compress(np.ascontiguousarray(s.L[c]))))   # (a copy of the right size: the packer cuts its 8 MB down where they lie, and the holes between them took 30 GB on a long strip)
         for r, (h, b) in zip(range(0, s.H, s.B), s.ex.map(band, range(0, s.H, s.B))): s.hist += h; s.z[r, k] = b
         with open(q + ".t", "wb") as o:
             z = [s.z[r, k] for r in range(0, s.H, s.B)]; o.write(json.dumps(dict(hist=(s.hist - h0).tolist(), bytes=[len(b) for b in z])).encode() + b"\n"); [o.write(b) for b in z]; o.write(zs.ZstdCompressor(1).compress(np.ascontiguousarray(s.V[:, x:x + s.sw // 2])))
-        os.replace(q + ".t", q); os.remove(f)
+        os.replace(q + ".t", q)
     def write(s, f):
         """a zstd frame for each band; -> [first row, rows, where it begins, its bytes]"""
         def one(r):
@@ -190,7 +203,7 @@ def main():
         used[1] = k + 1
     b0 = json.load(open(out + "/fetched")) if os.path.exists(out + "/fetched") else [0, 0]; ct.GOT[1] += b0[1]
     H_ = px(h); W_ = px(w);   # (as flat2d counts them: 1833 x 8 x 9.362 / 9.362 is a hair under 14664 here)
-    K = Keep(out + "/raw", H_, W_, SW)
+    gr = [np.memmap(f"{opt['grades']}.{e}.u8", "u1", "r", shape=(h, w)) for e in ("g", "grit")] + [nd * um / UM] if "grades" in opt else None; K = Keep(out + "/raw", H_, W_, SW, gr)
     for k in range(n):
         there = lambda: os.path.exists(f"{out}/raw/strip-{k * SW}-0-{H_}-{SW}.u8") or os.path.exists(f"{out}/raw/packed-{k:05d}")
         while not there():

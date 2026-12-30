@@ -21,6 +21,16 @@ def lay(u, D):
     h = max(t[1].shape[0] for t in T); w = sum(t[1].shape[1] + 120 for t in T) - 120; x = np.full((h, w, 3), np.nan, "f4"); g = np.zeros((h, w), "u1"); at = 0; L = ["sheet\tat\trows\tcols\tstretch_rows\tstretch_cols"]
     for s, (y, n, sr, sc) in zip(S, T): a, b = n.shape; x[:a, at:at + b] = y; g[:a, at:at + b] = n; L.append(f"{s['sheet']}\t{at}\t{a}\t{b}\t{sr:.6f}\t{sc:.6f}"); at += b + 120
     v = m["volume"]; x.tofile(D + "/s.xyz.f4"); g.tofile(D + "/s.g.u8"); open(D + "/s.txt", "w").write(f"{h} {w}\n"); open(D + "/blocks.tsv", "w").write("\n".join(L) + "\n"); json.dump(dict(scroll=v.split("/")[0], um=um, core="+n", scan=f"{ct.ASH}{v.rstrip('/')}/{m.get('level', 0)}"), open(D + "/strip.json", "w")); print(len(T), "sheets, grid", h, w, "; cm2 of grade 3, 2, 1:", [round(float((g == v).sum()) * (8 * um * 1e-4) ** 2, 1) for v in (3, 2, 1)], flush=True)
+def cut(d, J, B):   # the sheets (first column, rows, end column) out of map.u8.zst, a frame at a time: the whole map of 1,000 sheets would be 50 to 80 GB in memory
+    import zstandard
+    W = J["columns"]; M = {l: np.zeros((min(h, J["rows"]), min(r, W) - l), "u1") for l, h, r in B}
+    with open(d + "/map.u8.zst", "rb") as z:
+        for r0, n, at, size in J["frames"]:
+            z.seek(at); a = np.frombuffer(zstandard.ZstdDecompressor().decompress(z.read(size), max_output_size=n * W), "u1").reshape(n, W)
+            for l, m in M.items():
+                k = min(n, len(m) - r0)
+                if k > 0: m[r0:r0 + k] = a[:k, l:l + m.shape[1]]
+    return M
 def main():
     from PIL import Image; import strippic as sp
     a = sys.argv[1:]; ck, u, out, *o = a; FACES = [("core_side", "+n")] if "--core" in o else [("large_y", "+n"), ("small_y", "-n")]; k = o.index("--core") if "--core" in o else len(o); del o[k:k + 2]; stage = o[o.index("--stage") + 1] if "--stage" in o else ""; D = out + "/lay"; u = ct.ASH + u.rstrip("/").replace(ct.ASH, "")
@@ -30,12 +40,11 @@ def main():
     if stage == "fetch": return
     [face(*f) for f in FACES[1:]]; os.makedirs(out + "/sheets", exist_ok=True); B = [l.split("\t") for l in open(D + "/blocks.tsv").read().splitlines()[1:]]; T = ["sheet\tfile\tface\trows\tcols\tread_cm2\tover_half\tmesh_rows_a_pixel\tmesh_cols_a_pixel"]
     for q, side in FACES:
-        J = json.load(open(f"{out}/{q}/map.json")); J["surface"] = u.replace(ct.ASH, ""); J["face"] = q; J["column_0"] = "the sheets stand side by side: ../sheets.tsv, lay.tsv"; json.dump(J, open(f"{out}/{q}/map.json", "w"), indent=1); M = quick.load(f"{out}/{q}"); f = 8 * J["scan_voxel_um"] / 9.362; P = []
+        J = json.load(open(f"{out}/{q}/map.json")); J["surface"] = u.replace(ct.ASH, ""); J["face"] = q; J["column_0"] = "the sheets stand side by side: ../sheets.tsv, lay.tsv"; json.dump(J, open(f"{out}/{q}/map.json", "w"), indent=1); f = 8 * J["scan_voxel_um"] / 9.362; M = cut(f"{out}/{q}", J, [(round(int(b[1]) * f), round(int(b[2]) * f), round(int(b[1]) * f) + round(int(b[3]) * f)) for b in B])
         def one(b):
-            s, at, h, w = b[0], *map(int, b[1:4]); sr, sc = map(float, b[4:6]); l = round(at * f); m = np.ascontiguousarray(M[:round(h * f), l:l + round(w * f)]); Image.fromarray(m).save(f"{out}/sheets/{s}-{q}.png"); k = m > 0; v = sp.half(sp.half(m, k), sp.half(m, k) > 0); return f"{s}\tsheets/{s}-{q}.png\t{q}\t{m.shape[0]}\t{m.shape[1]}\t{k.sum() * 9.362e-4 ** 2:.2f}\t{(m > 128).sum() / max(1, k.sum()):.4f}\t{1 / f / sr:.6f}\t{1 / f / sc:.6f}", sp.soft(v if side == "+n" else v[:, ::-1])
+            s = b[0]; sr, sc = map(float, b[4:6]); m = M.pop(round(int(b[1]) * f)); Image.fromarray(m).save(f"{out}/sheets/{s}-{q}.png"); k = m > 0; v = sp.half(sp.half(m, k), sp.half(m, k) > 0); return f"{s}\tsheets/{s}-{q}.png\t{q}\t{m.shape[0]}\t{m.shape[1]}\t{k.sum() * 9.362e-4 ** 2:.2f}\t{(m > 128).sum() / max(1, k.sum()):.4f}\t{1 / f / sr:.6f}\t{1 / f / sc:.6f}", sp.soft(v if side == "+n" else v[:, ::-1])
         with ThreadPoolExecutor(16) as e: V = list(e.map(one, B))
         T += [t for t, _ in V]
-        M = None
         for W in (6000, 12000, 24000, 48000):   # (a jpeg holds 65,500 rows: many sheets stand in longer lines)
             x = y = tall = 0; at = []
             for _, v in V:
