@@ -5,9 +5,10 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 S3 = "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/"; PACK = "-fast-q1-c64-v0.3.2.vcd3d.zarr"; ASH = "https://dl.ash2txt.org/community-uploads/forrest/volcomp/"
 TL = threading.local(); MU = threading.Lock(); GOT = [0, 0]
-def ask(u, h):
+def ask(u, h, wait=60):   # wait: seconds without a byte
     x = urllib.parse.urlsplit(u); c = getattr(TL, "c", None)
-    if c is None or TL.h != x.netloc: c = TL.c = http.client.HTTPSConnection(x.netloc, timeout=60); TL.h = x.netloc
+    if c is None or TL.h != x.netloc: c = TL.c = http.client.HTTPSConnection(x.netloc, timeout=wait); TL.h = x.netloc
+    c.timeout = wait; c.sock and c.sock.settimeout(wait)
     try: c.request("GET", x.path, headers=h); r = c.getresponse(); return r.status, r.read()
     except BaseException: c.close(); TL.c = None; raise
 class Gate:
@@ -39,10 +40,11 @@ def pace(n):   # at most as many MB a second as the file LINE_FILE (/root/line.m
     import fcntl
     with open("/tmp/line.pace", "a+") as f: fcntl.flock(f, fcntl.LOCK_EX); f.seek(0); now = time.time(); t = max(float(f.read() or 0), now - 10) + n / r; f.seek(0); f.truncate(); f.write(repr(t))
     if t > now: time.sleep(t - now)
+WAIT = 12, 12, 20, 30, 60   # (seconds without a byte before a try is given up: a dropped connection cost a full minute each time, a quarter of a strip's fetching, 30 December 2026; the later tries wait longer, for a slow server)
 def fetch(u, r=None, n=None):
     for t in range(12):
         try:
-            with GATE: c, b = ask(u, {"Range": "bytes=" + r, "User-Agent": "python"} if r else {"User-Agent": "python"}); pace(len(b))
+            with GATE: c, b = ask(u, {"Range": "bytes=" + r, "User-Agent": "python"} if r else {"User-Agent": "python"}, WAIT[min(t, 4)]); pace(len(b))
             if c in (200, 206) and (n is None or len(b) == n):
                 with MU: GOT[0] += 1; GOT[1] += len(b)
                 return b
