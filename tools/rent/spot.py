@@ -580,8 +580,9 @@ class Run:
             h = have(m)
             while T and len(h) < share and (len(h) < 2 or sum(j.P[p]["w"] for p in h) * j.secs(m["gpu"]) < J["ahead_min"] * 60) and not (h and (T[0] in C or h[0] in C)): p = T.pop(0); S["lease"][p] = dict(m=m["label"], t=int(now())); h.append(p); m["hot"] = now()
         idle = [m for m in M if not have(m)]
-        if idle and not T:   # the list is empty: take what others have not begun
-            m = max(M, key=lambda m: len(have(m)) - len((m.get("q") or {}).get("begun") or {})); f = [p for p in have(m) if p not in ((m.get("q") or {}).get("begun") or {})]
+        if idle and not T:   # the list is empty: take what others have not begun, first from the one that would be through last
+            beg = lambda m: (m.get("q") or {}).get("begun") or {}; own = lambda m: [p for p in have(m) if p not in beg(m)]
+            m = max(M, key=lambda m: bool(own(m)) * (1 + max(0, sum(j.P[p]["w"] for p in have(m)) * j.secs(m["gpu"]) - sum(beg(m).values())))); f = own(m)
             if f and not m.get("drop"): m["drop"] = f[-max(1, len(f) // (len(idle) + 1)):]; m["hot"] = now()
     def judge(s, j):   # much slower than its like, by the pieces themselves
         need = 3 * statistics.median([p["w"] for p in j.P.values()] or [1])   # (a few small pieces say nothing about a machine that does large ones)
