@@ -1,7 +1,7 @@
 """sheetlook.py SETDIR RAW3 OUTDIR Z [Z ..]: a set of single sheets (sheetcut.py) drawn where they cross the planes Z of the scan (RAW3: rawup.py's chunks, every second voxel), a colour a sheet, on the scan itself: OUTDIR/cut-Z.jpg, the plane left, the same with the sheets right"""
 import sys, os, glob, numpy as np
 from PIL import Image, ImageDraw
-D, R, O = sys.argv[1:4]; os.makedirs(O, exist_ok=True); S = [l.split("\t") for l in open(D + "/sheets.tsv").read().split("\n")[1:] if l]; C = {tuple(map(int, os.path.basename(p).split("_"))) for p in glob.glob(R + "/*_*_*") if not p.endswith(".part")}; rng = np.random.default_rng(7); Q = []
+D, R, O = sys.argv[1:4]; os.makedirs(O, exist_ok=True); S = [l.split("\t") for l in open(D + "/sheets.tsv").read().split("\n")[1:] if l]; C = {tuple(map(int, os.path.basename(p).split("_"))) for p in glob.glob(R + "/*_*_*") if not p.endswith(".part") and os.path.getsize(p) == 1 << 21}; rng = np.random.default_rng(7); Q = []
 for i in range(len(S)): h = (i * .381966) % 1 * 6; c = np.clip([abs(h - 3) - 1, 2 - abs(h - 2), 2 - abs(h - 4)], 0, 1) * 200 + 55; Q.append(tuple(int(v) for v in c))
 for Z in map(int, sys.argv[4:]):
     k = [c for c in C if c[0] == Z // 256]; y0, x0 = min(c[1] for c in k), min(c[2] for c in k); y1, x1 = max(c[1] for c in k) + 1, max(c[2] for c in k) + 1; P = np.zeros(((y1 - y0) * 128, (x1 - x0) * 128), "u1")

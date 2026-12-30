@@ -8,7 +8,7 @@
                                                  the papyrus in the 4.5 voxels within, in thousandths, and from bit 10 on the most of it anywhere 8 voxels up or down, in 31sts; how far on the next and the last turn's surface lie, in quarters of a voxel (low byte, high byte; 255: none within 32). OUT.xyz.f4: the strip there. MID: how deep under the face the nodes shall lie; not given: as deep as the middle of this strip does now
    O.txt "H W .."; O.xyz.f4 [H][W][3] z y x in cells of 2 voxels (voxel = 2 cell - .5; nan: nothing), a node every 8 voxels; O.g.u8 [H][W] the grade. CT.zarr: the scan at the strip's own pitch, 8 to 10 um a voxel.
    How: at every half node (4 voxels) the scan's grey along the normal, -4 .. 4 voxels, the mean of four places, smoothed by one node along the height and half a node along the rows, is laid against GREYS at every shift of half a voxel, small shifts preferred (LAM); the best, smoothed again, moves the node. Grey alone; at most 4 voxels.
-   The strip itself, its numbers of rows, columns and turns and its grades stay as they are: whoever wants the mended surface adds the layer (tools/mend.py). MEND_GB (4): the scan's unpacked pieces kept. The same as tools/bench/fib/flatmend.py, which drew the pictures the rule was judged by. */
+   The strip itself, its numbers of rows, columns and turns and its grades stay as they are: whoever wants the mended surface adds the layer (tools/mend.py). MEND_GB (4): the scan's unpacked pieces kept, a quarter as they are packed, the rest as they are used. The same as tools/bench/fib/flatmend.py, which drew the pictures the rule was judged by. */
 #include <immintrin.h>
 #include <math.h>
 #include <pthread.h>
@@ -92,13 +92,42 @@ static void frame(scan *s, const float *p, int64_t n)
     if (!s->pool) s->cap = 512, s->pool = xm((size_t)s->cap * C * C * C + 64), memset(s->pool, 0, C * C * C);   /* (piece 0, nothing, is read before any other where a block begins beside the papyrus) */
     s->used = 1;
 }
+/* the pieces as the threads want them, kept for all of them: neighbouring blocks and the turns through one place ask for each some seven times, and reading one out of the scan's own pieces of 128^3 (smoothed over their seams where they were packed coarsely) costs
+   a millisecond, a copy a small part of that. Shelves of eight, the one longest unused goes */
+typedef struct { pthread_mutex_t mu; int64_t key[8]; uint32_t used[8], now; } shelf;
+static shelf *SHELF; static uint8_t *BANK; static int64_t NSHELF; static _Atomic int64_t found;
+static void shelves(double bytes)
+{
+    NSHELF = (int64_t)(bytes / (8. * C * C * C));
+    if (NSHELF < 1) { NSHELF = 0; return; }
+    SHELF = xm((size_t)NSHELF * sizeof *SHELF), BANK = xm((size_t)NSHELF * 8 * C * C * C), memset(SHELF, 0, (size_t)NSHELF * sizeof *SHELF);
+    for (int64_t i = 0; i < NSHELF; i++) pthread_mutex_init(&SHELF[i].mu, nullptr);
+}
+static void piece(int64_t z, int64_t y, int64_t x, uint8_t *o)
+{
+    const size_t n = C * C * C;
+    const int64_t key = (z << 40 | y << 20 | x) + 1, at = NSHELF ? (int64_t)(((uint64_t)key * 0x9E3779B97F4A7C15u >> 20) % (uint64_t)NSHELF) : 0;
+    shelf *f = SHELF + at;
+    if (NSHELF) {
+        pthread_mutex_lock(&f->mu);
+        for (int i = 0; i < 8; i++) if (f->key[i] == key) { f->used[i] = ++f->now, memcpy(o, BANK + (size_t)(at * 8 + i) * n, n), pthread_mutex_unlock(&f->mu), found++; return; }
+        pthread_mutex_unlock(&f->mu);
+    }
+    if (nt_arr_read(CT, (int64_t[]){z * C, y * C, x * C, C, C, C}, NT_D_U8, o)) die("the scan:", nt_data_error());
+    if (!NSHELF) return;
+    pthread_mutex_lock(&f->mu);
+    int k = 0;
+    for (int i = 0; i < 8; i++) { if (f->key[i] == key) { pthread_mutex_unlock(&f->mu); return; } if (f->used[i] < f->used[k]) k = i; }
+    f->key[k] = key, f->used[k] = ++f->now, memcpy(BANK + (size_t)(at * 8 + k) * n, o, n);
+    pthread_mutex_unlock(&f->mu);
+}
 static int32_t ask(scan *s, int64_t i)
 {
     if (s->lut[i] >= 0) return s->lut[i];
     if (s->used >= 8191) die("a block touches too many pieces of the scan", nullptr);
     if (s->used >= s->cap) { s->cap *= 2; if (!(s->pool = realloc(s->pool, (size_t)s->cap * C * C * C + 64))) die("no memory", nullptr); }
     const int64_t t = ns(), z = i / s->n[2] / s->n[1] + s->lo[0], y = i / s->n[2] % s->n[1] + s->lo[1], x = i % s->n[2] + s->lo[2];
-    if (nt_arr_read(CT, (int64_t[]){z * C, y * C, x * C, C, C, C}, NT_D_U8, s->pool + (int64_t)s->used * C * C * C)) die("the scan:", nt_data_error());
+    piece(z, y, x, s->pool + (int64_t)s->used * C * C * C);
     pieces++, tread += ns() - t;
     return s->lut[i] = s->used++;
 }
@@ -692,7 +721,9 @@ int main(int c, char **v)
     fclose(f), H = h, W = w, X = lay(v[2], ".xyz.f4", (size_t)(H * W) * 12, false);
     if (!getenv("NT_READ_THREADS")) putenv("NT_READ_THREADS=1");
     if (!(CT = nt_arr_open(v[3]))) die("the scan:", nt_data_error());
-    nt_arr_shape(CT, S), nt_arr_cache(CT, (int64_t)(atof(getenv("MEND_GB") ? getenv("MEND_GB") : "4") * 1e9));
+    nt_arr_shape(CT, S);
+    const double room = atof(getenv("MEND_GB") ? getenv("MEND_GB") : "4") * 1e9;
+    nt_arr_cache(CT, (int64_t)(room / 4)), shelves(room * 3 / 4);
     const int64_t t0 = ns();
     /* outwards from the strip's own middle: which way the normals of rows and columns point, by the most of a spread of nodes */
     double s[4] = {};
@@ -774,7 +805,7 @@ int main(int c, char **v)
         spill(v[4], ".face.i2", FACE, (size_t)(8 * H * W)), spill(v[4], ".xyz.f4", GONE, (size_t)(12 * H * W));
 #endif
         printf("%.2f voxels deep; %lld nodes, %.3f of them go more than a voxel, %.3f without an edge of their own; %lld pieces of the scan; %.1f s, %.1f of them for the net, %.1f of all threads, %.1f of them for the scan\n", DEEP, (long long)nodes, nodes ? (double)moved / (double)nodes : 0, nodes ? (double)limit / (double)nodes : 0, (long long)pieces, 1e-9 * (double)(ns() - t0), tn, 1e-9 * (double)tall, 1e-9 * (double)tread);
-        if (getenv("MEND_TIME")) printf("spent, s: turns beside %.0f, rays %.0f, costs %.0f, matching %.0f, places %.0f\n", 1e-9 * (double)SPENT[0], 1e-9 * (double)SPENT[1], 1e-9 * (double)SPENT[2], 1e-9 * (double)SPENT[3], 1e-9 * (double)SPENT[4]);
+        if (getenv("MEND_TIME")) printf("%lld of the pieces off the shelf\n", (long long)found), printf("spent, s: turns beside %.0f, rays %.0f, costs %.0f, matching %.0f, places %.0f\n", 1e-9 * (double)SPENT[0], 1e-9 * (double)SPENT[1], 1e-9 * (double)SPENT[2], 1e-9 * (double)SPENT[3], 1e-9 * (double)SPENT[4]);
         return 0;
     }
     if (flat) {

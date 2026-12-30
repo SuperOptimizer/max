@@ -7,9 +7,11 @@ from crawl import crawl
 from thumbs import thumb
 PRIZE = "0125 0191 0211 0257 0268 0358 0800 0813 0826 1203 1218 1447 1545".split()
 FOLDERS = {"volcomp/": "Everything above, scroll by scroll: scans, unwraps, ink maps, winding votes, surfaces", "atlas-30k-ink/": "Ink maps for all 29,359 patches of ATLAS-30K, both sides. <a href=\"atlas-30k-ink/view.html\">See some of them</a>", "surfcomp/": "The challenge's published segment surfaces, compressed", "ink3d/": "Checkpoints of an earlier 3D ink net", "ufsm/": "UFSM checkpoints: windings, recto and verso",
-           "tsm/": "TSM checkpoints, teachers and labels", "models/": "Image restoration models", "nwc-warm/": "Compiled kernels for the nwc compiler"}
+           "tsm/": "TSM checkpoints, teachers and labels", "models/": "Models: a small ink net for quick looks, image restoration", "nwc-warm/": "Compiled kernels for the nwc compiler"}
 NOTE = {"PHerc1451": "A test scroll: please don't train on it.", "PHerc0306B": "A test scroll: please don't train on it."}
 E = html.escape
+THREE = "reader-v3-v4-studio/"
+MODELS = {"ink2d-small-2.8m": "A small 2D ink net for a quick first look at a strip, not in place of Reader V3, V4 and Studio: it loses fine detail in letters. Read by nwc. CC BY-NC 4.0"}   # models/NAME: what it is
 def when(d): return time.strftime("%d %b %Y", time.strptime(d[:10], "%Y-%m-%d")).lstrip("0") if d else ""
 def name(s): return re.sub(r"^PHerc(?=\d)", "PHerc. ", s).replace("PHercParis", "PHerc. Paris ").replace("PHercMAN", "PHerc. MAN ").replace("cass94snumero", "Cassetto 94 senza numero")
 def made(d): m = re.search(r"(\d{4})(\d\d)(\d\d)", d); return ("Cut " if "sheets" in d else "Unwrapped ") + when("-".join(m.groups())) if m else ""
@@ -27,18 +29,20 @@ def pic(sc, d, q, jobs):
     """(preview job, link) of an unwrap and of its ink"""
     b = f"volcomp/{sc}/segments/{d}"; F = q["files"]; f = first(F, "overview-small.jpg", "overview-ct.jpg", "overview-filled.png"); S = I = None; n = f"{sc}-{d[:-1]}"
     if f: S = (n + "-surface", b + f, F[f][1] + F[f][0], "sheets" if "filled" in f else "surface"); jobs.append(S)
-    for i in sorted(q["ink"], key=lambda x: x != "reader-v3-v4-studio/"):
+    lead = "ink2d-small-2.8m/" if sc == "PHercParis3" else "reader-v3-v4-studio/"  # Paris 3: the three nets left 130 boxes unread, the small net read all
+    for i in sorted(q["ink"], key=lambda x: x != lead):
         L = q["ink"][i]; f = first(L, "overview.jpg", "overview-RESERVED.jpg", "overview-ink.jpg", "overview-large-y.jpg", "overview-forward.jpg")
         if f: I = (f"{n}-{i[:-1]}", b + "ink/" + i + f, L[f][1] + L[f][0], "ink" if "unroll" in d else "sheets", i); jobs.append(I[:4]); break
     return S, I
 def rows(T):
     out = []; jobs = []
     for s in T["scrolls"]:
-        n = s["name"]; seg = {d: q for d, q in s["segments"].items() if d.startswith(("max-unroll", "max-sheets"))}; low = sorted((d for d in seg if "RESERVED" not in d and "damaged" not in d), key=lambda d: (bool(seg[d]["ink"]) if "sheets" in d else True, "vctomo" in d, d)); res = sorted((d for d in seg if "RESERVED" in d), key=lambda d: ("vctomo" in d or "vctomo" not in "".join(seg), d))
+        n = s["name"]; seg = {d: q for d, q in s["segments"].items() if d.startswith(("max-unroll", "max-sheets"))}; low = sorted((d for d in seg if "RESERVED" not in d and "damaged" not in d), key=lambda d: (bool(seg[d]["ink"]) if "sheets" in d else True, "vctomo" in d, d.rstrip("/"))); res = sorted((d for d in seg if "RESERVED" in d), key=lambda d: ("vctomo" in d or "vctomo" not in "".join(seg), d.rstrip("/")))
         r = {"n": n, "s": s, "main": low[-1] if low else None, "res": res[-1] if res else None}; r["old"] = [d for d in s["segments"] if d not in (r["main"], r["res"])]
-        for k in ("main", "res"):
+        r["before"] = next((d for d in reversed(low[:-1]) if THREE in seg[d]["ink"]), None) if low and THREE not in seg[low[-1]]["ink"] and n not in ("PHercParis4", "PHerc0332") else None
+        for k in ("main", "res", "before"):
             if r[k]: r[k + "p"] = pic(n, r[k], seg[r[k]], jobs)
-        r["kind"] = "prize" if n[5:] in PRIZE else "piece" if r["main"] and "sheets" in r["main"] else "scroll" if r["main"] else "scan"
+        r["kind"] = "prize" if n[5:] in PRIZE else "piece" if r["main"] and "sheets" in r["main"] else "scroll" if r["main"] or r["res"] else "scan"
         out.append(r)
     with cf.ThreadPoolExecutor(3) as ex: th = dict(zip([j[0] for j in jobs], ex.map(lambda j: thumb(*j), jobs)))
     return out, th
@@ -46,6 +50,9 @@ def links(sc, d, q, s):
     """the links of one unwrap"""
     b = f"volcomp/{sc}/segments/{d}"; o = [a(b, "Unwrap" if "unroll" in d else "Sheets")]; ink = s["pred"].get("ink/", {})
     for i in sorted(q["ink"], key=lambda x: x != "reader-v3-v4-studio/"): o.append(a(b + "ink/" + i, "Ink pictures" + ("" if i.startswith("reader-v3") else f", {nets(i)}")))
+    if sc == "PHercParis4":  # user, 2026-12-29: the small net alone is its ink map; 15 of 174 boxes of the three nets are not linked
+        o += [a(f"volcomp/{sc}/representations/predictions/ink/{m}", "Ink maps") for m in ink if m == f"ink2d-small-2.8m-{d}"]
+        ink = {}
     for m in ink:
         if m in (f"reader-v3-v4-studio-{d}", f"reader-v3-v4-studio-{d}".replace("max-sheets-20261223b", "max-sheets-20261223b")): o.append(a(f"volcomp/{sc}/representations/predictions/ink/{m}", "Ink maps" if q["ink"] else "Ink maps so far"))
     D = [m for m in ink if m.startswith("dense-3d-") and d[:-1] in m]
@@ -64,6 +71,7 @@ def bar(f, top):
     return f'<div class="bar" title="trusted {f.get("t", 0):,} cm², most likely {f.get("l", 0):,} cm², bridged {f.get("b", 0):,} cm²"><i style="width:{w:.1f}%"><b class="t" style="width:{f.get("t", 0) / t * 100:.1f}%"></b><b class="l" style="width:{f.get("l", 0) / t * 100:.1f}%"></b><b class="b" style="width:{f.get("b", 0) / t * 100:.1f}%"></b></i></div>'
 def row(r, th, top):
     s, n = r["s"], r["n"]; m = r["main"] or r["res"]; q = s["segments"][m]; f = facts(q.get("readme", "")); (S, I) = r["mainp"] if r["main"] else r["resp"]; J = I; held = ""
+    if r["before"] and r["beforep"][1]: J = r["beforep"][1]; held = " (on the version before)"
     if not J and r["res"] and r.get("resp") and r["resp"][1]: J = r["resp"][1]; held = " (from the reserved third)"
     size = f'{f["m"]:.2f} m long, {f["cm"]:.1f} cm high' if "m" in f else ""
     if not size and "sheets" in m: k = sum(bool(re.fullmatch(r"s\d+/", x)) for x in q["files"]); size = f"{k} sheets" if k else ""
@@ -72,6 +80,8 @@ def row(r, th, top):
     o = f'<article id="{E(n)}" data-k="{E((n + " " + name(n)).lower())}"><div class="who"><h3>{E(name(n))}</h3><p>{size}{"<br>" if size else ""}{made(m)}</p>{bar(f, top)}{"<p>" + NOTE[n] + "</p>" if n in NOTE else ""}</div>'
     o += fig(S, f"{name(n)}: part of the unwrapped surface", "Surface") + (fig(J, f"{name(n)}: part of the ink map", cap) if J else f'<div class="none">{state}</div>')
     o += f'<div class="go"><p>{" ".join(links(n, m, q, s))}</p>'
+    if r["before"]: o += f'<p><span>Ink of the three nets, on the version before</span> {" ".join(links(n, r["before"], s["segments"][r["before"]], s))}</p>'
+    if not r["main"]: o += "<p><span>The whole scroll in one strip, its reserved top third included.</span></p>"
     if r["main"] and r["res"]: o += f'<p><span>With the reserved third</span> {" ".join(links(n, r["res"], s["segments"][r["res"]], s))}</p>'
     o += f'<p>{" ".join(rest(s, r))}</p>'
     if r["old"]: o += f'<details><summary>Other and earlier versions</summary><p>{" ".join(a(f"volcomp/{n}/segments/{d}", E(d.strip("/"))) for d in sorted(r["old"], reverse=True))}</p></details>'
@@ -88,24 +98,62 @@ def latest(T):
                 if t: L.append((max(t), s["name"], f"Ink by {nets(i)}{', reserved third' if w else ''}", f"volcomp/{s['name']}/segments/{d}ink/{i}"))
         for v, (_, t) in s.get("volumes", {}).items():
             if "dls" in v: L.append((t, s["name"], "New scan volume from the Diamond Light Source data", f"volcomp/{s['name']}/volumes/{v}"))
-    return sorted(L, reverse=True)[:8]
+    return sorted(L, reverse=True)[:12]
+def numbers(R):
+    """the corpus in numbers, from the READMEs of the newest whole version of each scroll (the RESERVED ones hold the whole height)"""
+    q = lambda r, d: r["s"]["segments"][d]; S = [facts(q(r, r["res"] or r["main"]).get("readme", "")) for r in R if r["kind"] in ("prize", "scroll")]; P = []
+    for r in R:
+        if r["kind"] != "piece": continue
+        m = re.search(r"([\d,]+) (?:automatically found|single) papyrus sheets, ([\d,]+) cm2", q(r, r["main"]).get("readme", "")); P.append([int(x.replace(",", "")) for x in m.groups()] if m else [0, 0])
+    if any("t" not in f or "m" not in f for f in S) or any(not a for a, _ in P): raise SystemExit("a README without its figures: numbers not made")
+    G = letters(R); t = sum(f["t"] for f in S); l = sum(f["l"] for f in S); sh = sum(a for _, a in P); inked = sum(any(x["ink"] for x in r["s"]["segments"].values()) for r in R if r["kind"] != "scan"); n = len(S) + len(P)
+    dls = sum(any("dls" in v and "recon" in v for v in r["s"].get("volumes", {})) for r in R); big = max(S, key=lambda f: f["m"])
+    L = [(f"{len(S)}", "scrolls laid out as one long strip each"), (f"{sum(f['m'] for f in S):.0f} m", f"of strip, end to end; the longest is {big['m']:.1f} m"), (f"{(t + l + sh) / 1e4:.0f} m²", f"of papyrus followed, one side counted; {t / 1e4:.0f} m² of it on ground we trust"),
+         (f"{sum(a for a, _ in P):,}", f"single sheets cut from {len(P)} more scrolls and fragments"), (f"{inked} of {n}", "read for ink by at least one net"), (f"{dls}", "scans built by us from the raw X-ray images of the Diamond Light Source"),
+         (f"{len(G['read'])}", "scrolls with letters read by the Vesuvius Challenge's papyrologists, all of them laid out here"), (f"{len(G['ink'])}", "more where the Challenge has shown letters or ink without a reading"), (f"{len(G['ours'])}", "with possible first letters, found on our unwraps or our scans")]
+    return "".join(f"<div><dt>{a}</dt><dd>{b}</dd></div>" for a, b in L)
+def letters(R):
+    """whose letters are known, by the Challenge's own pages (data browser, winners, posts, read 2026-12-30), and where ours may be the first; written by hand"""
+    G = {"read": "0125 0139 0172 0211 0257 0306B 0343 0358 0846A 0846B 1218 1545 1667 Paris4".split(), "ink": "0009B 0343P 0500P2 0814 0841 1447 1451".split(), "ours": "0332 0826 1203 1585p 1756p Paris3 cass94snumero".split()}
+    have = {r["n"] for r in R if r["kind"] != "scan"}; bad = [x for g in G.values() for x in g if x not in have and "PHerc" + x not in have]
+    if bad: raise SystemExit(f"letters named on scrolls that are not laid out here: {bad}")
+    return G
+def firsts(R):
+    G = letters(R); V = "volcomp/"; I = "index-files/found-"; K = "/ink/reader-v3-v4-studio/"
+    S94 = V + "cass94snumero/segments/max-sheets-20261223b/"; S15 = V + "PHerc1585p/segments/max-sheets-20261223/"; S3, S8, S12 = V + "PHerc0332/segments/max-unroll-20261229", V + "PHerc0826/segments/max-unroll-20261229-v2-RESERVED", V + "PHerc1203/segments/max-unroll-20261229-vctomo-RESERVED"
+    one = lambda n, w, h, alt, text, L: f'<figure data-k="pherc{n} pherc. {n} first letters">{a(L[0][0] if n == "1756p" else f"{I}cass94-reader-v5.jpg" if n == "cass94" else f"{I}{n}.jpg", f"""<img src="{I}{n}-s.webp" alt="{E(alt, True)}" width="{w}" height="{h}" loading="lazy">""")}<figcaption><strong>{"Cassetto 94 senza numero" if n == "cass94" else "PHerc. " + n}</strong> {text}<span>{" ".join(a(u, x) for u, x in L)}</span></figcaption></figure>'
+    L = lambda k: ", ".join(a("#PHerc" + x, E(name("PHerc" + x).replace("PHerc. ", ""))) for x in G[k])
+    return f'''<h3>Possible first letters</h3><p class="lead">Letter shapes standing in rows, on scrolls and loose pieces from which we know of no letters published before. No papyrologist has looked at them yet, so some may turn out not to be writing. Where no author is named, the picture is the mean of Reader V3, V4 and Studio on our own unwraps, and each of the three shows the same shapes. PHerc. Paris 3 above belongs here too.</p><div class="firsts">{
+        one("1585p", 1200, 640, "Three rows of thick dark Greek capitals on a torn sheet, on an ink map", "Three rows on a sheet inside this loose piece, with other papyrus on both sides of it. The picture is 3 cm wide.", [(S15 + "ink/reader-v3-v4-studio/s038-forward.jpg", "The whole sheet"), (S15, "All its sheets")])}{
+        one("1756p", 1200, 640, "Two torn sheets with thick dark Greek capitals in rows, on ink maps", "Two single sheets of this loose piece. Ink on it was first found by Samir Lerognon (@qual), on a scan rebuilt by us, and the pictures are his. The same shapes stand in three nets, and no letters appear when the layers are read backwards as a check.", [(I + "1756p-sheet51.jpg", "Sheet 51"), (I + "1756p-sheet52.jpg", "Sheet 52"), (I + "1756p-sheet49.jpg", "Sheet 49"), (V + "PHerc1756p/segments/max-sheets-20261223/ink/reader-v3-v4-studio/", "Our ink pictures"), (V + "PHerc1756p/segments/max-sheets-20261223/", "All our sheets")])}{
+        one("cass94", 1200, 640, "Dark rows of joined Greek letter shapes on four sheets, on ink maps by Reader V5", "Rows on four single sheets of this loose piece. Ink net and picture by Domenico Russo (@Klavis), Reader V5, on our sheets.", [(I + "cass94-s062.jpg", "Sheet s062, three other nets"), (I + "cass94-long-sheet.jpg", "A long torn sheet"), (I + "cass94-s057-s059.jpg", "Sheets s057 to s059"), (S94 + "ink/", "All ink pictures"), (S94, "All its sheets")])}{
+        one("0826", 1200, 640, "Two groups of dark letter shapes in rows, with clear ground between them, on an ink map", "Two columns side by side, 74 to 80 cm from the core. Four more rows stand lower down, 107 to 110 cm from the core. This picture is from the reserved top third: not for training.", [(S8 + K + "ink-RESERVED-008.jpg", "50 cm around it"), (S8 + "/", "Unwrap")])}{
+        one("1203", 1196, 637, "One row of about six dark letter shapes among fibre marks, on an ink map", "One row of about six shapes and a closed one two rows above, 140 to 143 cm from the core. The long level strokes are fibres. From the reserved top third: not for training.", [(S12 + K + "ink-RESERVED-010.jpg", "50 cm around it"), (S12 + "/", "Unwrap")])}{
+        one("0332", 1200, 640, "Four rows of blurred dark strokes, clearest in the first row, on an ink map", 'Four rows at the upper edge, 63 to 67 cm from the core; blurred. Another author has had <a href="https://huggingface.co/datasets/zappazappa/PHerc0332-line05-closeup">seven ink maps of a strip of this scroll</a> online since 22 December 2026, without a reading.', [(S3 + K + "ink-003.jpg", "50 cm around it"), (S3 + "/", "Unwrap")])}</div>
+<h3>Where letters were known already</h3><p class="known"><strong>Read by the Vesuvius Challenge's papyrologists:</strong> {L("read")}. See the <a href="https://scrollprize.org/winners">winners</a>, the <a href="https://scrollprize.org/data_browser">data browser</a> and the <a href="https://scrollprize.substack.com/">posts</a>.</p><p class="known"><strong>Letters or ink shown by the Challenge, no reading published:</strong> {L("ink")}.</p>'''
+def found():
+    """the discoveries: found.html, written by hand and kept beside this program, not in the repository; the pictures found-* lie in out/index-files"""
+    f = H + "found.html"; return open(f, encoding="utf-8").read() if os.path.exists(f) else ""
 def page(T):
     R, th = rows(T); by = lambda k: [r for r in R if r["kind"] == k]; P = by("prize"); top = max((facts(q.get("readme", "")).get("m", 0) for s in T["scrolls"] for q in s["segments"].values()), default=1)
-    have = [r for r in P if r["main"]]; wait = [r for r in P if not r["main"]]; inked = [r for r in have if (r.get("mainp") or (0, 0))[1] or any(q["ink"] for q in r["s"]["segments"].values())]
-    m = sum(facts(r["s"]["segments"][r["main"]].get("readme", "")).get("m", 0) for r in R if r["main"]); hero = "index-files/" + next((x for x in os.listdir(H + "out/index-files") if x.startswith("hero-")), "")
+    have = [r for r in P if r["main"] or r["res"]]; wait = [r for r in P if not (r["main"] or r["res"])]; inked = [r for r in have if (r.get("mainp") or (0, 0))[1] or any(q["ink"] for q in r["s"]["segments"].values())]
+    m = sum(facts(r["s"]["segments"][r["res"] or r["main"]].get("readme", "")).get("m", 0) for r in R if r["kind"] in ("prize", "scroll")); hero = "index-files/" + next((x for x in os.listdir(H + "out/index-files") if x.startswith("hero-")), "")
     sec = lambda i, t, p, L: f'<section id="{i}"><h2>{t}</h2><p class="lead">{p}</p>{"".join(row(r, th, top) for r in L)}</section>'
     scan = by("scan") + wait
-    b = f'''<header><div class="in"><h1>Herculaneum scrolls, unrolled</h1><p>Unwrapped surfaces, ink maps, scans and labels for the carbonised papyri of the Vesuvius Challenge. {len([r for r in R if r["main"] and r["kind"] != "piece"])} scrolls laid flat so far, {m:.0f} m of papyrus. Free to take.</p></div>
+    b = f'''<header><div class="in"><h1>Herculaneum scrolls, unrolled</h1><p>Unwrapped surfaces, ink maps, scans and labels for the carbonised papyri of the Vesuvius Challenge. {len([r for r in R if r["kind"] in ("prize", "scroll")])} scrolls laid flat so far, {m:.0f} m of papyrus. Free to take.</p></div>
 <a class="hero" href="volcomp/PHerc0139/segments/max-unroll-20261228-vctomo/"><img src="{hero}" alt="Columns of writing on PHerc. 0139 as an ink map" width="2400" height="640"></a><p class="in cap">PHerc. 0139, about a third of a metre. Dark is where three ink nets say there is ink.</p></header>
-<nav><div class="in"><a href="#prize">Prize scrolls</a><a href="#scrolls">Other scrolls</a><a href="#pieces">Loose pieces</a><a href="#scans">Scans</a><a href="#folders">All folders</a><label for="find">Find a scroll</label><input id="find" type="search" placeholder="0125" autocomplete="off"></div></nav>
+<nav><div class="in"><a href="#found">Discoveries</a><a href="#prize">Prize scrolls</a><a href="#scrolls">Other scrolls</a><a href="#pieces">Loose pieces</a><a href="#scans">Scans</a><a href="#models">Models</a><a href="#folders">All folders</a><label for="find">Find a scroll</label><input id="find" type="search" placeholder="0125" autocomplete="off"></div></nav>
 <main class="in"><section id="new"><h2>Latest</h2><ul class="new">{"".join(f"<li><time>{when(t)}</time>{a(u, f'<strong>{E(name(n))}</strong> {E(w)}')}</li>" for t, n, w, u in latest(T))}</ul></section>
-<section id="read"><h2>Before you use any of this</h2><div class="cols"><p><strong>Nothing here was checked by hand.</strong> The surfaces are made by programs and can step onto a neighbouring sheet. The ink maps are the answers of nets: they also mark fibres, cracks and folds, and nobody has read a text here. Each folder's README says how good it is and names the nets and their authors.</p>
+<section id="found"><h2>Discoveries</h2><p class="lead">Writing that stands out on our ink maps. The readings are possible readings by informed members of the community, not by the Vesuvius Challenge's papyrologists.</p>{found()}{firsts(R)}</section>
+<section id="numbers"><h2>The corpus in numbers</h2><dl class="num">{numbers(R)}</dl></section>
+<section id="read"><h2>Before you use any of this</h2><div class="cols"><p><strong>The surfaces and ink maps were not checked by hand.</strong> The surfaces are made by programs and can step onto a neighbouring sheet. The ink maps are the answers of nets: they also mark fibres, cracks and folds. We give no readings of our own; the possible readings under Discoveries name their authors. Words of several of these scrolls have been published by others: see the <a href="https://scrollprize.org/winners">Vesuvius Challenge's winners page</a>. Each folder's README says how good it is and names the nets and their authors.</p>
 <p><strong>Folders named RESERVED hold or include the top third of a prize scroll.</strong> That part is held back for judging. Nobody should train on it, on its pictures or on ink maps made from it.</p>
 <p class="key"><strong>Colours of the surfaces.</strong> <i class="t"></i>grey is trusted, <i class="l"></i>tan most likely right, <i class="b"></i>blue bridged without following papyrus, <i class="r"></i>red claimed by two places at once. The bar beside each scroll shows its length to scale.</p></div></section>
 {sec("prize", "The 13 prize scrolls", f"{len(have)} are unwrapped and {len(inked)} have ink maps." + (f" Still to come: {', '.join(E(name(r['n'])) for r in wait)}." if wait else ""), have)}
 {sec("scrolls", "Other scrolls", "Whole scrolls outside the prize.", by("scroll"))}
 {sec("pieces", "Loose pieces", "Fragments and stacks that don't wind round a middle, cut into their single sheets.", by("piece"))}
 <section id="scans"><h2>Scans without an unwrap here yet</h2><p class="lead">Compressed copies of the scans, with predictions where we have them.</p><ul class="scan">{"".join(f'<li id="{E(r["n"])}" data-k="{E((r["n"] + " " + name(r["n"])).lower())}"><strong>{E(name(r["n"]))}</strong> {" ".join(rest(r["s"], r))}</li>' for r in sorted(scan, key=lambda r: r["n"]))}</ul></section>
+<section id="models"><h2>Models</h2><p class="lead">Weights to run yourself.</p><ul class="scan">{"".join(f'<li data-k="{E((d + " " + t).lower())}"><strong>{a("models/" + d + "/", E(d))}</strong> {E(t)}</li>' for d, t in MODELS.items())}</ul></section>
 <section id="folders"><h2>All folders</h2><ul class="fold">{"".join(f"<li>{a(d, E(d))}<span>{FOLDERS.get(d, '')}</span></li>" for d in T["top"] if d.endswith("/") and d != "index-files/")}</ul></section></main>
 <footer><div class="in"><p>Scans: <a href="https://scrollprize.org/data">Vesuvius Challenge</a>, under its data terms. Ink nets: Reader V3, V4 and V5 by Domenico Russo; Studio by Priyank Aranke, whose maps are CC BY-NC 4.0, as is everything made with them. Windings: Winding Surface Model v3 by ScrollPrize.</p><p>This page is made by a program from what lies in the folders. Last built {time.strftime("%d %b %Y, %H:%M", time.strptime(T["time"], "%Y-%m-%d %H:%M")).lstrip("0")} UTC.</p></div></footer>'''
     return open(H + "head.html", encoding="utf-8").read() + b + open(H + "tail.html", encoding="utf-8").read()
@@ -122,4 +170,4 @@ def once(login):
     T = crawl(); p = page(T); f = H + "out/index.html"; bare = lambda x: re.sub(r"Last built [^<]*", "", x); old = open(f, encoding="utf-8").read() if os.path.exists(f) else ""
     if bare(old) != bare(p) or not login: open(f, "w", encoding="utf-8", newline="\n").write(p)
     n = send(login) if login else 0; print(time.strftime("%H:%M", time.gmtime()), len(p) // 1024, "KB,", n, "files sent", flush=True)
-if __name__ == "__main__": once(sys.stdin.read() if "--send" in sys.argv else "")   # by hand, whenever something new is up: no automatic updates
+if __name__ == "__main__": once(sys.stdin.read() if "--send" in sys.argv else "")   # by hand, whenever something new is up

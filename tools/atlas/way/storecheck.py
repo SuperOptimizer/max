@@ -14,7 +14,7 @@ no=[]
 while L:
     A,L=L[:60],L[60:]
     U=ST.links([(l["path"],l["sha256"],l["size"]) for l in A]); B=[dict(l,url=u) for l,u in zip(A,U) if u]   # (one question for all: asked one by one, 60 links once hung for ten minutes)
-    r=subprocess.run(far.ssh(m)+[f"cd {R} && exec nice -n 19 /root/a80a/v/bin/python -u storechk.py -n 8"],input=json.dumps(dict(folders=F,links=B)),capture_output=True,text=True); S={b["path"]:b for b in B}; k=n=0
+    r=subprocess.run(far.ssh(m)+[f"cd {R} && exec nice -n 19 /root/a80a/v/bin/python -u storechk.py -n "+os.environ.get("CONN","4")],input=json.dumps(dict(folders=F,links=B)),capture_output=True,text=True); S={b["path"]:b for b in B}; k=n=0
     for l in r.stdout.split("\n"):
         if not l.startswith("{"): continue
         q=json.loads(l); b=S[q["path"]]; n+=1

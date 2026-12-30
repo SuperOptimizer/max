@@ -21,6 +21,8 @@ nav label{margin-left:auto}nav input{font-size:16px;font-family:inherit;width:15
 h2{font-size:clamp(26px,3vw,36px);line-height:1.1;margin:0 0 8px}section{padding-top:clamp(36px,5vw,64px)}
 .lead{margin:0 0 20px;max-width:65ch;color:var(--soft)}
 .new{list-style:none;margin:12px 0 0;padding:0;columns:2;column-gap:48px}.new li{break-inside:avoid;display:flex;gap:16px;padding:7px 0}.new time{flex:none;width:6.2em;color:var(--soft)}.new a{text-decoration:none}.new a:hover{text-decoration:underline}
+.disc{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:22px 40px;padding:26px 0;border-top:1px solid var(--rule)}.shot{display:grid;gap:18px;align-content:start}.disc figure img{aspect-ratio:auto;object-fit:contain}.tell p{margin:0 0 12px}.tell .tag{font-weight:700}.tell blockquote{margin:0 0 14px;padding:0}.tell blockquote p{margin:0 0 6px}.tell blockquote [lang]{font-size:21px;line-height:1.35}[lang=grc]{font-family:"Gentium Plus","Noto Sans","Segoe UI","Helvetica Neue",Arial,sans-serif}.more{display:flex;flex-wrap:wrap;gap:0 18px}.more a{padding:3px 0}
+.num{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 40px;margin:16px 0 0}.num dt{font-size:clamp(30px,3.6vw,44px);line-height:1.05;font-weight:700;letter-spacing:-.01em}.num dd{margin:4px 0 0;max-width:34ch;color:var(--soft)}
 .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 40px;margin-top:12px}.cols p{margin:0}
 .key i{display:inline-block;width:.85em;height:.85em;margin:0 4px 0 2px;vertical-align:-1px}
 .t{background:#8f8f8c}.l{background:var(--tan)}.b{background:var(--blue)}.r{background:var(--red)}
@@ -28,6 +30,7 @@ article{display:grid;grid-template-columns:200px minmax(0,1fr) minmax(0,1fr) 250
 h3{margin:0 0 4px;font-size:25px;line-height:1.1}.who p{margin:0 0 10px;font-size:15px;color:var(--soft)}
 .bar{height:12px;margin:4px 0 12px;background:#d3d3d0}.bar i{display:flex;height:100%}.bar b{display:block;height:100%}
 figure{margin:0}figure a{display:block}figure img{display:block;width:100%;height:auto;aspect-ratio:8/5;object-fit:cover;background:var(--map)}figure a:hover img{outline:3px solid var(--blue)}figcaption{font-size:14px;color:var(--soft);padding-top:6px}
+.firsts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 32px;margin:18px 0 34px}.firsts img{aspect-ratio:15/8}.firsts figcaption strong{display:block;font-size:19px;color:var(--ink,inherit)}.firsts figcaption a{display:inline}.firsts figcaption span{display:flex;flex-wrap:wrap;gap:0 14px;padding-top:3px}#found>h3{margin:30px 0 6px;font-size:24px}.known{max-width:86ch;margin:0 0 12px}
 .none{aspect-ratio:8/5;display:grid;place-items:center;background:#d9d9d6;color:var(--soft);font-size:15px;text-align:center;padding:12px;align-self:start}
 .go p{display:flex;flex-wrap:wrap;gap:0 16px;margin:0 0 8px;font-size:15px}.go p:first-child{font-size:16px;font-weight:700}.go a{padding:3px 0}.go span{width:100%;color:var(--soft)}
 summary{cursor:pointer;font-size:15px;color:var(--soft);padding:3px 0}details p a{overflow-wrap:anywhere}
@@ -35,6 +38,6 @@ summary{cursor:pointer;font-size:15px;color:var(--soft);padding:3px 0}details p 
 .fold li{display:flex;flex-wrap:wrap;gap:0 18px;padding:7px 0;border-top:1px solid var(--rule)}.fold a{width:9.5em;font-weight:700}
 footer{background:var(--deep);color:#e9ebf3;margin-top:clamp(40px,6vw,80px);padding:28px 0 36px;font-size:15px}footer p{max-width:80ch;margin:0 0 10px}footer a{color:#fff}
 [hidden]{display:none!important}
-@media(max-width:1000px){article{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1000px){article{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cols,.disc,.firsts{grid-template-columns:minmax(0,1fr)}.num{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 24px}}
 @media(max-width:620px){.new{columns:1}article{gap:14px}.who,.go{grid-column:1/-1}.none{min-height:0}figcaption{font-size:13px}nav label{margin-left:0}nav .in{gap:0 16px}h3{font-size:23px}.scan strong,.fold a{width:100%}html{scroll-padding-top:150px}}
 </style></head><body>

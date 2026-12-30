@@ -1,6 +1,6 @@
 """zr.py: read(zarr, z, y, x, d, h, w) -> u8 numpy, by out/box.exe (nt_arr's codecs)
 PLAIN=DIR: chunks of 128^3 are unpacked once and kept there as they are (2 MB each), for work that reads the same ones many times over (sheets on sheets: 150^3 boxes unpack up to 27 chunks each); the same bytes. DIR is the caller's to delete"""
-import functools, hashlib, itertools, json, os, subprocess, tempfile
+import functools, hashlib, itertools, json, os, subprocess, sys, tempfile
 import numpy as np
 BOX = os.environ.get("MAX_BOX", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "out", "box" + (".exe" if os.name == "nt" else "")))
 PLAIN, B = os.environ.get("PLAIN"), 128
@@ -21,7 +21,10 @@ def files(p, S, B, z, y, x, d, h, w):
 def box(p, z, y, x, d, h, w):
     if (m := bare(p)): return files(p, *m, z, y, x, d, h, w)
     fd, t = tempfile.mkstemp(suffix=".raw"); os.close(fd)
-    try: subprocess.run([BOX, p, *map(str, (z, y, x, d, h, w)), t], check=True); return np.fromfile(t, np.uint8).reshape(d, h, w)
+    try:
+        r = subprocess.run([BOX, p, *map(str, (z, y, x, d, h, w)), t], stderr=subprocess.PIPE, text=True); r.stderr and print(r.stderr.strip(), file=sys.stderr, flush=True)
+        if r.returncode: raise OSError(f"box failed ({r.returncode}) on {p} at {z} {y} {x}, {d} {h} {w}: {r.stderr.strip()[-300:]}")   # (its own words in the error: a card's log keeps only the last lines)
+        return np.fromfile(t, np.uint8).reshape(d, h, w)
     finally: os.remove(t)
 def read(p, z, y, x, d, h, w):
     if not PLAIN or min(z, y, x) < 0: return box(p, z, y, x, d, h, w)

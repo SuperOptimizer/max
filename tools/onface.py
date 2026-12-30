@@ -25,13 +25,19 @@ if there(PRE) and "imp" in L:   # a grade comes back only where geocheck's mark 
     if not there(W + "/g.u8"): G_ = mm(f"{W}/g.{os.getpid()}", "u1", (), "w+"); G_[:] = np.where((mm(PRE) > L["g"]) & (L["imp"][:] > 0) & (L["imp"][:] != CASE), mm(PRE), L["g"]); G_.flush(); del G_; os.rename(f"{W}/g.{os.getpid()}", W + "/g.u8")
     L["g"] = mm(W + "/g.u8")
 K = list(range(0, w, ST)); K = K[:-1] if len(K) > 1 and w - K[-1] < ST // 4 else K; ends = lambda i: (K[i], K[i + 1] if i + 1 < len(K) else w); CT = E.get("SCANDIR") or W + "/scan"
-def wanted(i):   # the scan's pieces within 35 voxels of a stretch
+def gaps(q, ax, N=16):   # where the surface would run across the gaps of up to N places in a grid of places, along one axis
+    q = np.moveaxis(q, ax, 0); n = len(q); k = np.arange(n)[:, None]; ok = np.isfinite(q[..., 0]); u = np.maximum.accumulate(np.where(ok, k, -1), 0); v = np.minimum.accumulate(np.where(ok, k, 1 << 20)[::-1], 0)[::-1]
+    y, x = np.nonzero(~ok & (u >= 0) & (v < n) & (v - u <= N + 1)); u, v = u[y, x], v[y, x]; t = ((y - u) / np.maximum(v - u, 1)).astype("f4")[:, None]; return q[u, x] * (1 - t) + q[v, x] * t
+def wanted(i):   # the scan's pieces within 64 voxels of a stretch (its nodes move, and look again from where they are), and of where its small holes and marked places would be closed: a patch's middle lies far from every node there is, and without its piece of the scan it would be put on nothing
     import ct
-    a, b = ends(i); m = ct.meta(U, CT)[1]; S = set()
-    for c in range(max(a - RIM, 0), min(b + RIM, w), 1024):
-        p = np.asarray(X[::4, c:min(c + 1024, b + RIM):4]).reshape(-1, 3); p = p[np.isfinite(p[:, 0])] * 2 - .5
-        for d in np.stack(np.meshgrid(*[(-35, 0, 35)] * 3), -1).reshape(-1, 3): S |= set(np.unique(np.floor((p + d) / m).astype("i8") @ np.array([1 << 40, 1 << 20, 1])).tolist())
-    return S
+    a, b = ends(i); m = ct.meta(U, CT)[1]; S = []; lo, hi = max(a - RIM, 0), min(b + RIM, w); M = int(E.get("ASIDE", 64))
+    for c in range(lo, hi, 1024):
+        s = np.s_[::4, max(c - 128, lo):min(c + 1152, hi):4]; p = np.asarray(X[s]); bad = np.zeros(p.shape[:2], bool)
+        for e, f in (("imp", lambda v: v > 0), ("kind", lambda v: (v >= 2) & (v <= 4)), ("air", lambda v: v == 1)): bad |= f(np.asarray(L[e][s])) if e in L else False
+        p = np.concatenate([p.reshape(-1, 3), *(gaps(q, ax) for q in (p, np.where(bad[..., None], np.nan, p)) for ax in (0, 1))]); p = p[np.isfinite(p[:, 0])] * 2 - .5
+        T = np.stack([np.floor((p + d) / m).astype("i8") for d in (-M, 0, M)], 1); _, j = np.unique((T[:, 0] @ np.array([1 << 40, 1 << 20, 1])) * 4096 + (T[:, 1] - T[:, 0]) @ np.array([1024, 256, 64]) + (T[:, 2] - T[:, 1]) @ np.array([16, 4, 1]), return_index=True); T = T[j]   # places that ask for the same pieces, once
+        S += [T[:, x, 0] << 40 | T[:, y, 1] << 20 | T[:, z, 2] for x in range(3) for y in range(3) for z in range(3)]
+    return set(np.unique(np.concatenate(S)).tolist()) if S else set()
 PID = str(os.getpid()); note = lambda i, e: f"{W}/k{i:03d}.{e}"; through = lambda i: there(note(i, "done")) or there(note(i, "ready"))
 def locked():   # one program at a time, among all that work on this strip
     import fcntl; f = open(W + "/lock", "w"); fcntl.flock(f, fcntl.LOCK_EX); return f

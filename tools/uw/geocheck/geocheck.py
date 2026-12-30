@@ -18,7 +18,7 @@ GRAVE = ("OUT", "CASE", "NOPAP", "CUT", "ORDER", "SIDE", "DOUBLE", "CREASE", "TI
 TL = threading.local()
 def ask(u, h):   # each thread keeps its connection open: far from the store a new one for each piece costs five times the piece
     x = urllib.parse.urlsplit(u); c = getattr(TL, "c", None); old = c is not None and TL.h == x[:2]
-    if not old: c = TL.c = (http.client.HTTPSConnection if x.scheme == "https" else http.client.HTTPConnection)(x.netloc, timeout=60); TL.h = x[:2]
+    if not old: c = TL.c = (http.client.HTTPSConnection if x.scheme == "https" else http.client.HTTPConnection)(x.netloc, timeout=15); TL.h = x[:2]
     try: c.request("GET", x.path + ("?" + x.query if x.query else ""), headers=h); q = c.getresponse(); return q.status, q.read()
     except BaseException as e:
         c.close(); TL.c = None
@@ -68,24 +68,37 @@ def geo(D):
     if not os.path.exists(D + "/thick.f4"): guess(D); print("GEO with a guessed thickness")
     subprocess.run([os.environ.get("GEOBIN", H + "/geocheck"), D, str(NT)], check=True); tidy(D, "cuts.u32")
 class Scan:   # a level of a scan on dl.ash2txt.org: shards of 1024^3, chunks of 128^3, volcomp
-    def __init__(s, U, lib): s.U = U; s.J = json.loads(get(U + "/zarr.json")); s.shape = s.J["shape"]; s.I = {}; s.got = 0; s.lib = lib
+    def __init__(s, U, lib): s.U = U; s.J = json.loads(get(U + "/zarr.json")); s.shape = s.J["shape"]; s.I = {}; s.got = 0; s.here = 0; s.lib = lib; r = os.environ.get("GEORAW", "").split("|"); s.raw = r[1] if len(r) == 2 and r[0].rstrip("/") == U.rstrip("/") else None; s.K = os.environ.get("SCANKEEP") and os.environ["SCANKEEP"] + "/" + re.sub(r"\W+", "-", U.split("//")[-1])   # SCANKEEP: a folder where pieces may lie already, packed (tools/bench/contest/ahead.py); an empty file: none there. GEORAW="address of a level|folder": that level's pieces that lie on this machine unpacked, z_y_x (the laying's lay/raw3); only the others are asked for
     def index(s, k):
         if k not in s.I: b = get(s.U + "/c/" + "/".join(map(str, k)), "bytes=-8196"); s.I[k] = None if b is None else np.frombuffer(b[:-4], "<u8").reshape(8, 8, 8, 2); s.got += 8196
         return s.I[k]
-    def run(s, z, y, xs):   # neighbouring chunks of one row in one request
-        k = (z // 8, y // 8, xs[0] // 8); I = s.index(k); o = {}
-        if I is None: return o
-        e = [(x, *map(int, I[z % 8, y % 8, x % 8])) for x in xs if I[z % 8, y % 8, x % 8, 0] != 2 ** 64 - 1]; e.sort(key=lambda q: q[1]); g = []
+    def run(s, z, y, xs, stash=False):   # neighbouring chunks of one row in one request; stash: only laid down in the folder, packed as they are
+        o = {}; left = xs if not s.K else []; P = lambda x: f"{s.K}/{z}/{y}/{x}"
+        def put(x, c): t = f"{P(x)}.{os.getpid()}.t"; open(t, "wb").write(c); os.replace(t, P(x))
+        def open_(x, c): v = np.empty(1 << 21, "u1"); assert not s.lib.sc_decode(c, len(c), v.ctypes.data), (z, y, x); o[z, y, x] = v
+        for x in xs if s.K else ():
+            try: c = open(P(x), "rb").read()
+            except FileNotFoundError: left.append(x); continue
+            c and not stash and open_(x, c)
+        if not left: return o
+        if stash: os.makedirs(f"{s.K}/{z}/{y}", exist_ok=True)
+        k = (z // 8, y // 8, left[0] // 8); I = s.index(k); e = [] if I is None else [(x, *map(int, I[z % 8, y % 8, x % 8])) for x in left if I[z % 8, y % 8, x % 8, 0] != 2 ** 64 - 1]; stash and [put(x, b"") for x in set(left) - {q[0] for q in e}]; e.sort(key=lambda q: q[1]); g = []
         for q in e:
             if g and q[1] - (g[-1][-1][1] + g[-1][-1][2]) < 65536 and q[1] >= g[-1][-1][1]: g[-1].append(q)
             else: g.append([q])
         for q in g:
             lo, hi = q[0][1], q[-1][1] + q[-1][2]; b = get(s.U + "/c/" + "/".join(map(str, k)), f"bytes={lo}-{hi - 1}"); assert b is not None and len(b) == hi - lo; s.got += len(b)
-            for x, a, n in q: v = np.empty(1 << 21, "u1"); c = b[a - lo:a - lo + n]; assert not s.lib.sc_decode(c, len(c), v.ctypes.data), (z, y, x); o[z, y, x] = v
+            for x, a, n in q: (put if stash else open_)(x, b[a - lo:a - lo + n])
         return o
-    def layer(s, z, need, ex):   # need: y, x of the chunks wanted
-        J = {}; [J.setdefault((y, x // 8), []).append(x) for y, x in sorted(need)]; o = {}
-        for r in ex.map(lambda q: s.run(z, q[0][0], q[1]), J.items()): o.update(r)
+    def layer(s, z, need, ex, stash=False):   # need: y, x of the chunks wanted
+        J = {}; o = {}
+        if s.raw:
+            def own(q): p = f"{s.raw}/{z}_{q[0]}_{q[1]}"; return q, np.fromfile(p, "u1") if os.path.exists(p) and os.path.getsize(p) == 1 << 21 else None
+            for q, v in ex.map(own, need):
+                if v is not None: o[(z, *q)] = v
+            s.here += len(o); need = [q for q in need if (z, *q) not in o]
+        [J.setdefault((y, x // 8), []).append(x) for y, x in sorted(need)]
+        for r in ex.map(lambda q: s.run(z, q[0][0], q[1], stash), J.items()): o.update(r)
         return o
 def lib():
     import ctypes; L = ctypes.CDLL(os.environ.get("SCANLIB", H + "/scan.so")); p, i, f = ctypes.c_void_p, ctypes.c_int64, ctypes.c_float; L.sc_decode.argtypes = [ctypes.c_char_p, i, p]; L.sc_init.argtypes = [i, i] + [p] * 11; L.sc_grey.argtypes = [f, f, p, i, i, p, i]; L.sc_layer.argtypes = [p, i, ctypes.c_int, p]; return L
@@ -116,7 +129,7 @@ def scan(D):
         for j, k in enumerate((z - 1, z, z + 1)):
             for (_, y, x), v in keep[k].items(): T[(j * n[1] + y) * n[2] + x] = v.ctypes.data
         o = np.zeros(2, "i8"); L.sc_layer(T, z, NT, q(o)); tot += o; tc += time.time() - t2; keep.pop(z - 1); fut[z - 1] = None
-        if z % 8 == 0: print(f"  layer {z} of {Z[0]} to {Z[-1]}, {s.got / 1e9:.2f} GB, {time.time() - t0:.0f} s, waited {tw:.0f}, reckoned {tc:.0f}", flush=True)
+        if z % 8 == 0: print(f"  layer {z} of {Z[0]} to {Z[-1]}, {s.got / 1e9:.2f} GB, {time.time() - t0:.0f} s, waited {tw:.0f}, reckoned {tc:.0f}" + (f", {s.here} pieces from here" if s.raw else ""), flush=True)
     json.dump(dict(air=a, papyrus=p, nothing=TA, half=TH_, papyrus_voxels=int(tot[0]) * 64, inside_voxels=int(tot[1]) * 64, gb=s.got / 1e9, seconds=time.time() - t0), open(D + "/scan.json", "w")); [v.flush() for v in O.values()]; print(f"SCANDONE {s.got / 1e9:.2f} GB, {time.time() - t0:.0f} s", flush=True)
 def bits(k): return np.uint32(1 << KINDS[k][0])
 def thick(D):   # the scan's own thicknesses, tiles of 64 x 64 nodes: where 5 % of the free places within 5 mm lie under, and their middle; too few there: the whole strip's
@@ -267,15 +280,19 @@ def table(D, n=20):
     H4, W4 = -(-h // 4), -(-w // 4)
     def cells(m): c = np.zeros((H4 * 4, W4 * 4), "u1"); c[:h, :w] = m; return c.reshape(H4, 4, W4, 4).sum((1, 3), dtype="u1")   # a place: cells of 4 x 4 nodes that touch
     GB = {g: G == g for g in (3, 2, 1)}
-    for k in [*KINDS, "ALL"]:
-        m = (F & (I if k == "ALL" else bits(k))) != 0
-        if not m.any(): R[k] = dict(places=0, cm2=0., trusted=0., likely=0., bridged=0.); continue
+    def one(k):   # a kind: its row of the table, its largest places
+        m = (F & (I if k == "ALL" else bits(k))) != 0; big = []
+        if not m.any(): return dict(places=0, cm2=0., trusted=0., likely=0., bridged=0.), big
         n4 = cells(m); l, c = nd.label(n4, np.ones((3, 3))); p, q = np.nonzero(n4); z = np.bincount(l[p, q], n4[p, q], c + 1); hi = np.bincount(l[p, q], cells(m & (G >= 2))[p, q], c + 1); hi[0] = 0
-        R[k] = dict(places=int(c), cm2=float(m.sum() * cm), **{e: float((m & GB[g]).sum() * cm) for e, g in (("trusted", 3), ("likely", 2), ("bridged", 1))})
+        r = dict(places=int(c), cm2=float(m.sum() * cm), **{e: float((m & GB[g]).sum() * cm) for e, g in (("trusted", 3), ("likely", 2), ("bridged", 1))})
         if k != "ALL":
             sl = nd.find_objects(l)
             for i in np.argsort(-hi - 1e-3 * z)[:n]:
                 if i and z[i]: s = tuple(slice(e.start * 4, e.stop * 4) for e in sl[i - 1]); y, x = np.nonzero(m[s] & np.repeat(np.repeat(l[sl[i - 1]] == i, 4, 0), 4, 1)[:m[s].shape[0], :m[s].shape[1]]); p = np.asarray(X[s])[y, x] / 16.; big.append([k, int(z[i]), int(hi[i]), s[0].start, min(s[0].stop, h), s[1].start, min(s[1].stop, w), *np.stack([p.min(0), p.max(0)], 1).ravel().round().astype(int)])
+        return r, big
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(int(os.environ.get("TABLES", 4))) as p_:   # each holds some five bytes a node
+        for k, (r, b_) in zip([*KINDS, "ALL"], p_.map(one, [*KINDS, "ALL"])): R[k] = r; big += b_
     import zstandard; os.makedirs(D + "/marks", exist_ok=True); k_ = np.zeros((h, w), "u1")   # one value a node, packed as the map's own layers: which kind (0 none, 1 + its bit; of several the gravest), and pressed (1)
     for k in GRAVE[::-1]: k_[(F & bits(k)) != 0] = 1 + KINDS[k][0]
     z_ = lambda a: zstandard.ZstdCompressor(level=6, threads=min(NT, 8)).compress(a.tobytes()); open(D + "/marks/impossible.u8.zst", "wb").write(z_(k_)); open(D + "/marks/pressed.u8.zst", "wb").write(z_(((F & bits("PRESSED")) != 0).astype("u1"))); json.dump(dict(h=h, w=w, read="np.frombuffer(zstandard.ZstdDecompressor().decompress(open(F, 'rb').read(), max_output_size=h * w), 'u1').reshape(h, w)", impossible={str(1 + b): [n_, t_] for n_, (b, i, t_) in KINDS.items() if i}, pressed={"1": KINDS["PRESSED"][2]}), open(D + "/marks/marks.json", "w"), indent=1); del k_
@@ -291,6 +308,7 @@ def versus(A, B, cut="0"):   # two folders with table.json, before and after, th
     print(f"\ntrusted and likely: impossible {bad[0]:,.1f} -> {bad[1]:,.1f} cm2, not impossible {kept[0]:,.1f} -> {kept[1]:,.1f} cm2, cut on purpose {float(cut):,.1f}: the mend " + ("counts" if bad[1] < bad[0] and kept[1] >= kept[0] - float(cut) else "does not count"))
 if __name__ == "__main__":
     c = sys.argv[1]
+    if "NTWIDE" in os.environ and len(sys.argv) > 2 and os.path.exists(sys.argv[2] + "/dim.txt") and dims(sys.argv[2])[1] > 30000: NT = min(64, int(os.environ["NTWIDE"]))   # a whole strip's last look, where the stretches (NT) are through and the machine is free
     if c == "prep": prep(*sys.argv[2:6])
     elif c == "geo": geo(sys.argv[2])
     elif c == "again": again(*sys.argv[2:4])
