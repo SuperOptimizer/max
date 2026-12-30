@@ -1,5 +1,5 @@
 """storepub.py TMP [-n 6] < JOB: finished pieces of a rented job (spot.py: NNN-BOX.tar.zst with ink.py's maps BOX-NN.parquet, the label volume BOX.tar, times.json) from the private store straight to their folder on ash2txt, on a machine whose host is verified, several at a time.
-JOB on stdin: a line of JSON, {"folder": "SCROLL/representations/predictions/ink/NAME", "links": [{path, sha256, size, url}, ..]} (spot.py links), then the ash2txt login; both stay in memory. "top": BAR or "BAR:END" in it: the volumes are cut in two there first (way/cuttop.py beside this file, 3 mm without labels below BAR): volumes/BOX.tar and volumes/HELDOUT-TOP/HELDOUT-TOP-BOX.tar. "side": ".b": a second run into the same folder at the same time, whose half-sent files have names of their own (NAME.b.part). "held": the volumes were cut on the card already (ink.py's TOP), so volumes/HELDOUT-TOP is made. An archive's hash is checked, then its maps go to FOLDER/maps and its volume with a .sha256 to FOLDER/volumes (pub.py's rules: nothing there is written over), and every file is read back over HTTPS and must have the same sha256, also one that was there before.
+JOB on stdin: a line of JSON, {"folder": "SCROLL/representations/predictions/ink/NAME", "links": [{path, sha256, size, url}, ..]} (spot.py links), then the ash2txt login; both stay in memory. "top": BAR or "BAR:END" in it: the volumes are cut in two there first (way/cuttop.py beside this file, 3 mm without labels below BAR): volumes/BOX.tar and volumes/HELDOUT-TOP/HELDOUT-TOP-BOX.tar. "side": ".b": a second run into the same folder at the same time, whose half-sent files have names of their own (NAME.b.part). "held": the volumes were cut on the card already (ink.py's TOP), so volumes/HELDOUT-TOP is made. "only": "maps" or "volumes": only these files go up this time, the others in a run of their own (the volumes are three quarters of the bytes and nobody waits for them). An archive's hash is checked, then its maps go to FOLDER/maps and its volume with a .sha256 to FOLDER/volumes (pub.py's rules: nothing there is written over), and every file is read back over HTTPS and must have the same sha256, also one that was there before.
 Prints a line of JSON a piece, {"piece", "ok", "bytes", "maps": {file: [pieces, pixels read]}, "volume", "why"}: from these the laptop makes boxes.csv and README.md. Needs pub.py beside it, paramiko, pyarrow, numpy, zstandard (with "top" numcodecs)"""
 import hashlib, io, json, multiprocessing as mp, os, re, shutil, sys, tarfile, time, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -30,7 +30,7 @@ def area(f):
         for m in b.column(0): n += 1; s += int((np.frombuffer(m.as_buffer(), "u1") > 0).sum())
     return [n, s]
 def piece(a):
-    F, l, T, top = a; p = os.path.basename(l["path"])[:-8]; d = f"{T}/{p}"; r = dict(piece=p, ok=False, bytes=0, maps={}, volume=None)
+    F, l, T, top, only = a; p = os.path.basename(l["path"])[:-8]; d = f"{T}/{p}"; r = dict(piece=p, ok=False, bytes=0, maps={}, volume=None)
     try:
         if not NAME.fullmatch(p): raise ValueError("a name that does not belong there")
         for t in range(3):
@@ -39,6 +39,7 @@ def piece(a):
             except (OSError, EOFError) as e:
                 if t == 2: raise
                 time.sleep(5)
+        L = [x for x in L if not only or x.endswith(".parquet") == (only == "maps")]
         for n in [x for x in L if x.endswith(".HELDOUT-TOP.tar")]:   # (cut on the card already: ink.py's TOP)
             o = "HELDOUT-TOP/HELDOUT-TOP-" + n.replace(".HELDOUT-TOP", ""); os.makedirs(f"{d}/HELDOUT-TOP", exist_ok=True); os.replace(f"{d}/{n}", f"{d}/{o}"); L.remove(n); L.append(o); top = 0
         for n in [x for x in L if top and x.endswith(".tar")]:
@@ -65,6 +66,6 @@ def main():
     if not pub.OK.fullmatch(F) or ".." in F: raise SystemExit("not a folder of the scheme")
     S = J.get("side", ""); S = S if re.fullmatch(r"(\.[a-z0-9]{1,8})?", S) else sys.exit("not a side"); pub.init(login, S); [pub.mkdirs(f"{pub.TOP}{F}/{d}") for d in ("maps", "volumes", "volumes/HELDOUT-TOP")[:1 if "RESERVED" in F else 3 if J.get("top") or J.get("held") else 2]]; pub.drop(); os.makedirs(T, exist_ok=True); t0 = time.time(); b = bad = 0
     with mp.get_context("fork").Pool(N, pub.init, (login, S)) as p:
-        for r in p.imap_unordered(piece, [(F, l, T, J.get("top") or 0) for l in L]): b += r["bytes"]; bad += not r["ok"]; print(json.dumps(r), flush=True)
+        for r in p.imap_unordered(piece, [(F, l, T, J.get("top") or 0, J.get("only") or "") for l in L]): b += r["bytes"]; bad += not r["ok"]; print(json.dumps(r), flush=True)
     print(f"STOREPUB {len(L) - bad} of {len(L)} pieces, {b / 1e9:.2f} GB up, {bad} faults, {time.time() - t0:.0f} s", flush=True); sys.exit(bad > 0)
 if __name__ == "__main__": main()

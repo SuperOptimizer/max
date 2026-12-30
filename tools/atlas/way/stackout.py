@@ -1,9 +1,9 @@
 """stackout.py ID [-up]: the read pieces of a stack's sheets (stackin.py's strip) laid back sheet by sheet and packed for ash2txt: new/ID/out/{maps/SHEETS.parquet,sheets.tsv,files.tsv,README.md,overview-*.jpg}, both faces; -up: sent there (pub.py, login on stdin). The three nets apart, never averaged in the files"""
 import sys,os,json,glob,hashlib,subprocess,numpy as np,pyarrow as pa,pyarrow.parquet as pq; from PIL import Image,ImageDraw,ImageFont; from scipy import ndimage as ndi
 I=sys.argv[1]; H=os.path.expanduser("~").replace(chr(92),"/"); os.chdir(H+"/inkgen/atlas"); D=f"new/{I}"; J=json.load(open(f"strips/{I}/spec.json")); SC,um,SET=J["scroll"],J["um"],J["set"]; f=8*um/9.362; O=D+"/out"; os.makedirs(O+"/maps",exist_ok=True); W="https://dl.ash2txt.org/community-uploads/forrest/volcomp/"
-B=[l.split("\t") for l in open(D+"/blocks.tsv").read().split("\n")[1:] if l]; B=[(s,int(a),int(h),int(w),float(sr),float(sc)) for s,a,h,w,sr,sc in B]; TS={l.split("\t")[0]:l.split("\t") for l in open(D+"/in/sheets.tsv").read().split("\n")[1:] if l}
+B=[l.split("\t") for l in open(D+"/blocks.tsv").read().split("\n")[1:] if l]; ORG={b[0]:tuple(map(float,b[6:8])) or (0.,0.) for b in B}; B=[(b[0],*map(int,b[1:4]),*map(float,b[4:6])) for b in B]; ROT=J.get("rot",0.); ONE=J.get("face")=="large_y"; ce,si=np.cos(np.radians(ROT)),np.sin(np.radians(ROT)); TS={l.split("\t")[0]:l.split("\t") for l in open(D+"/in/sheets.tsv").read().split("\n")[1:] if l}
 NOTE=J.get("note",""); NOTE=NOTE and "\n"+NOTE+"\n"
-C=[(n,s) for s in ("core","outer") for n in ("v3","v4","st")]; NM={"core":"large_y","outer":"small_y"}; left={s:round(a*f) for s,a,*_ in B}; seen=set(); twice=0; put=0; K=6; TH={q:[] for q in NM}
+NM={"core":"large_y","outer":"small_y"}; ONE and NM.pop("outer"); C=[(n,s) for s in NM for n in ("v3","v4","st")]; left={s:round(a*f) for s,a,*_ in B}; seen=set(); twice=0; put=0; K=6; TH={q:[] for q in NM}
 X=[]   # where each piece lies: file, row in it, its corner and size
 for p in sorted(glob.glob(f"strips/{I}/maps/*.parquet")): t=pq.read_table(p,columns=["top","left","height","width"]).to_pylist(); X+=[(p,i,r["top"],r["left"],r["height"],r["width"]) for i,r in enumerate(t)]
 XL=np.array([x[3] for x in X]); XR=XL+np.array([x[5] for x in X]); files={}; answers={}
@@ -43,7 +43,9 @@ flush(); A=sum(r[4] for r in R)
 for j in sorted(set(range(len(X)))-seen):   # (a piece whose ground lies in the gap between two sheets: it must hold no answer)
     p,i,y,x,h,w=X[j]; t=table(p); v=sum(int((np.frombuffer(t[f"{c[0]}_{c[1]}"][i].as_buffer(),"u1")>0).sum()) for c in C); q=min(((max(l-x-w,x-l-round(b[3]*f)),b[0]) for b,l in zip(B,left.values()))); print("a piece on no sheet at row",y,"column",x,h,w,"answers",v,"; nearest sheet",q); seen.add(j); answers[j]=v
 assert put==sum(answers.values()) and len(seen)==len(X),("answers beyond their sheet",put,sum(answers.values()),len(seen),len(X)); print(len(X),"pieces on",len(R),"sheets, %.0f cm2 read; pixels answered twice"%A,twice)
-sr={b[0]:b for b in B}; open(O+"/sheets.tsv","w",newline="\n").write("sheet\tfile\theight\twidth\tread_cm2\tmesh_rows_a_pixel\tmesh_cols_a_pixel\tmesh_rows\tmesh_cols\n"+"".join(f"{i}\t{n}\t{h}\t{w}\t{a:.2f}\t{1/(f*sr[i][4]):.6f}\t{1/(f*sr[i][5]):.6f}\t{TS[i][2]}\t{TS[i][3]}\n" for i,n,h,w,a in R))
+sr={b[0]:b for b in B}
+if ROT: open(O+"/sheets.tsv","w",newline="\n").write("sheet\tfile\theight\twidth\tread_cm2\trow_0\trow_r\trow_c\tcol_0\tcol_r\tcol_c\tmesh_rows\tmesh_cols\n"+"".join(f"{i}\t{n}\t{h}\t{w}\t{a:.2f}\t{ORG[i][0]/sr[i][4]:.3f}\t{ce/(f*sr[i][4]):.6f}\t{si/(f*sr[i][4]):.6f}\t{ORG[i][1]/sr[i][5]:.3f}\t{-si/(f*sr[i][5]):.6f}\t{ce/(f*sr[i][5]):.6f}\t{TS[i][2]}\t{TS[i][3]}\n" for i,n,h,w,a in R))
+else: open(O+"/sheets.tsv","w",newline="\n").write("sheet\tfile\theight\twidth\tread_cm2\tmesh_rows_a_pixel\tmesh_cols_a_pixel\tmesh_rows\tmesh_cols\n"+"".join(f"{i}\t{n}\t{h}\t{w}\t{a:.2f}\t{1/(f*sr[i][4]):.6f}\t{1/(f*sr[i][5]):.6f}\t{TS[i][2]}\t{TS[i][3]}\n" for i,n,h,w,a in R))
 F=ImageFont.truetype("C:/Windows/Fonts/arial.ttf",26)   # overviews: all sheets, mean of the nets, 56 um a pixel, as one outside that face sees it, dark on light
 for q,P in TH.items():
     X,Y,x,y,hm,pos=7600,0,20,20,0,[]
@@ -53,7 +55,7 @@ for q,P in TH.items():
     Z=Image.new("L",(X,y+hm+100),200); d=ImageDraw.Draw(Z)
     for x,y_,s,i in pos: Z.paste(Image.fromarray(i),(x,y_+30)); d.text((x,y_),s,fill=0,font=F)
     c=1e4/(9.362*K); b=Z.size[1]-30; d.line((20,b,20+5*c,b),fill=0,width=5); d.text((40+5*c,b-20),"5 cm   answers of three nets, mean; not checked",fill=0,font=F); k_=min(1,7800/max(Z.size)); Z=Z.resize((int(Z.size[0]*k_),int(Z.size[1]*k_)),Image.LANCZOS) if k_<1 else Z; Z.save(f"{O}/overview-{NM[q].replace('_','-')}.jpg",quality=90); print("overview",q,Z.size)
-open(O+"/README.md","w",newline="\n",encoding="utf8").write(f"""# Ink maps of {SC}: Reader V3, Reader V4 and Studio on {len(R)} sheets, {A:,.0f} cm2
+READ=f"""# Ink maps of {SC}: Reader V3, Reader V4 and Studio on {len(R)} sheets, {A:,.0f} cm2
 
 **These are answers of nets, not checked ink.** A mark here is no proof of a letter: these nets also mark fibres, cracks and the backs of sheets. Everything is here as it came out. Nobody has read a text here.
 {NOTE}
@@ -80,7 +82,17 @@ mean = np.where(np.min(nets, 0) > 0, (np.mean(nets, 0) - 1) / 252, 0)
 
 ## Credit
 [Reader V3](https://huggingface.co/domenicor046/reader-v3) and [Reader V4](https://huggingface.co/domenicor046/reader-v4) by Domenico Russo (MIT); [Studio](https://github.com/priyankaranke/vesuvius-studio-multiscroll-cpt), soft-loss release of 23 October 2026, by Priyank Aranke: the `st_` maps are CC BY-NC 4.0, for non-commercial use with credit. Scan: Vesuvius Challenge, under its data terms. Run with [nwc](https://github.com/SuperOptimizer/nwc), December 2026.
-""")
+"""
+def swap(a,b):
+    global READ
+    assert READ.count(a)==1,(READ.count(a),a[:80]); READ=READ.replace(a,b)
+if ONE:
+    swap("- **Read:** both faces of every sheet, 17 layers along the normal, 9.362 um apart. `_large_y`: the face towards large y of the scan, `_small_y`: the one towards small y. Which one is written has not been settled.","- **Read:** one face of every sheet, the one towards large y of the scan, 17 layers along the normal, 9.362 um apart. "+J["why"])
+    swap("Shown as stored (rows down, columns to the right) you see the face `_large_y` as someone before it sees it. For `_small_y` turn the columns round (`[:, ::-1]`), otherwise it is a mirror image.","Shown as stored (rows down, columns to the right) you see the face as someone before it sees it, no mirror image."+(f" The sheets were laid turned by {abs(ROT):.0f} degrees against their mesh, so that the fibres of the written face, and with them the lines, run from left to right; the lines may still stand on their head." if ROT else ""))
+    swap(", `v3_small_y`, `v4_small_y`, `st_small_y`",""); swap("- `overview-large-y.jpg`, `overview-small-y.jpg`: all sheets, mean of the three nets, each face as someone before it sees it;","- `overview-large-y.jpg`: all sheets, mean of the three nets, the face as someone before it sees it;")
+if J.get("boxes"): swap("- `boxes/`:",f"- `{J['boxes']}/`:")
+if ROT: swap("and how many mesh rows and columns a pixel is: pixel (r, c) lies at node (r x `mesh_rows_a_pixel`, c x `mesh_cols_a_pixel`) of its tifxyz.","and where its pixels lie: pixel (r, c) is at node row `row_0` + r x `row_r` + c x `row_c`, node column `col_0` + r x `col_r` + c x `col_c` of its tifxyz.")
+open(O+"/README.md","w",newline="\n",encoding="utf8").write(READ)
 P=sorted(os.path.relpath(os.path.join(d,g),O).replace(os.sep,"/") for d,_,l in os.walk(O) for g in l if g!="files.tsv"); open(O+"/files.tsv","w",newline="\n").write("sha256\tbytes\tpath\n"+"".join(f"{hashlib.sha256(open(O+'/'+p,'rb').read()).hexdigest()}\t{os.path.getsize(O+'/'+p)}\t{p}\n" for p in P)); print(len(P),"files, %.0f MB"%(sum(os.path.getsize(O+"/"+p) for p in P)/1e6))
 if "-pub" in sys.argv: r=subprocess.run([sys.executable,H+"/max-wt/atlas/tools/atlas/pub.py",O,J["maps"],"-n","8","--readall","--grow","README.md,files.tsv,sheets.tsv"],stdin=sys.stdin,capture_output=True,text=True); print((r.stdout.strip().split("\n") or [""])[-1][-300:]); sys.exit(r.returncode)   # (on a rented machine: the login is on stdin)
 if "-up" in sys.argv: r=subprocess.run(["sh","new/up.sh",O,J["maps"],"--grow","README.md,files.tsv,sheets.tsv"],capture_output=True,text=True); print(r.stdout.strip()[-300:])

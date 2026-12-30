@@ -1,5 +1,6 @@
 """farstack.py in ID SCROLL VOLUME UM SET STOP [NOTE] | list ID STOP | out ID | seg ID (out's last step alone): loose sheets (max-sheets-*) through the three nets without the laptop's line: the sheets are fetched, laid side by side and planned (stackin.py) on a verified laying machine, the box files go to ash2txt from there, at home only the air threshold is measured on 60 small pieces and the job is listed (pIDink, whole at once: a loose piece is small). out: when the job has read all, the maps go from the store to the same machine, are laid back sheet by sheet (stackout.py) and published; home come the two overviews, which also go to the unwrap's own folder ink/reader-v3-v4-studio/.
-NOTE: a line for the README, such as that nobody may train on the piece. The machine keeps its folder /root/a80a/stack/ID until out is done"""
+NOTE: a line for the README, such as that nobody may train on the piece. The machine keeps its folder /root/a80a/stack/ID until out is done.
+In the environment: LEVEL, SCANBASE, ROT and FACE as stackin.py takes them (kept in spec.json); WHY: the README's sentences on why only that face was read"""
 import sys,os,json,io,re,time,shutil,tarfile,subprocess,zstandard
 H=os.path.expanduser("~").replace(chr(92),"/"); T=H+"/max-wt/atlas/tools/atlas/"; os.chdir(H+"/inkgen/atlas"); sys.path[:0]=["strips",T+"way"]; import far; say=lambda *a:print(time.strftime("%H:%M",time.gmtime()),*a,flush=True); A="inkgen/atlas/"; X="max-wt/atlas/tools/atlas/"
 def machine(i):
@@ -17,17 +18,17 @@ def on(m,i,c,**k):
     return r.stdout
 PY="nice -n 19 /root/a80a/v/bin/python -u "
 def come(i,SC,VOL,UM,SET,stop,note=""):
-    D=f"strips/{i}/"; os.makedirs(D,exist_ok=True); assert not os.path.exists(D+"spec.json"),"there already"; m=machine(i); say("planned on",m[0]); arg=f"{i} {SC} {VOL} {UM} {SET}"
+    D=f"strips/{i}/"; os.makedirs(D,exist_ok=True); assert not os.path.exists(D+"spec.json"),"there already"; m=machine(i); say("planned on",m[0]); arg=f"{i} {SC} {VOL} {UM} {SET}"; V=" ".join(f"{k}={os.environ[k]}" for k in ("LEVEL","SCANBASE","ROT","FACE","BOXDIR") if os.environ.get(k)); assert not re.search(r"[^\w ./:=-]",V),V; assert not os.environ.get("FACE") or os.environ.get("WHY")
     files(m,i,[(X+f,T+f) for f in ("strip.py","patch.py","boxes.py","pub.py")]+[(A+"strips/"+f,T+"way/"+f) for f in ("stackin.py","stackout.py")])
-    say(on(m,i,f"mkdir -p strips/{i} && FAR=1 {PY}strips/stackin.py {arg}").decode().strip()[-900:]); open(D+"bits.npz","wb").write(on(m,i,f"cat new/{i}/bits.npz"))
+    say(on(m,i,f"mkdir -p strips/{i} && {V} FAR=1 {PY}strips/stackin.py {arg}").decode().strip()[-900:]); open(D+"bits.npz","wb").write(on(m,i,f"cat new/{i}/bits.npz"))
     r=subprocess.run([sys.executable,"new/airt.py",D+"bits.npz","60",D+"air"],capture_output=True,text=True,env=dict(os.environ,OMP_NUM_THREADS="1",OPENBLAS_NUM_THREADS="1")); assert r.returncode==0,r.stderr[-900:]; say(r.stdout.strip()[-300:]); air=int(re.search(r"Otsu (\d+)",r.stdout).group(1)); shutil.rmtree(D+"air")
-    say(on(m,i,f"FAR=2 AIR={air} {PY}strips/stackin.py {arg} && rm new/{i}/in/*.tif").decode().strip()[-300:]); S=json.loads(on(m,i,f"cat strips/{i}/spec.json")); note and S.update(note=note); on(m,i,f"cat > strips/{i}/spec.json",input=json.dumps(S,indent=1).encode())
-    with open(H+"/ash2txt","rb") as k: l=on(m,i,f"{PY}{'$HOME/'+X}pub.py new/{i}/pub {S['maps']} -n 10 --readall --grow README.md",stdin=k).decode().strip().split("\n")[-1]
+    say(on(m,i,f"{V} FAR=2 AIR={air} {PY}strips/stackin.py {arg} && rm new/{i}/in/*.tif").decode().strip()[-300:]); S=json.loads(on(m,i,f"cat strips/{i}/spec.json")); note and S.update(note=note); os.environ.get("WHY") and S.update(why=os.environ["WHY"]); on(m,i,f"cat > strips/{i}/spec.json",input=json.dumps(S,indent=1).encode())
+    with open(H+"/ash2txt","rb") as k: l=on(m,i,f"{PY}{'$HOME/'+X}pub.py new/{i}/pub {S['maps']} -n 3 --readall --grow README.md",stdin=k).decode().strip().split("\n")[-1]
     say(l[-300:]); assert l.startswith("PUBLISHED") and " 0 faults" in l
     json.dump(S,open(D+"spec.json","w"),indent=1); lists(i,stop)
 def lists(i,stop):
-    m=machine(i); L=on(m,i,f"cat new/{i}/pieces.txt").decode(); P=json.loads(on(m,i,f"cat new/{i}/d/plan.json")); n=len(L.splitlines()); ch=sum(int(l.split("\t")[2]) for l in L.splitlines()); pcs=sum(len(c["t"]) for c in P); cost=pcs*5e-5+ch*1.7e-3; say(n,"boxes",ch,"chunks",pcs,"pieces, both sides; reckoned $%.2f"%cost); assert cost<=float(stop),"above the stop"
-    I=H+"/win/spot/in/"; N="p"+i.lower()+"ink"; K=json.load(open(I+"p0608pink.json")); ink=json.load(open(I+"p0332oldink.json")); new=next(f for f in ink["files"] if f.get("store","").endswith("ink15.tgz")); K["files"]=[new if f.get("store","").endswith("ink12.tgz") else f for f in K["files"]]
+    m=machine(i); L=on(m,i,f"cat new/{i}/pieces.txt").decode(); P=json.loads(on(m,i,f"cat new/{i}/d/plan.json")); n=len(L.splitlines()); ch=sum(int(l.split("\t")[2]) for l in L.splitlines()); pcs=sum(len(c["t"]) for c in P); one=json.load(open(f"strips/{i}/spec.json")).get("face"); cost=(pcs*5e-5+ch*1.7e-3)*(.55 if one else 1); say(n,"boxes",ch,"chunks",pcs,"pieces,","one side" if one else "both sides","; reckoned $%.2f"%cost); assert cost<=float(stop),"above the stop"
+    I=H+"/win/spot/in/"; N="p"+i.lower()+"ink"; K=json.load(open(I+"p0608pink.json")); ink=json.load(open(I+"p0846bink.json")); new=next(f for f in ink["files"] if f.get("store","").endswith("ink20.tgz")); one and K["env"].update(ONESIDE="1",BOTH=""); K["env"].update(STREAMS="4"); K["files"]=[new if f.get("store","").endswith("ink12.tgz") else f for f in K["files"]]
     K.update(name=N,dollars=round(min(float(stop),max(.4,cost*1.6)),2),rank=1.6,cards=max(1,min(8,ch//25)),end=time.strftime("%Y-%m-%dT%H:%MZ",time.gmtime(time.time()+40*3600))); json.dump(K,open(f"{I}{N}.json","w",newline="\n"),indent=1); open(f"{I}{N}.txt","w",newline="\n").write(L)
     S=[sys.executable,H+"/max-wt/spot/tools/rent/spot.py"]; r=subprocess.run([*S,"look",f"{I}{N}.json"],capture_output=True,text=True); say("look:",r.returncode,r.stdout[-200:]); assert r.returncode==0,"the look found something"; print(subprocess.run([*S,"add",f"{I}{N}.json",f"{I}{N}.txt"],capture_output=True,text=True).stdout[-400:]); say("LISTED",N)
 GET="""import sys,json,io,os,hashlib,tarfile,urllib.request,zstandard
@@ -54,9 +55,12 @@ def go(i):
     say(o[-900:]); assert "PUBLISHED" in o and " 0 faults" in o; seg(i)
 def seg(i):
     D=f"strips/{i}/"; S=json.load(open(D+"spec.json")); m=machine(i); os.makedirs(D+"segink",exist_ok=True)
-    for f in ("overview-large-y.jpg","overview-small-y.jpg"): open(D+"segink/"+f,"wb").write(on(m,i,f"cat new/{i}/out/{f}"))
+    for f in ("overview-large-y.jpg","overview-small-y.jpg")[:1 if S.get("face") else 2]: open(D+"segink/"+f,"wb").write(on(m,i,f"cat new/{i}/out/{f}"))
     s=open("strips/0608p/segink/README.md",encoding="utf8").read(); k=len(on(m,i,f"cat new/{i}/blocks.tsv").decode().strip().split("\n"))-1
     T5=("\n- "+S["trained"]) if S.get("trained") else ""
     for a,b in (("of PHerc0608p.","of "+S["scroll"]+"."),("all 137 sheets",f"all {k} sheets"),("reader-v3-v4-studio-max-sheets-20261228","reader-v3-v4-studio-"+S["set"]),("PHerc0608p/representations",S["scroll"]+"/representations"),("- A stack of loose layers like this one is new ground for the nets: as far as we know nobody has tried them on such before. Where all three agree most, the marks mostly lie at rims, breaks and joints of the sheets.","- Loose sheets in a stack are not what these nets were made for: nothing shows how far their answers can be trusted here."+T5+("\n- "+S["note"] if S.get("note") else ""))): assert a in s,a; s=s.replace(a,b)
+    
+    if S.get("face"):
+        for a,b in ((" `overview-small-y.jpg`: the face towards small y. Each face as someone before it sees it,"," Seen as someone before it sees it,"),("- Which face is written has not been settled.","- Only this face was read. "+S["why"]),("each net and each face on its own","each net on its own")): assert a in s,a; s=s.replace(a,b)
     assert "0608" not in s and "20261228/" not in s; open(D+"segink/README.md","w",encoding="utf8",newline="\n").write(s); r=subprocess.run(["sh","new/up.sh",D+"segink",f"{S['scroll']}/segments/{S['set']}/ink/reader-v3-v4-studio","--grow","README.md"],capture_output=True,text=True); say(r.stdout.strip()[-200:]); say("DONE",i,"; to clear on the machine: stack/"+i)
 if __name__=="__main__": {"in":come,"list":lists,"out":go,"seg":seg}[sys.argv[1]](*sys.argv[2:])
