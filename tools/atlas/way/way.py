@@ -244,11 +244,11 @@ def seen(i,J):   # what may go up: pictures drawn before strips/ID/GO was last t
         os.makedirs(D+"up/"+k,exist_ok=True)
     return go,wait
 def away(i,job):   # the pictures are drawn and sent by a verified rented machine once every box is public (autoup.py sends them); no map comes over the laptop's line
-    J=spec(i); D=f"strips/{i}/"; A={l.split("\t")[0] for l in open(f"new/{i}/pieces.txt") if l.strip()}; told=0; bad=0; rd=lambda f:set(open(D+f).read().split()) if os.path.exists(D+f) else set(); [os.makedirs(D+k,exist_ok=True) for k in ("live","seg","up/live","up/seg")]
-    while not A<=(k:=A&rd("sent.txt")):
+    J=spec(i); D=f"strips/{i}/"; every=lambda:{l.split("\t")[0] for l in open(f"new/{i}/pieces.txt") if l.strip()}; told=0; bad=0; rd=lambda f:set(open(D+f).read().split()) if os.path.exists(D+f) else set(); [os.makedirs(D+k,exist_ok=True) for k in ("live","seg","up/live","up/seg")]
+    while not (A:=every())<=(k:=A&rd("sent.txt")):   # (read anew each time: a box may be taken out)
         if len(k)>=told+len(A)/3 and not os.path.exists(D+"HOLD"):
             told=len(k); readme(i,J,f"partial. {told} of {len(A)} boxes are read; `maps/` holds them, and the pictures follow when all are"+("" if J["R"] or J["nolabels"] else ", the label volumes after them")); [shutil.copy(D+q+"/README.md",D+"up/"+q+"/README.md") for q in ("live","seg")]; say(up(D+"up/seg",J["seg"])); say(up(D+"up/live",J["maps"]))
-        time.sleep(120)
+        time.sleep(15)
     say("every box is public"); 
     while not os.path.exists(D+"far.json"):
         with open(D+"far.log","a") as g: c=subprocess.run([Y,"-u","strips/far.py",i],stdout=g,stderr=g).returncode

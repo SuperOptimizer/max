@@ -6,7 +6,7 @@ H=os.path.expanduser("~").replace(chr(92),"/"); T=H+"/max-wt/atlas/tools/atlas/"
 def machine(i):
     f=f"strips/{i}/machine"
     if os.path.exists(f): n=open(f).read().strip(); return next(m for m in far.machines() if m[0]==n)
-    m=next((m for m in far.machines() if m[0].startswith("max-spot-lay2")),None) or far.ready(12); open(f,"w").write(m[0]); return m
+    on1=open("strips/DRAW-ON").read().strip() if os.path.exists("strips/DRAW-ON") else "max-spot-lay2"; m=next((m for m in far.machines() if m[0].startswith(on1)),None) or far.ready(12); open(f,"w").write(m[0]); return m
 def files(m,i,L):
     b=io.BytesIO(); me=os.path.basename(H)
     with zstandard.ZstdCompressor(level=9).stream_writer(b,closefd=False) as z, tarfile.open(fileobj=z,mode="w|") as t:
@@ -29,7 +29,7 @@ def come(i,SC,VOL,UM,SET,stop,note=""):
 def lists(i,stop):
     m=machine(i); L=on(m,i,f"cat new/{i}/pieces.txt").decode(); P=json.loads(on(m,i,f"cat new/{i}/d/plan.json")); n=len(L.splitlines()); ch=sum(int(l.split("\t")[2]) for l in L.splitlines()); pcs=sum(len(c["t"]) for c in P); one=json.load(open(f"strips/{i}/spec.json")).get("face"); cost=pcs*(1e-4 if one else 1.9e-4); say(n,"boxes",ch,"chunks",pcs,"pieces,","one side" if one else "both sides","; reckoned $%.2f"%cost); assert cost<=float(stop),"above the stop"
     I=H+"/win/spot/in/"; N="p"+i.lower()+"ink"; K=json.load(open(I+"p0608pink.json")); ink=json.load(open(I+"p0846bink.json")); new=next(f for f in ink["files"] if f.get("store","").endswith("ink20.tgz")); one and K["env"].update(ONESIDE="1",BOTH=""); K["env"].update(STREAMS="4"); K["files"]=[new if f.get("store","").endswith("ink12.tgz") else f for f in K["files"]]
-    K.update(name=N,dollars=round(min(float(stop),max(.4,cost*1.25)),2),rank=1.8,cards=max(1,min(8,ch//25)),end=time.strftime("%Y-%m-%dT%H:%MZ",time.gmtime(time.time()+40*3600))); json.dump(K,open(f"{I}{N}.json","w",newline="\n"),indent=1); open(f"{I}{N}.txt","w",newline="\n").write(L)
+    K.update(name=N,dollars=round(min(float(stop),max(.4,cost*1.25)),2),rank=float(os.environ.get("RANK","1.8")),cards=max(1,min(int(os.environ.get("CARDS","8")),ch//12)),end=time.strftime("%Y-%m-%dT%H:%MZ",time.gmtime(time.time()+40*3600))); json.dump(K,open(f"{I}{N}.json","w",newline="\n"),indent=1); open(f"{I}{N}.txt","w",newline="\n").write(L)
     S=[sys.executable,H+"/max-wt/spot/tools/rent/spot.py"]; r=subprocess.run([*S,"look",f"{I}{N}.json"],capture_output=True,text=True); say("look:",r.returncode,r.stdout[-200:]); assert r.returncode==0,"the look found something"; print(subprocess.run([*S,"add",f"{I}{N}.json",f"{I}{N}.txt"],capture_output=True,text=True).stdout[-400:]); say("LISTED",N)
 GET="""import sys,json,io,os,hashlib,tarfile,urllib.request,zstandard
 from concurrent.futures import ThreadPoolExecutor
