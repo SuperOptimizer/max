@@ -18,4 +18,5 @@ else:
         else: raise SystemExit("chunk")
         g = f"{f}.{os.getpid()}.part"; open(g, "wb").write(b); os.replace(g, f)   # two may run side by side
     with ThreadPoolExecutor(32) as e: list(e.map(get, K))
-    print(len(K), "chunks")
+    n = sum(os.path.getsize(f"{D}/{k[0]}_{k[1]}_{k[2]}") > 0 for k in K); print(len(K), "chunks,", n, "with something in them")
+    if not AH and 2 * n < len(K): raise SystemExit("the scan's pieces are empty: a wrong address, or rawup.py never ran")   # PHerc0115, 30 December: the second pass was laid without a fibre's direction before anybody saw it

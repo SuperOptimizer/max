@@ -5,7 +5,11 @@ $P max/tools/bench/p3/mappack.py pack lay/s lay/geo.map 12 && python3 - $S > lay
 import json, sys
 u = json.load(open(f"/root/pkg/{sys.argv[1]}.json"))["url"].rstrip("/"); a, b = u.split("/volumes/"); s = a.split("/")[-1]; v = b.split("-fast-q1")[0].split(".zarr")[0]; print(json.dumps(dict(scan=f"https://dl.ash2txt.org/community-uploads/forrest/volcomp/{s}/volumes/{v}.zarr/{b.split('/')[-1]}")))
 Y
-export NT=${GT:-24} GEOTIDY=1; $P $T/geocheck.py prep $G $D/lay/geo.map $D/umb0.txt > logs/geo.log 2>&1 || { t "GEOCHECK FAILED at prep"; exit 1; }
+export NT=${GT:-24} NET=${NET:-8} GEOTIDY=1; export GEORAW=$(python3 - $S <<'Y'
+import json, os, sys; S = sys.argv[1]; d = json.load(open(f"/root/pkg/{S}.json")); u = json.load(open("lay/geo.map.json"))["scan"]; b, l = u.rsplit("/", 1); R = f"/root/{S}/lay/raw3"; l1 = (d.get("l1") or d["url"].replace(".zarr/0/", ".zarr/1/")).rstrip("/"); b = f"{b}/{int(l) + 1}"
+print(f"{b}|{R}" if b == l1 and os.path.isdir(R) else "")   # the scan's pieces under the strip lie here from the laying: 30,000 of them read in the time that 2,000 take over the line
+Y
+); $P $T/geocheck.py prep $G $D/lay/geo.map $D/umb0.txt > logs/geo.log 2>&1 || { t "GEOCHECK FAILED at prep"; exit 1; }
 for c in scan thick match points geo left table totals; do $P $T/geocheck.py $c $G >> logs/geo.log 2>&1 || { t "GEOCHECK FAILED at $c"; exit 1; }; done; cp $G/table.json lay/geo-table.json; cp $G/marks/marks.json lay/; rm lay/geo.map
 [ -e lay/s.g0.u8 ] && cp lay/s.g0.u8 $G/g0.u8   # the net's own grades before the marks: what the public strips show as trusted (s.g also holds "sure" ground as trusted)
 $P pkg/lowgrade.py lay/s $UM $G/impossible.u32 $G/marks/marks.json > lay/lowgrade.txt && touch lay/geo.done; cat lay/lowgrade.txt; t "GEOMARK DONE"
