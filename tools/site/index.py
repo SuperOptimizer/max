@@ -25,6 +25,7 @@ def facts(r):
     return o
 def first(L, *n): return next((x for x in n if x in L), None)
 def a(u, t, c=""): return f'<a href="{E(u, True)}"{c}>{t}</a>'
+HAND = {"PHerc0804": ("PHerc0804-ink-s046", "ink2d-small-2.8m/", "sheet s046")}  # its only overview has 103 MB: one sheet, cut by hand, stands for it (NAME.jpg and NAME-s.webp in out/index-files)
 def pic(sc, d, q, jobs):
     """(preview job, link) of an unwrap and of its ink"""
     b = f"volcomp/{sc}/segments/{d}"; F = q["files"]; f = first(F, "overview-small.jpg", "overview-ct.jpg", "overview-filled.png"); S = I = None; n = f"{sc}-{d[:-1]}"
@@ -33,6 +34,7 @@ def pic(sc, d, q, jobs):
     for i in sorted(q["ink"], key=lambda x: x != lead):
         L = q["ink"][i]; f = first(L, "overview.jpg", "overview-RESERVED.jpg", "overview-ink.jpg", "overview-large-y.jpg", "overview-forward.jpg")
         if f: I = (f"{n}-{i[:-1]}", b + "ink/" + i + f, L[f][1] + L[f][0], "ink" if "unroll" in d else "sheets", i); jobs.append(I[:4]); break
+    if not I and sc in HAND and HAND[sc][1] in q["ink"]: I = ("hand-" + sc, f"index-files/{HAND[sc][0]}.jpg", "", "sheets", HAND[sc][1])
     return S, I
 def rows(T):
     out = []; jobs = []
@@ -45,7 +47,7 @@ def rows(T):
         r["kind"] = "prize" if n[5:] in PRIZE else "piece" if r["main"] and "sheets" in r["main"] else "scroll" if r["main"] or r["res"] else "scan"
         out.append(r)
     with cf.ThreadPoolExecutor(3) as ex: th = dict(zip([j[0] for j in jobs], ex.map(lambda j: thumb(*j), jobs)))
-    return out, th
+    th.update({"hand-" + k: v[0] + "-s.webp" for k, v in HAND.items()}); return out, th
 def links(sc, d, q, s):
     """the links of one unwrap"""
     b = f"volcomp/{sc}/segments/{d}"; o = [a(b, "Unwrap" if "unroll" in d else "Sheets")]; ink = s["pred"].get("ink/", {})
@@ -73,6 +75,7 @@ def row(r, th, top):
     s, n = r["s"], r["n"]; m = r["main"] or r["res"]; q = s["segments"][m]; f = facts(q.get("readme", "")); (S, I) = r["mainp"] if r["main"] else r["resp"]; J = I; held = ""
     if r["before"] and r["beforep"][1]: J = r["beforep"][1]; held = " (on the version before)"
     if not J and r["res"] and r.get("resp") and r["resp"][1]: J = r["resp"][1]; held = " (from the reserved third)"
+    if J and J[0].startswith("hand-"): held = f" ({HAND[n][2]})"
     size = f'{f["m"]:.2f} m long, {f["cm"]:.1f} cm high' if "m" in f else ""
     if not size and "sheets" in m: k = sum(bool(re.fullmatch(r"s\d+/", x)) for x in q["files"]); size = f"{k} sheets" if k else ""
     fig = lambda p, alt, cap: f'<figure>{a(p[1], f"""<img src="index-files/{th[p[0]]}" alt="{E(alt, True)}" width="720" height="450" loading="lazy">""")}<figcaption>{cap}</figcaption></figure>' if p and th.get(p[0]) else ""
