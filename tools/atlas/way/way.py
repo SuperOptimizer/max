@@ -65,6 +65,14 @@ def lower(J):   # the strip on which the part below the bar was read: the newest
         if "RESERVED" not in g and there(f"{W}{J['scroll']}/segments/{g}/ink/reader-v3-v4-studio/README.md"): return g
 def tolower(i,J):   # the two READMEs of a reserved part name that strip
     if not J["R"]: return
+    if J.get("whole"):   # the only unwrap of the scroll, read over its whole height, the held-back third with it
+        third=f"This strip goes through the whole height of the papyrus. Its top third (z {J['bar']:,} and above in the scan that was read) is held back for the Vesuvius Challenge's Grand Prize."
+        R=((r"(# RESERVED: ink maps of )the top part of (.*)",r"\1\2, whole height"),(r"\*\*RESERVED\. This is the top third .*? held back for the Vesuvius Challenge's Grand Prize\. Nobody who enters the ink prize may train on it: not on these maps","**RESERVED. "+third+" Nobody who enters the ink prize may train on that part: not on its maps"),(r"on pictures of them, not on anything made with them","on pictures of it, not on anything made with them"),(r" Read here is its ground above the bar.*?Read the unwrap's README first"," All of it was read. Read the unwrap's README first")),((r"\*\*RESERVED: the top third .*? Nobody who enters the ink prize may train on these pictures or on anything made with them","**RESERVED. "+third+" Nobody who enters the ink prize may train on pictures of that part or on anything made with them"),(r", and only the ground from z .*?\)\.\n",".\n"))
+        for f,q in zip((f"strips/{i}/live/README.md",f"strips/{i}/seg/README.md"),R):
+            s=open(f,encoding="utf8").read()
+            for x,y in q: s,k=re.subn(x,lambda m:m.expand(y),s,count=1,flags=re.S if "Read here" in x or "only the ground" in x else 0); assert k==1,(f,x)
+            open(f,"w",encoding="utf8",newline="\n").write(s)
+        return
     g=lower(J); q=f"an unwrap of its own, which lies in [the same scroll's folder]({W}{J['scroll']}/segments/)"
     for f,t in ((f"strips/{i}/live/README.md",f"an unwrap of its own: [reader-v3-v4-studio-{g}]({W}{J['scroll']}/representations/predictions/ink/reader-v3-v4-studio-{g}/)"),(f"strips/{i}/seg/README.md",f"[an unwrap of its own]({W}{J['scroll']}/segments/{g}/ink/reader-v3-v4-studio/)")):
         s=open(f,encoding="utf8").read()
@@ -146,7 +154,7 @@ def hold(i,J):   # ground nets are judged on (data/heldout-ink.tsv and the unwra
     if B: json.dump(B,open(f"strips/{i}/hold.json","w")); J["holdbox"]="hold.json"; J["holdmm"]=HOLDUM/1000; say(len(B),"boxes that labels leave out")
 def plan(i,J,d,leave):   # strip.py's plan of new/i in new/i/d; leave: columns that are context only
     N=f"new/{i}"; w=int(open(N+"/s.txt").read().split()[1]); A=[J["scroll"],copy(J["scan"]),J["um"],"--core",J.get("core","-n")]
-    if J["R"]: A+=["--reserved","--above",J["bar"]-320]
+    if J["R"]: A+=["--reserved"]+([] if J.get("whole") else ["--above",J["bar"]-320])
     elif J.get("bar"): A+=["--bar",J["bar"]]
     if leave: A+=["--leave",",".join(f"{a}:{w if b<0 else b}" for a,b in leave)]
     if J.get("holdbox"): A+=["--holdbox",os.path.abspath(f"strips/{i}/{J['holdbox']}")]
