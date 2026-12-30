@@ -10,7 +10,9 @@ def papyrus(v):
     l, n = N.label(r); c = np.bincount(l.ravel()); c[0] = 0; return N.binary_dilation(np.isin(l, np.flatnonzero(c > .02 * c.max())), iterations=1) & in_, lo, s
 if __name__ == "__main__":
     uw, z, out = sys.argv[1:4]; n = json.load(open(z + "/zarr.json"))["shape"]; t = out + ".u8"; subprocess.run([uw, "box", z, "0", "0", "0", *map(str, n), t], check=True, stdout=subprocess.DEVNULL)
-    v = np.fromfile(t, np.uint8).reshape(n); os.remove(t); m, lo, s = papyrus(v); open(out, "wb").write(b"mask 16 %d %d %d\n" % tuple(n) + m.astype(np.uint8).tobytes())
+    v = np.fromfile(t, np.uint8).reshape(n); os.remove(t)
+    for _ in range(int(os.environ.get("HALVE", 0))): v = np.pad(v, [(0, k % 2) for k in v.shape]); v = np.rint(v.reshape(v.shape[0] // 2, 2, v.shape[1] // 2, 2, v.shape[2] // 2, 2).mean((1, 3, 5), dtype=np.float32)).astype(np.uint8); n = list(v.shape)   # a scan without this level: a finer one, halved
+    m, lo, s = papyrus(v); open(out, "wb").write(b"mask 16 %d %d %d\n" % tuple(n) + m.astype(np.uint8).tobytes())
     print(z, "roughness percentiles", np.percentile(s[s > 0], (5, 25, 50, 75, 95)).round(1), "scan not 0: %.1f Gvox, papyrus %.1f Gvox (full resolution); packing's deviation %.2f" % ((v > 0).sum() * 4096 / 1e9, m.sum() * 4096 / 1e9, lo))
     if len(sys.argv) > 4:
         from PIL import Image

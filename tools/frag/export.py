@@ -8,7 +8,7 @@ import sys, os, json, argparse, numpy as np, multiprocessing as mp
 from PIL import Image, ImageDraw
 from scipy import ndimage as N
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from tops import read; from look import crs
-UM = float(os.environ.get("UM", 8.139)); VOX = UM * 1e-4   # UM: the scan's voxel
+UM = float(os.environ.get("UM", 8.139)); VOX = UM * 1e-4; LEVEL = int(os.environ.get("LEVEL", 0)); UP = 1 << LEVEL   # UM: the voxel of the level that was read (LEVEL); the coordinates go out in the scan's own voxels, UP to one of these
 def closed(Y, w):   # a smooth surface through what is there: from wide to narrow, then relaxed
     F = np.where(w, Y, 0).astype(np.float32); have = w.astype(np.float32); R = np.full(Y.shape, np.nan, np.float32)
     for s in (2, 4, 8, 16, 32, 64):
@@ -43,9 +43,9 @@ def one(s):
     A = np.stack([X, Yo, Z], -1); q = v5[:-1, :-1] & v5[:-1, 1:] & v5[1:, :-1] & v5[1:, 1:]; ar = np.where(q, np.linalg.norm(np.cross(A[:-1, 1:] - A[:-1, :-1], A[1:, :-1] - A[:-1, :-1]), axis=-1), 0) * VOX ** 2
     if ar.sum() < MIN: return None
     d = f"{OUT}/tmp{s:04d}"; os.makedirs(d, exist_ok=True)
-    for nm, im in (("x", X), ("y", Yo), ("z", Z)): Image.fromarray(im).save(f"{d}/{nm}.tif", compression="tiff_adobe_deflate")
+    for nm, im in (("x", X), ("y", Yo), ("z", Z)): Image.fromarray(np.where(im < 0, im, im * UP).astype(np.float32)).save(f"{d}/{nm}.tif", compression="tiff_adobe_deflate")
     Image.fromarray(T5).save(d + "/filled.png"); cl = {c: float(ar[T5[:-1, :-1] == c].sum()) for c in (90, 170, 210)}; hole = float((T5 == 40).sum()) * (5 * VOX) ** 2
-    return dict(s=s, k=k, rows=T5.shape[0], cols=T5.shape[1], area=float(ar.sum()), c=cl, hole=hole, bb=[[float(q_[v5].min()) for q_ in (X, Yo, Z)], [float(q_[v5].max()) for q_ in (X, Yo, Z)]])
+    return dict(s=s, k=k, rows=T5.shape[0], cols=T5.shape[1], area=float(ar.sum()), c=cl, hole=hole, bb=[[float(q_[v5].min()) * UP for q_ in (X, Yo, Z)], [float(q_[v5].max()) * UP for q_ in (X, Yo, Z)]])
 def stacked(ids, ks):   # ids of sheets from the first (small y) to the last: a sheet comes after all that lie above it on more lines than below; a cycle is opened at the sheet with the least lines against it
     o = IO; l = LO_; m = l[:-1] == l[1:]; a, b = OWN[o[:-1]][m], OWN[o[1:]][m]; n = len(S); C = np.bincount(a.astype(np.int64) * n + b, minlength=n * n).reshape(n, n); C = np.maximum(C - C.T, 0); left = list(ids); out = []; cyc = 0
     while left: q = np.array(left); w = C[np.ix_(q, q)].sum(0); f = np.flatnonzero(w == w.min()); cyc += w.min() > 0; i = min(f, key=lambda t: (ks[left[t]], left[t])); out.append(left.pop(i))
@@ -61,7 +61,7 @@ if __name__ == "__main__":
     with mp.get_context("fork").Pool(a.procs) as p: R = [r for r in p.map(one, range(len(S)), chunksize=1) if r]
     D_ = {r["s"]: r for r in R}; o_, cyc = stacked(list(D_), {s: r["k"] for s, r in D_.items()}); R = [D_[s] for s in o_]; print("named in stack order; cycles opened:", cyc); H = ["sheet", "layer", "rows", "cols", "area_cm2", "segmented", "weak_band", "filled_smooth", "hole_left_open", "x_min", "y_min", "z_min", "x_max", "y_max", "z_max"]; L = ["\t".join(H)]
     for n, r in enumerate(R):
-        nm = "s%03d" % n; os.rename(f"{OUT}/tmp{r['s']:04d}", f"{OUT}/{nm}"); json.dump({"format": "tifxyz", "type": "seg", "uuid": f"{a.name}-{nm}", "scale": [0.2, 0.2], "bbox": r["bb"], "area_cm2": round(r["area"], 2), "layer": r["k"], "volume": a.volume, "level": 0, "voxel_um": UM}, open(f"{OUT}/{nm}/meta.json", "w"))
+        nm = "s%03d" % n; os.rename(f"{OUT}/tmp{r['s']:04d}", f"{OUT}/{nm}"); json.dump({"format": "tifxyz", "type": "seg", "uuid": f"{a.name}-{nm}", "scale": [0.2 / UP, 0.2 / UP], "bbox": r["bb"], "area_cm2": round(r["area"], 2), "layer": r["k"], "volume": a.volume, "level": 0, "voxel_um": UM / UP, "read_at_level": LEVEL}, open(f"{OUT}/{nm}/meta.json", "w"))
         L.append("\t".join([nm, str(r["k"]), str(r["rows"]), str(r["cols"])] + ["%.2f" % v for v in (r["area"], r["c"][90], r["c"][170], r["c"][210], r["hole"])] + ["%.0f" % v for v in r["bb"][0] + r["bb"][1]])); r["n"] = nm
     open(OUT + "/sheets.tsv", "w").write("\n".join(L) + "\n"); C = np.zeros((256, 3), np.uint8); C[90] = 205; C[170] = 90, 150, 255; C[210] = 255, 170, 60; C[40] = 200, 40, 40; T = []; f = 6
     for r in R:
