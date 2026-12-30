@@ -112,7 +112,7 @@ def numbers(R):
     G = letters(R); t = sum(f["t"] for f in S); l = sum(f["l"] for f in S); sh = sum(a for _, a in P)
     dls = sum(any("dls" in v and "recon" in v for v in r["s"].get("volumes", {})) for r in R); dec = [r["n"] for r in R if any("1.65m-99keV" in v for v in r["s"].get("volumes", {}))]   # the seven of 1 to 5 December 2026; the Challenge's own (1.6m-99keV) are of 22 and 23 December
     big = max(S, key=lambda f: f["m"])
-    L = [(f"{len(S)}", "scrolls laid out as one long strip each"), (f"{sum(f['m'] for f in S):.0f} m", f"of strip, end to end; the longest is {big['m']:.1f} m"), (f"{(t + l + sh) / 1e4:.0f} m²", f"of papyrus followed, one side counted; {t / 1e4:.0f} m² of it on ground marked as trusted"),
+    L = [(f"{len(S)}", "scrolls laid out as one long strip each"), (f"{sum(f['m'] for f in S):.0f} m", f"of strip, end to end; the longest is {big['m']:.1f} m"), (f"{(t + l + sh) / 1e4:.0f} m²", "of papyrus surface, estimated"),
          (f"{dls}", "scans reconstructed by @MAKER@ from the raw X-ray images of the Diamond Light Source"), (f"{len(dec)}", f"December fragments reconstructed by @MAKER@ before official volumes were supplied, yielding {len([x for x in dec if x in G['ours'] or x[5:] in G['ours']])} possible first letters")]
     return "".join(f"<div><dt>{a}</dt><dd>{b}</dd></div>" for a, b in L)
 def letters(R):
