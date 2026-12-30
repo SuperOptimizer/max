@@ -68,22 +68,29 @@ def geo(D):
     if not os.path.exists(D + "/thick.f4"): guess(D); print("GEO with a guessed thickness")
     subprocess.run([os.environ.get("GEOBIN", H + "/geocheck"), D, str(NT)], check=True); tidy(D, "cuts.u32")
 class Scan:   # a level of a scan on dl.ash2txt.org: shards of 1024^3, chunks of 128^3, volcomp
-    def __init__(s, U, lib): s.U = U; s.J = json.loads(get(U + "/zarr.json")); s.shape = s.J["shape"]; s.I = {}; s.got = 0; s.here = 0; s.lib = lib; r = os.environ.get("GEORAW", "").split("|"); s.raw = r[1] if len(r) == 2 and r[0].rstrip("/") == U.rstrip("/") else None   # GEORAW="address of a level|folder": that level's pieces that lie on this machine unpacked, z_y_x (the laying's lay/raw3); only the others are asked for
+    def __init__(s, U, lib): s.U = U; s.J = json.loads(get(U + "/zarr.json")); s.shape = s.J["shape"]; s.I = {}; s.got = 0; s.here = 0; s.lib = lib; r = os.environ.get("GEORAW", "").split("|"); s.raw = r[1] if len(r) == 2 and r[0].rstrip("/") == U.rstrip("/") else None; s.K = os.environ.get("SCANKEEP") and os.environ["SCANKEEP"] + "/" + re.sub(r"\W+", "-", U.split("//")[-1])   # SCANKEEP: a folder where pieces may lie already, packed (tools/bench/contest/ahead.py); an empty file: none there. GEORAW="address of a level|folder": that level's pieces that lie on this machine unpacked, z_y_x (the laying's lay/raw3); only the others are asked for
     def index(s, k):
         if k not in s.I: b = get(s.U + "/c/" + "/".join(map(str, k)), "bytes=-8196"); s.I[k] = None if b is None else np.frombuffer(b[:-4], "<u8").reshape(8, 8, 8, 2); s.got += 8196
         return s.I[k]
-    def run(s, z, y, xs):   # neighbouring chunks of one row in one request
-        k = (z // 8, y // 8, xs[0] // 8); I = s.index(k); o = {}
-        if I is None: return o
-        e = [(x, *map(int, I[z % 8, y % 8, x % 8])) for x in xs if I[z % 8, y % 8, x % 8, 0] != 2 ** 64 - 1]; e.sort(key=lambda q: q[1]); g = []
+    def run(s, z, y, xs, stash=False):   # neighbouring chunks of one row in one request; stash: only laid down in the folder, packed as they are
+        o = {}; left = xs if not s.K else []; P = lambda x: f"{s.K}/{z}/{y}/{x}"
+        def put(x, c): t = f"{P(x)}.{os.getpid()}.t"; open(t, "wb").write(c); os.replace(t, P(x))
+        def open_(x, c): v = np.empty(1 << 21, "u1"); assert not s.lib.sc_decode(c, len(c), v.ctypes.data), (z, y, x); o[z, y, x] = v
+        for x in xs if s.K else ():
+            try: c = open(P(x), "rb").read()
+            except FileNotFoundError: left.append(x); continue
+            c and not stash and open_(x, c)
+        if not left: return o
+        if stash: os.makedirs(f"{s.K}/{z}/{y}", exist_ok=True)
+        k = (z // 8, y // 8, left[0] // 8); I = s.index(k); e = [] if I is None else [(x, *map(int, I[z % 8, y % 8, x % 8])) for x in left if I[z % 8, y % 8, x % 8, 0] != 2 ** 64 - 1]; stash and [put(x, b"") for x in set(left) - {q[0] for q in e}]; e.sort(key=lambda q: q[1]); g = []
         for q in e:
             if g and q[1] - (g[-1][-1][1] + g[-1][-1][2]) < 65536 and q[1] >= g[-1][-1][1]: g[-1].append(q)
             else: g.append([q])
         for q in g:
             lo, hi = q[0][1], q[-1][1] + q[-1][2]; b = get(s.U + "/c/" + "/".join(map(str, k)), f"bytes={lo}-{hi - 1}"); assert b is not None and len(b) == hi - lo; s.got += len(b)
-            for x, a, n in q: v = np.empty(1 << 21, "u1"); c = b[a - lo:a - lo + n]; assert not s.lib.sc_decode(c, len(c), v.ctypes.data), (z, y, x); o[z, y, x] = v
+            for x, a, n in q: (put if stash else open_)(x, b[a - lo:a - lo + n])
         return o
-    def layer(s, z, need, ex):   # need: y, x of the chunks wanted
+    def layer(s, z, need, ex, stash=False):   # need: y, x of the chunks wanted
         J = {}; o = {}
         if s.raw:
             def own(q): p = f"{s.raw}/{z}_{q[0]}_{q[1]}"; return q, np.fromfile(p, "u1") if os.path.exists(p) and os.path.getsize(p) == 1 << 21 else None
@@ -91,7 +98,7 @@ class Scan:   # a level of a scan on dl.ash2txt.org: shards of 1024^3, chunks of
                 if v is not None: o[(z, *q)] = v
             s.here += len(o); need = [q for q in need if (z, *q) not in o]
         [J.setdefault((y, x // 8), []).append(x) for y, x in sorted(need)]
-        for r in ex.map(lambda q: s.run(z, q[0][0], q[1]), J.items()): o.update(r)
+        for r in ex.map(lambda q: s.run(z, q[0][0], q[1], stash), J.items()): o.update(r)
         return o
 def lib():
     import ctypes; L = ctypes.CDLL(os.environ.get("SCANLIB", H + "/scan.so")); p, i, f = ctypes.c_void_p, ctypes.c_int64, ctypes.c_float; L.sc_decode.argtypes = [ctypes.c_char_p, i, p]; L.sc_init.argtypes = [i, i] + [p] * 11; L.sc_grey.argtypes = [f, f, p, i, i, p, i]; L.sc_layer.argtypes = [p, i, ctypes.c_int, p]; return L
@@ -297,6 +304,7 @@ def versus(A, B, cut="0"):   # two folders with table.json, before and after, th
     print(f"\ntrusted and likely: impossible {bad[0]:,.1f} -> {bad[1]:,.1f} cm2, not impossible {kept[0]:,.1f} -> {kept[1]:,.1f} cm2, cut on purpose {float(cut):,.1f}: the mend " + ("counts" if bad[1] < bad[0] and kept[1] >= kept[0] - float(cut) else "does not count"))
 if __name__ == "__main__":
     c = sys.argv[1]
+    if "NTWIDE" in os.environ and len(sys.argv) > 2 and os.path.exists(sys.argv[2] + "/dim.txt") and dims(sys.argv[2])[1] > 30000: NT = min(64, int(os.environ["NTWIDE"]))   # a whole strip's last look, where the stretches (NT) are through and the machine is free
     if c == "prep": prep(*sys.argv[2:6])
     elif c == "geo": geo(sys.argv[2])
     elif c == "again": again(*sys.argv[2:4])

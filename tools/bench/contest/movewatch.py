@@ -76,7 +76,7 @@ def main():
             q=P.setdefault(n,{})
             if "strip" not in q:
                 if not whole(n): continue
-                h,w=map(int,open(f"{IN}/{n}/s.txt").read().split()[:2]); need=max(45e9,150*h*w)   # 150 bytes a node: two copies, the stretches in work, the scan's pieces round them
+                h,w=map(int,open(f"{IN}/{n}/s.txt").read().split()[:2]); need=max(45e9,120*h*w if there(f"out/{n}/work/scan/c") else 150*h*w)   # 150 bytes a node: two copies, the stretches in work, the scan's pieces round them; where ahead.py has brought the scan already, 120
                 if shutil.disk_usage(H).free<need:
                     if not U.get((n,"disk")): U[n,"disk"]=1; say(n,f"waits: under {need/1e9:.0f} GB of disk free")
                     continue
