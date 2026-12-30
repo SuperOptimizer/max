@@ -1,5 +1,5 @@
 """airdown.py O [NP 8]: where a laid strip lies on nothing. Writes O.air.u8 (1: the scan on the surface, O.ct.u8, is at air's grey or outside the scan's mask, over a patch wider than 1 mm) for all drawn ground, and makes such ground that was called trusted or most likely "bridged" in O.g0.u8, out of "sure", in place. So a reader who takes grades 2 and 3 never gets it, and the layer tells it from the other bridged ground.
-Air's grey is the scan's own: the peak below papyrus in the boxes the strip was scanned from (raw3 beside O; else in the strip's bridged ground); the mark lies .35 of the way from it to the middle grey of trusted ground. The surface layer is smoothed over .25 mm first. Refuses if over .12 of the followed papyrus would go.
+Air's grey is the scan's own: the peak below papyrus in the boxes the strip was scanned from (raw3 beside O; else in the strip's bridged ground); the mark lies .35 of the way from it to the middle grey of trusted ground. The surface layer is smoothed over .25 mm first. Where air is only a shoulder in the boxes' greys, not a peak, the grey that tools/onface.py found in the strip's first stretch counts (work/grey.json). Refuses if over .12 of the followed papyrus would go.
 Why: PHerc1667's outermost turns against the team's windings (27 December): the two differ mostly in thin rims and in lines drawn beside the scroll, and some of ours were marked as followed there. By eye on twelve patches by lot (1667): the lines run along the rims of holes and of torn sheets"""
 import sys, os, glob, json, numpy as np
 from multiprocessing import Pool
@@ -10,7 +10,7 @@ def greys():
     g, c = np.asarray(m_(GN)[::3, ::3]), np.asarray(m_(".ct.u8")[::3, ::3]); p = float(np.median(c[g == 3])); F = [f for f in sorted(glob.glob(os.path.dirname(os.path.abspath(O)) + "/raw3/*")) if os.path.getsize(f) > 1e4]; H = np.zeros(256)
     for f in np.random.default_rng(0).permutation(F)[:300]: H += np.bincount(np.fromfile(f, "u1")[::7], minlength=256)
     if not F: H += np.bincount(c[g == 1], minlength=256)
-    H[:3] = 0; s = nd.gaussian_filter1d(H, 1.5); a = [i for i in range(8, int(.75 * p)) if s[i] >= s[i - 3:i + 4].max() and s[i] > 0]; assert a, "no peak of air below papyrus"; a = max(a, key=lambda i: s[i]); return a, p, a + .35 * (p - a), len(F)
+    H[:3] = 0; s = nd.gaussian_filter1d(H, 1.5); a = [i for i in range(8, int(.75 * p)) if s[i] >= s[i - 3:i + 4].max() and s[i] > 0]; q = os.path.dirname(os.path.abspath(O)) + "/work/grey.json"; assert a or os.path.exists(q), "no peak of air below papyrus"; a = max(a, key=lambda i: s[i]) if a else json.load(open(q))["air"]; return a, p, a + .35 * (p - a), len(F)
 def part(q):
     x, T = q; s = slice(max(x - E, 0), min(x + W + E, w)); c, g = np.asarray(m_(".ct.u8")[:, s]), np.asarray(m_(GN)[:, s]); V = g > 0; v = V.astype("f4"); f = lambda k: nd.gaussian_filter(k, .25 / mm, truncate=3)
     low = (f(np.where(V, c, 0).astype("f4")) < T * np.maximum(f(v), .05)) & V; air = nd.binary_dilation(nd.binary_erosion(low, D, border_value=1), D) & low; k = slice(x - s.start, x - s.start + min(W, w - x)); air, g, c = air[:, k], g[:, k], c[:, k]

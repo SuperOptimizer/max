@@ -32,7 +32,7 @@ def known(*a, **k):   # a name that cannot be looked up just now has the address
 socket.getaddrinfo = known
 SPEED = {"RTX 5090": 1, "RTX 4090": .82, "RTX 5080": .69, "RTX 5070 Ti": .59, "RTX 4070S Ti": .54, "RTX 4080S": .54, "RTX 4080": .52, "RTX 3090 Ti": .42, "RTX 3090": .38, "RTX 5060 Ti": .31}   # a WSM tile against a 5090's .073 s, measured (4080S, 4080, 3090 Ti reckoned); for nets of 2D convolutions the 40 and 30 series are slower: docs/rent.md
 OLD = re.compile(r"E[357]-\d+[A-Z]*( 0| v2)?$|\b[XELW][35][4-6]\d\d\b|i[357]-[23]\d{3}\D*$|Opteron|\bFX\b|Phenom")   # processors without AVX2: our programs die on them (SIGILL)
-DEF = dict(gpu=["RTX 5090"], bid_lost=99, read=[], not_in=[], cpu="", most={}, speed={}, vram=15, image="ubuntu:24.04", ram=48, cores=12, disk=60, cards=1, dollars=1.0, max_bid=.35, max_per_speed=99, over=1.1, bids=True, bid_under=.75, start_min=2.5, rel=.95, verified=True, max_traffic=.008, gb_hour=0, min_net=40, piece_min=8, ahead_min=75, boot_max=6, setup_max=10, silent_max=3.5, hang_max=8, first_min=25, mute_max=15, slow=.55, slow_s=20, files=[], keep_last={}, keep_first=[], price_max=99, group="", group_cards=99, group_dollars=0, later=False, linger=0, rank=0, whole=1); DEF.update(rentset.C["defaults"])
+DEF = dict(gpu=["RTX 5090"], bid_lost=99, read=[], not_in=[], cpu="", most={}, speed={}, vram=15, image="ubuntu:24.04", ram=48, cores=12, disk=60, cards=1, dollars=1.0, max_bid=.35, max_per_speed=99, over=1.1, bids=True, bid_under=.75, start_min=2.5, rel=.95, verified=True, max_traffic=.008, gb_hour=0, min_net=40, piece_min=8, ahead_min=75, boot_max=6, setup_max=10, silent_max=3.5, hang_max=8, first_min=25, mute_max=15, slow=.55, slow_s=20, files=[], keep_last={}, keep_first=[], price_max=99, group="", group_cards=99, group_dollars=0, later=False, linger=0, rank=0, whole=1, at_once=1); DEF.update(rentset.C["defaults"])
 def pace_net(J, g): v = {**SPEED, **J["speed"]}; return round(J["min_net"] * v.get(g, 1) / min((v.get(x, 1) for x in J["gpu"]), default=1))   # MB/s: min_net is for the slowest of the job's kinds, a card twice as fast must have twice the line
 HOLD = 2400   # so many seconds a job whose card does not fit into the hour keeps the cheaper ones behind it from taking the room
 PROBE = dict(url="https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis3/volumes/20260427095331-2.400um-0.2m-78keV-masked-fast-q1-c64-v0.3.2.vcd3d.zarr/0/c/10/11/33", size=325166129)
@@ -647,11 +647,15 @@ class Run:
             try: ST.link(q)
             except OSError as e: S["wait"] = t + 120; S["none"] = t; w = f"no new machine: {str(e)[:200]}"; w != S.get("lacks") and say(j.n, w); S["lacks"] = w; return
         S["lacks"] = ""
-        for w, h, bid, o in F[:3]:
+        n, k, seen = min(s.lack(j), J["at_once"]), 0, set()
+        for w, h, bid, o in F[:n + 2]:   # (up to at_once from one list of offers: fifty cards one by one took ten minutes)
+            if o["machine_id"] in seen or all_ + h > min(J["price_max"], limit()): continue
             S["seq"] += 1; l = f"{PRE}{j.n}-{S['seq']}"; m = dict(label=l, rent=t, gpu=o["gpu_name"], machine=o["machine_id"], ver=o.get("verification"), bid=bid, dph=h, dead=s.dead(j), id=0, stood=[round(o["min_bid"], 3), 0]); j.save()
             try: m["id"] = V.rent(o, J, l, bid, min(m["dead"], t + 1800))   # (half an hour if we never come to speak with it)
             except OSError as e: s.nope[o["id"]] = t; say(j.n, "not to be had:", o["id"], str(e)[:120]); continue
-            if m["id"]: S["m"][l] = m; j.save(); m["stood"][1] = (s.safe(V.stands, m["machine"]) or [0, 0])[1]; return say(j.n, l, "rented:", m["id"], o["gpu_name"], f"{'bid ' + str(bid) if bid else 'ON DEMAND'}, ${h:.3f}/h with disk, traffic ${o['inet_down_cost'] * 1000:.1f}/TB, {o.get('geolocation')}, machine {o['machine_id']}")
+            if m["id"]: S["m"][l] = m; j.save(); m["stood"][1] = (s.safe(V.stands, m["machine"]) or [0, 0])[1]; k += 1; all_ += h; seen.add(o["machine_id"]); say(j.n, l, "rented:", m["id"], o["gpu_name"], f"{'bid ' + str(bid) if bid else 'ON DEMAND'}, ${h:.3f}/h with disk, traffic ${o['inet_down_cost'] * 1000:.1f}/TB, {o.get('geolocation')}, machine {o['machine_id']}")
+            if k >= n: return
+        if k: return
         S["wait"] = t + 120; S["none"] = t; say(j.n, "nothing to rent now" if not O else "three offers failed")
     def dead(s, j): r = sum(m["dph"] for m in j.live() if not m.get("guest")) or .3; t = now() + max(600, s.money(j) / r * 3600); return min(t, j.end or t, now() + 48 * 3600)   # (the money's end or the job's, whichever comes first: it holds without us, too)
     def safe(s, f, *a):
