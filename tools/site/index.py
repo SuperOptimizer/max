@@ -114,16 +114,17 @@ def numbers(R):
     return "".join(f"<div><dt>{a}</dt><dd>{b}</dd></div>" for a, b in L)
 def letters(R):
     """whose letters are known, by the Challenge's own pages (data browser, winners, posts, read 2026-12-30), and where ours may be the first; written by hand"""
-    G = {"read": "0125 0139 0172 0211 0257 0306B 0343 0358 0846A 0846B 1218 1545 1667 Paris4".split(), "ink": "0009B 0343P 0500P2 0814 0841 1447 1451".split(), "ours": "0332 0826 1203 Paris3".split()}
+    G = {"read": "0125 0139 0172 0211 0257 0306B 0343 0358 0846A 0846B 1218 1545 1667 Paris4".split(), "ink": "0009B 0343P 0500P2 0814 0841 1447 1451".split(), "ours": "0332 0826 1203 1585p Paris3".split()}
     have = {r["n"] for r in R if r["kind"] != "scan"}; bad = ["PHerc" + x for g in G.values() for x in g if "PHerc" + x not in have]
     if bad: raise SystemExit(f"letters named on scrolls that are not laid out here: {bad}")
     return G
 def firsts(R):
     G = letters(R); V = "volcomp/"; I = "index-files/found-"; K = "/ink/reader-v3-v4-studio/"
-    S3, S8, S12 = V + "PHerc0332/segments/max-unroll-20261229", V + "PHerc0826/segments/max-unroll-20261229-v2-RESERVED", V + "PHerc1203/segments/max-unroll-20261229-vctomo-RESERVED"
+    S15 = V + "PHerc1585p/segments/max-sheets-20261223/"; S3, S8, S12 = V + "PHerc0332/segments/max-unroll-20261229", V + "PHerc0826/segments/max-unroll-20261229-v2-RESERVED", V + "PHerc1203/segments/max-unroll-20261229-vctomo-RESERVED"
     one = lambda n, w, h, alt, text, L: f'<figure data-k="pherc{n} pherc. {n} first letters">{a(f"{I}{n}.jpg", f"""<img src="{I}{n}-s.webp" alt="{E(alt, True)}" width="{w}" height="{h}" loading="lazy">""")}<figcaption><strong>PHerc. {n}</strong> {text} {" ".join(a(u, x) for u, x in L)}</figcaption></figure>'
     L = lambda k: ", ".join(a("#PHerc" + x, E(name("PHerc" + x).replace("PHerc. ", ""))) for x in G[k])
-    return f'''<h3>Possible first letters</h3><p class="lead">On these scrolls our maps show whole letter shapes standing in rows, the same ones in three nets. We know of no letters published from them before. No papyrologist has looked at them yet, so some may turn out not to be writing. PHerc. Paris 3 above belongs here too.</p><div class="firsts">{
+    return f'''<h3>Possible first letters</h3><p class="lead">On these scrolls and loose pieces our maps show whole letter shapes standing in rows, the same ones in three nets. We know of no letters published from them before. No papyrologist has looked at them yet, so some may turn out not to be writing. PHerc. Paris 3 above belongs here too.</p><div class="firsts">{
+        one("1585p", 1200, 640, "Three rows of thick dark Greek capitals on a torn sheet, on an ink map", "Three rows on a sheet inside this loose piece, with other papyrus on both sides of it. The plainest of these. 3 cm wide.", [(S15 + "ink/reader-v3-v4-studio/s038-forward.jpg", "The whole sheet"), (S15, "All its sheets")])}{
         one("0826", 1200, 640, "Two groups of dark letter shapes in rows, with clear ground between them, on an ink map", "Two columns side by side, 74 to 80 cm from the core. Four more rows stand lower down, 107 to 110 cm from the core. This picture is from the reserved top third: not for training.", [(S8 + K + "ink-RESERVED-008.jpg", "50 cm around it"), (S8 + "/", "Unwrap")])}{
         one("1203", 1196, 637, "One row of about six dark letter shapes among fibre marks, on an ink map", "One row of about six shapes and a closed one two rows above, 140 to 143 cm from the core. The long level strokes are fibres. From the reserved top third: not for training.", [(S12 + K + "ink-RESERVED-010.jpg", "50 cm around it"), (S12 + "/", "Unwrap")])}{
         one("0332", 1200, 640, "Four rows of blurred dark strokes, clearest in the first row, on an ink map", 'Four rows at the upper edge, 63 to 67 cm from the core; blurred. Another author has had <a href="https://huggingface.co/datasets/zappazappa/PHerc0332-line05-closeup">seven ink maps of a strip of this scroll</a> online since 22 December 2026, without a reading.', [(S3 + K + "ink-003.jpg", "50 cm around it"), (S3 + "/", "Unwrap")])}</div>
