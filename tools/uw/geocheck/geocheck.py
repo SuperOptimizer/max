@@ -280,15 +280,19 @@ def table(D, n=20):
     H4, W4 = -(-h // 4), -(-w // 4)
     def cells(m): c = np.zeros((H4 * 4, W4 * 4), "u1"); c[:h, :w] = m; return c.reshape(H4, 4, W4, 4).sum((1, 3), dtype="u1")   # a place: cells of 4 x 4 nodes that touch
     GB = {g: G == g for g in (3, 2, 1)}
-    for k in [*KINDS, "ALL"]:
-        m = (F & (I if k == "ALL" else bits(k))) != 0
-        if not m.any(): R[k] = dict(places=0, cm2=0., trusted=0., likely=0., bridged=0.); continue
+    def one(k):   # a kind: its row of the table, its largest places
+        m = (F & (I if k == "ALL" else bits(k))) != 0; big = []
+        if not m.any(): return dict(places=0, cm2=0., trusted=0., likely=0., bridged=0.), big
         n4 = cells(m); l, c = nd.label(n4, np.ones((3, 3))); p, q = np.nonzero(n4); z = np.bincount(l[p, q], n4[p, q], c + 1); hi = np.bincount(l[p, q], cells(m & (G >= 2))[p, q], c + 1); hi[0] = 0
-        R[k] = dict(places=int(c), cm2=float(m.sum() * cm), **{e: float((m & GB[g]).sum() * cm) for e, g in (("trusted", 3), ("likely", 2), ("bridged", 1))})
+        r = dict(places=int(c), cm2=float(m.sum() * cm), **{e: float((m & GB[g]).sum() * cm) for e, g in (("trusted", 3), ("likely", 2), ("bridged", 1))})
         if k != "ALL":
             sl = nd.find_objects(l)
             for i in np.argsort(-hi - 1e-3 * z)[:n]:
                 if i and z[i]: s = tuple(slice(e.start * 4, e.stop * 4) for e in sl[i - 1]); y, x = np.nonzero(m[s] & np.repeat(np.repeat(l[sl[i - 1]] == i, 4, 0), 4, 1)[:m[s].shape[0], :m[s].shape[1]]); p = np.asarray(X[s])[y, x] / 16.; big.append([k, int(z[i]), int(hi[i]), s[0].start, min(s[0].stop, h), s[1].start, min(s[1].stop, w), *np.stack([p.min(0), p.max(0)], 1).ravel().round().astype(int)])
+        return r, big
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(int(os.environ.get("TABLES", 4))) as p_:   # each holds some five bytes a node
+        for k, (r, b_) in zip([*KINDS, "ALL"], p_.map(one, [*KINDS, "ALL"])): R[k] = r; big += b_
     import zstandard; os.makedirs(D + "/marks", exist_ok=True); k_ = np.zeros((h, w), "u1")   # one value a node, packed as the map's own layers: which kind (0 none, 1 + its bit; of several the gravest), and pressed (1)
     for k in GRAVE[::-1]: k_[(F & bits(k)) != 0] = 1 + KINDS[k][0]
     z_ = lambda a: zstandard.ZstdCompressor(level=6, threads=min(NT, 8)).compress(a.tobytes()); open(D + "/marks/impossible.u8.zst", "wb").write(z_(k_)); open(D + "/marks/pressed.u8.zst", "wb").write(z_(((F & bits("PRESSED")) != 0).astype("u1"))); json.dump(dict(h=h, w=w, read="np.frombuffer(zstandard.ZstdDecompressor().decompress(open(F, 'rb').read(), max_output_size=h * w), 'u1').reshape(h, w)", impossible={str(1 + b): [n_, t_] for n_, (b, i, t_) in KINDS.items() if i}, pressed={"1": KINDS["PRESSED"][2]}), open(D + "/marks/marks.json", "w"), indent=1); del k_
