@@ -70,10 +70,16 @@ class Keep:
     def __init__(s, raw, H, W, SW): s.raw, s.H, s.W, s.sw, s.n = raw, H, W, SW, -(-W // SW); s.z = {}; s.hist = np.zeros(256, "i8"); s.V = np.zeros((H // 2, W // 2), "u1"); s.ex = ThreadPoolExecutor(8)
     def swath(s, k):
         import strippic as sp
-        f = f"{s.raw}/strip-{k * s.sw}-0-{s.H}-{s.sw}.u8"; m = np.fromfile(f, "u1").reshape(s.H, s.sw)[:, :s.W - k * s.sw]; x = k * s.sw // 2
+        if os.path.exists(q := f"{s.raw}/packed-{k:05d}"):   # packed by a program that has died since
+            b = open(q, "rb").read(); i = b.index(b"\n") + 1; J = json.loads(b[:i]); s.hist += np.array(J["hist"]); x = k * s.sw // 2
+            for r, l in zip(range(0, s.H, s.B), J["bytes"]): s.z[r, k] = b[i:i + l]; i += l
+            v = np.frombuffer(zs.ZstdDecompressor().decompress(b[i:], max_output_size=1 << 31), "u1").reshape(s.V.shape[0], -1); s.V[:, x:x + v.shape[1]] = v; return
+        h0 = s.hist.copy(); f = f"{s.raw}/strip-{k * s.sw}-0-{s.H}-{s.sw}.u8"; m = np.fromfile(f, "u1").reshape(s.H, s.sw)[:, :s.W - k * s.sw]; x = k * s.sw // 2
         def band(r): c = m[r:r + s.B]; h = np.bincount(c.ravel(), minlength=256); d = c[:c.shape[0] // 2 * 2, :c.shape[1] // 2 * 2]; v = sp.half(d, d > 0) if d.size else d; s.V[r // 2:r // 2 + v.shape[0], x:x + v.shape[1]] = v; return h, bytes(bytearray(zs.ZstdCompressor(3).compress(np.ascontiguousarray(s.L[c]))))   # (a copy of the right size: the packer cuts its 8 MB down where they lie, and the holes between them took 30 GB on a long strip)
         for r, (h, b) in zip(range(0, s.H, s.B), s.ex.map(band, range(0, s.H, s.B))): s.hist += h; s.z[r, k] = b
-        os.remove(f)
+        with open(q + ".t", "wb") as o:
+            z = [s.z[r, k] for r in range(0, s.H, s.B)]; o.write(json.dumps(dict(hist=(s.hist - h0).tolist(), bytes=[len(b) for b in z])).encode() + b"\n"); [o.write(b) for b in z]; o.write(zs.ZstdCompressor(1).compress(np.ascontiguousarray(s.V[:, x:x + s.sw // 2])))
+        os.replace(q + ".t", q); os.remove(f)
     def write(s, f):
         """a zstd frame for each band; -> [first row, rows, where it begins, its bytes]"""
         def one(r):
@@ -173,8 +179,9 @@ def main():
     H_ = px(h); W_ = px(w);   # (as flat2d counts them: 1833 x 8 x 9.362 / 9.362 is a hair under 14664 here)
     K = Keep(out + "/raw", H_, W_, SW)
     for k in range(n):
-        while not os.path.exists(f"{out}/raw/strip-{k * SW}-0-{H_}-{SW}.u8"):
-            if rd.poll() is not None and not os.path.exists(f"{out}/raw/strip-{k * SW}-0-{H_}-{SW}.u8"): break
+        there = lambda: os.path.exists(f"{out}/raw/strip-{k * SW}-0-{H_}-{SW}.u8") or os.path.exists(f"{out}/raw/packed-{k:05d}")
+        while not there():
+            if rd.poll() is not None and not there(): break
             time.sleep(.1)
         else: K.swath(k); tidy(k); continue
         rd.wait(); raise SystemExit(f"swath {k} is not there: " + open(out + "/read.log").read()[-500:])
