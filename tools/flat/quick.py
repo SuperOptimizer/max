@@ -1,7 +1,9 @@
-"""quick.py CKPT SURFACE OUT [--views 4] [--cols A:B] [--side auto|+n|-n] [--above Z] [--leave A:B,C:D] [--stage fetch|read] [--jobs N] [--lines 32] [--net-file NAME]     a whole laid strip read with our own small ink net (docs/flat-ink.md), straight from the scan.
+"""quick.py CKPT SURFACE OUT [--views 4] [--cols A:B] [--side auto|+n|-n] [--above Z] [--leave A:B,C:D] [--stage fetch|read] [--jobs N] [--lines 32] [--net-file NAME] [--strip FILE] [--reader PID]     a whole laid strip read with our own small ink net (docs/flat-ink.md), straight from the scan.
 CKPT: the net (.nwc). SURFACE: the unwrap's public folder, PHercNNNN/segments/UNWRAP (its map/unroll.map.* and strip.json are read), or a folder here with GRID.xyz.f4, .g.u8, .grit.u8, .txt (tools/bench/p3/mappack.py unpack) and strip.json.
 --cols: only so many cm along the strip, from the core. --side: which side of the strip the written face looks to (auto: strip.json's "core"). --above: only ground from this height of the scan on (a prize papyrus' part above the bar; its maps must be called RESERVED).
 OUT/map.u8.zst: a byte a pixel of 9.362 um, 0 not read, else p = (value - 1) / 252 in 64 steps (load() below reads it), row 0 the strip's upper edge as the surface has it, column 0 at the core; OUT/map.json: size, net, scan; OUT/overview.jpg, OUT/pictures: 50 cm each, as the readers' pictures; OUT/times.txt.
+--reader PID: `flat2d whole` still runs on OUT and only this program has died: go on with it (OUT/plan must be whole).
+--strip: a strip.json from here, for an older strip whose folder has none (scan, um, core, z_along_rows).
 --leave: centimetres from the core that are left out over the whole height, as if nothing were there (ground kept as a last test).
 --stage fetch: only bring the nodes and the scan's chunks (to run ahead of the card); --stage read: the rest.
 Its maps are its own: never blended with V3, V4 and Studio or with V5, never labels, never in their place.
@@ -30,14 +32,15 @@ def grid(u, G, ex):
     M.flush(); return hh, w
 class Chunks:
     """the scan's packed chunks as files d/c/Z/Y/X, each fetched once; what lies between two that are asked for is kept too"""
-    def __init__(s, u, d, lines): s.u, s.d = u, d; s.sh, s.n, s.N = ct.meta(u, d); assert s.n == 128, "chunks of 128 are read"; s.x = {}; s.have = set(); s.mu = threading.Lock(); s.ex = ThreadPoolExecutor(lines); s.ix = ThreadPoolExecutor(lines)
+    def __init__(s, u, d, lines): s.u, s.d = u, d; s.sh, s.n, s.N = ct.meta(u, d); assert s.n == 128, "chunks of 128 are read"; s.x = {}; s.have = set(); s.mu = threading.Lock(); i = max(1, lines // 4); s.ex = ThreadPoolExecutor(max(1, lines - i)); s.ix = ThreadPoolExecutor(i)   # (lines: connections in all; a server that is slow under many is everybody's)
     def index(s, k):
         with s.mu:
             if k not in s.x: s.x[k] = s.ix.submit(lambda: ct.fetch(s.u + "/c/%d/%d/%d" % k, f"-{s.N ** 3 * 16 + 4}", s.N ** 3 * 16 + 4))
             return s.x[k]
     def one(s, k, g):
+        if all(os.path.exists(f"{s.d}/c/%d/%d/%d" % c) for *_, c in g): return   # (another program fetches into the same folder)
         a, e = g[0][0], g[-1][0] + g[-1][1]; b = ct.fetch(s.u + "/c/%d/%d/%d" % k, f"{a}-{e - 1}", e - a)
-        for o, l, c in g: f = f"{s.d}/c/%d/%d/%d" % c; os.makedirs(os.path.dirname(f), exist_ok=True); open(f + ".t", "wb").write(b[o - a:o - a + l]); os.replace(f + ".t", f)
+        for o, l, c in g: f = f"{s.d}/c/%d/%d/%d" % c; os.makedirs(os.path.dirname(f), exist_ok=True); t = f"{f}.{os.getpid()}"; open(t, "wb").write(b[o - a:o - a + l]); os.replace(t, f)
     def ask(s, K):
         """futures for the chunks K [n, 3] that are not there yet"""
         S = {}
@@ -52,12 +55,12 @@ class Chunks:
             I = np.frombuffer(b[:-4], "<u8").reshape(-1, 2); L = sorted((int(o), int(l), tuple(k[i] * s.N + int(v) for i, v in enumerate(np.unravel_index(j, (s.N,) * 3)))) for j, (o, l) in enumerate(I) if o != 2 ** 64 - 1); g = []; gap = []
             for r in L:
                 if r[2] in S[k]:
-                    if g and r[0] + r[1] - g[0][0] < 1 << 22: s.have.update(v[2] for v in gap); g += gap + [r]
+                    if g and r[0] + r[1] - g[0][0] < 1 << 23: g += [v for v in gap if v[2] not in s.have] + [r]; s.have.update(v[2] for v in gap)
                     else:
                         if g: F.append(s.ex.submit(s.one, k, g))
                         g = [r]
                     gap = []
-                elif g and r[2] not in s.have and sum(v[1] for v in gap) + r[1] < 1 << 17: gap.append(r)
+                elif g and sum(v[1] for v in gap) + r[1] < 1 << 20: gap.append(r)   # (a request waits a second for its first byte, as long as a megabyte takes; most of what lies between is needed later)
                 elif g: F.append(s.ex.submit(s.one, k, g)); g = []; gap = []
             if g: F.append(s.ex.submit(s.one, k, g))
         return F
@@ -68,12 +71,15 @@ class Keep:
     def swath(s, k):
         import strippic as sp
         f = f"{s.raw}/strip-{k * s.sw}-0-{s.H}-{s.sw}.u8"; m = np.fromfile(f, "u1").reshape(s.H, s.sw)[:, :s.W - k * s.sw]; x = k * s.sw // 2
-        def band(r): c = m[r:r + s.B]; h = np.bincount(c.ravel(), minlength=256); d = c[:c.shape[0] // 2 * 2, :c.shape[1] // 2 * 2]; v = sp.half(d, d > 0) if d.size else d; s.V[r // 2:r // 2 + v.shape[0], x:x + v.shape[1]] = v; return h, zs.ZstdCompressor(3).compress(np.ascontiguousarray(s.L[c]))
+        def band(r): c = m[r:r + s.B]; h = np.bincount(c.ravel(), minlength=256); d = c[:c.shape[0] // 2 * 2, :c.shape[1] // 2 * 2]; v = sp.half(d, d > 0) if d.size else d; s.V[r // 2:r // 2 + v.shape[0], x:x + v.shape[1]] = v; return h, bytes(bytearray(zs.ZstdCompressor(3).compress(np.ascontiguousarray(s.L[c]))))   # (a copy of the right size: the packer cuts its 8 MB down where they lie, and the holes between them took 30 GB on a long strip)
         for r, (h, b) in zip(range(0, s.H, s.B), s.ex.map(band, range(0, s.H, s.B))): s.hist += h; s.z[r, k] = b
         os.remove(f)
     def write(s, f):
         """a zstd frame for each band; -> [first row, rows, where it begins, its bytes]"""
-        def one(r): c = min(s.B, s.H - r); return zs.ZstdCompressor(9).compress(np.concatenate([np.frombuffer(zs.ZstdDecompressor().decompress(s.z.pop((r, k)), max_output_size=1 << 31), "u1").reshape(c, -1) for k in range(s.n)], 1))
+        def one(r):
+            c = min(s.B, s.H - r); o = np.empty((c, s.W), "u1")   # (each piece straight into its place: six bands at a time of 1.1 GB each on a long strip)
+            for k in range(s.n): o[:, k * s.sw:(k + 1) * s.sw] = np.frombuffer(zs.ZstdDecompressor().decompress(s.z.pop((r, k)), max_output_size=1 << 31), "u1").reshape(c, -1)
+            return zs.ZstdCompressor(9).compress(o)
         F = []; at = 0
         with open(f + ".t", "wb") as o, ThreadPoolExecutor(6) as e:
             for r, b in zip(range(0, s.H, s.B), e.map(one, range(0, s.H, s.B))): o.write(b); F.append([r, min(s.B, s.H - r), at, len(b)]); at += len(b)
@@ -89,7 +95,7 @@ def pictures(V, S, out):
     import strippic as sp; from PIL import Image
     os.makedirs(out + "/pictures", exist_ok=True); cm = UM * 2e-4; w = V.shape[1]; say = {"falling": "falls", "rising": "grows"}.get(S.get("z_along_rows"), ""); foot = "The side that faces the core, seen from the core (no mirror image)" + (f"; z {say} downwards" if say else "") + f". {NAME}, a quick look"
     def one(i): b = w - round(49 * i / cm); a = max(0, b - round(50 / cm)); v = V[:, a:b]; (v > 0).any() and sp.frame(np.ascontiguousarray(sp.soft(v)[:, ::-1]), a * cm, b * cm, 1.0, True, foot=foot).save(f"{out}/pictures/ink-{i:03d}.jpg", quality=85)
-    with ThreadPoolExecutor(6) as x: list(x.map(one, range(int(np.ceil(w * cm / 49)))))
+    with ThreadPoolExecutor(max(1, min(6, int(1.2e9 / (V.shape[0] * 50 / cm))))) as x: list(x.map(one, range(int(np.ceil(w * cm / 49)))))   # (a high strip's pictures take 3 GB each)
     book(V, out)
 def book(V, out, k=9, wide=7800):
     """overview.jpg: the whole strip at 169 um a pixel in lines under one another, to be read like a book: the outer end at the top left, the core at the bottom right"""
@@ -99,14 +105,23 @@ def book(V, out, k=9, wide=7800):
     G = sp.soft(np.array(G))[:, ::-1]; n = max(1, -(-G.shape[1] // wide)); O = np.full((n * (G.shape[0] + 24) - 24, min(wide, G.shape[1])), 255, "u1")
     for i in range(n): g = G[:, i * wide:(i + 1) * wide]; O[i * (G.shape[0] + 24):][:G.shape[0], :g.shape[1]] = g
     Image.fromarray(O).save(out + "/overview.jpg", quality=88)
+class Running:   # a program that was begun by another: poll and wait as subprocess has them (0: one that has ended well)
+    def __init__(s, pid): s.pid = pid
+    def poll(s):
+        if not s.pid: return 0
+        try: return 0 if open(f"/proc/{s.pid}/stat").read().rsplit(")", 1)[1].split()[0] == "Z" else None
+        except OSError: return 0
+    def wait(s):
+        while s.poll() is None: time.sleep(.2)
+        return 0
 def main():
     a = sys.argv[1:]; opt = {}
     while any(v.startswith("--") for v in a): i = next(i for i, v in enumerate(a) if v.startswith("--")); opt[a[i][2:]] = a[i + 1]; del a[i:i + 2]
-    ck, sf, out = a; hop = int(opt.get("hop", "256" if opt.get("views", "4") == "4" else "128")); SW = 8192 // hop * hop; out = os.path.abspath(out); J = int(opt.get("jobs", os.cpu_count() or 8)); t0 = time.time(); os.makedirs(out + "/raw", exist_ok=True); say = lambda *v: print(f"{time.time() - t0:7.1f} s ", *v, flush=True); [os.remove(f) for f in glob.glob(out + "/raw/*")]
+    ck, sf, out = a; hop = int(opt.get("hop", "256" if opt.get("views", "4") == "4" else "128")); SW = 8192 // hop * hop; out = os.path.abspath(out); J = int(opt.get("jobs", os.cpu_count() or 8)); t0 = time.time(); os.makedirs(out + "/raw", exist_ok=True); say = lambda *v: print(f"{time.time() - t0:7.1f} s ", *v, flush=True); "reader" in opt or [os.remove(f) for f in glob.glob(out + "/raw/*")]
     if os.path.isdir(sf): S = json.load(open(sf + "/strip.json")); G = glob.glob(sf + "/*.xyz.f4")[0][:-7]; h, w = map(int, open(G + ".txt").read().split()[:2])
     else:
         sf = ct.ASH + sf.rstrip("/").replace(ct.ASH, ""); G = out + "/grid"
-        if not os.path.exists(out + "/strip.json"): b = ct.fetch(sf + "/strip.json"); grid(sf, G, ("g", "grit")); open(out + "/strip.json", "wb").write(b)
+        if not os.path.exists(out + "/strip.json"): b = open(opt["strip"], "rb").read() if "strip" in opt else ct.fetch(sf + "/strip.json"); grid(sf, G, ("g", "grit")); open(out + "/strip.json", "wb").write(b)
         S = json.load(open(out + "/strip.json")); h, w = map(int, open(G + ".txt").read().split()[:2])
     um = float(S["um"]); nd = 8; left = [[float(c) for c in v.split(":")] for v in opt.get("leave", "").split(",") if v]
     if left:
@@ -117,9 +132,9 @@ def main():
     if "cols" in opt:   # (a part of the strip: its columns alone, as a strip of their own)
         c = [max(0, min(w, round(float(v) * 1e4 / (nd * um)))) for v in opt["cols"].split(":")]; W = w; g = out + "/part"; np.memmap(G + ".xyz.f4", "f4", "r", shape=(h, W, 3))[:, c[0]:c[1]].tofile(g + ".xyz.f4"); [np.memmap(f"{G}.{e}.u8", "u1", "r", shape=(h, W))[:, c[0]:c[1]].tofile(f"{g}.{e}.u8") for e in ("g", "grit") if os.path.exists(f"{G}.{e}.u8")]; w = c[1] - c[0]; open(g + ".txt", "w").write(f"{h} {w}\n"); G = g
     ctd = opt.get("ct", out + "/ct"); C = Chunks(u, ctd, int(opt.get("lines", "32"))); A = ["--shape", ",".join(map(str, C.sh)), "--um", str(um), "--core", side, "--strip", str(SW), "--jobs", str(min(J, 64)), *(["--zmin", opt["above"]] if "above" in opt else [])]; say(f"nodes {h} x {w}, scan {C.sh}, {um} um, face to {side}")
-    px = lambda k: int((k - 1) * nd * um / UM + 1e-6) + 1; n = -(-px(w) // SW); pl = subprocess.Popen([F2, "plan", G, out + "/plan", *A], stdout=subprocess.DEVNULL); rd = subprocess.Popen(["true"] if opt.get("stage") == "fetch" else [F2, "whole", ck, G, out + "/raw", "--net", NET, "--logit", "1", "--views", opt.get("views", "4"), "--ct", ctd, "--batch", opt.get("batch", "32"), "--hop", str(hop), *A], stdout=open(out + "/read.log", "w"), stderr=subprocess.STDOUT)
+    px = lambda k: int((k - 1) * nd * um / UM + 1e-6) + 1; n = -(-px(w) // SW); att = "reader" in opt; pl = Running(0) if att else subprocess.Popen([F2, "plan", G, out + "/plan", *A], stdout=subprocess.DEVNULL); rd = Running(int(opt["reader"])) if att else subprocess.Popen(["true"] if opt.get("stage") == "fetch" else [F2, "whole", ck, G, out + "/raw", "--net", NET, "--logit", "1", "--views", opt.get("views", "4"), "--ct", ctd, "--batch", opt.get("batch", "32"), "--hop", str(hop), *A], stdout=open(out + "/read.log", "w"), stderr=subprocess.STDOUT)
     while not os.path.exists(out + "/plan") and pl.poll() is None: time.sleep(.05)
-    p = open(out + "/plan", "rb"); Q = []
+    p = open(out + "/plan", "rb"); Q = []; P = []; T1 = []
     def need(m):
         b = b""
         while len(b) < m:
@@ -128,17 +143,32 @@ def main():
                 if pl.poll() not in (None, 0): raise SystemExit("flat2d plan failed")
                 time.sleep(.02)
         return b
+    def stops(f):   # what a thread cannot do ends the reader too
+        try: f()
+        except BaseException as e: print("fetching failed:", e, flush=True); T1.append(None); open(out + "/raw/stop", "w").close()
+    def ask():
+        for k in range(n): m = struct.unpack("<i", need(4))[0]; K = np.frombuffer(need(12 * m), "<i4").reshape(-1, 3); P.append(K); Q.append(C.ask(K))
+        pl.wait()
     def wait():   # a swath is told ready when all it asked for, and all before it, is there
-        try:
-            for k in range(n):
-                while len(Q) <= k: time.sleep(.01)
-                for f in Q[k]: f.result()
-                Q[k] = None; open(f"{out}/raw/go-{k:05d}", "w").close()
-        except BaseException as e: print("fetching failed:", e, flush=True); open(out + "/raw/stop", "w").close()
-    th = threading.Thread(target=wait); th.start(); tot = 0
-    for k in range(n): m = struct.unpack("<i", need(4))[0]; K = np.frombuffer(need(12 * m), "<i4").reshape(-1, 3); Q.append(C.ask(K)); tot += m
-    pl.wait(); th.join(); t1 = time.time(); say(f"scan fetched: {len(C.have)} chunks, {ct.GOT[1] / 1e9:.2f} GB with the nodes")
-    if opt.get("stage") == "fetch": json.dump([t1 - t0, ct.GOT[1]], open(out + "/fetched", "w")); return
+        for k in range(n):
+            while len(Q) <= k and not T1: time.sleep(.01)
+            for f in Q[k]: f.result()
+            Q[k] = None; open(f"{out}/raw/go-{k:05d}", "w").close()
+        T1.append(time.time()); say(f"scan fetched: {len(C.have)} chunks, {ct.GOT[1] / 1e9:.2f} GB with the nodes")
+    th = [threading.Thread(target=stops, args=(f,)) for f in (ask, wait)]; [t.start() for t in th]
+    if opt.get("stage") == "fetch":
+        [t.join() for t in th]
+        if T1[0] is None: raise SystemExit("not fetched")
+        json.dump([T1[0] - t0, ct.GOT[1]], open(out + "/fetched", "w")); return
+    used = [None, 0]
+    def tidy(k):   # the chunks that no later swath needs go when the disk fills up: a long strip's scan and its unpacked swaths do not fit on it together
+        if "ct" in opt or opt.get("keep") == "1" or len(P) < n or shutil.disk_usage(out).free > 3e10: return
+        if used[0] is None: A = np.concatenate(P); u, i = np.unique(A[::-1], axis=0, return_index=True); used[0] = u, np.repeat(np.arange(n), [len(x) for x in P])[::-1][i]
+        u, last = used[0]
+        for c in u[(last >= used[1]) & (last <= k)].tolist():
+            f = f"{ctd}/c/%d/%d/%d" % tuple(c)
+            if os.path.exists(f): os.remove(f)
+        used[1] = k + 1
     b0 = json.load(open(out + "/fetched")) if os.path.exists(out + "/fetched") else [0, 0]; ct.GOT[1] += b0[1]
     H_ = px(h); W_ = px(w);   # (as flat2d counts them: 1833 x 8 x 9.362 / 9.362 is a hair under 14664 here)
     K = Keep(out + "/raw", H_, W_, SW)
@@ -146,10 +176,10 @@ def main():
         while not os.path.exists(f"{out}/raw/strip-{k * SW}-0-{H_}-{SW}.u8"):
             if rd.poll() is not None and not os.path.exists(f"{out}/raw/strip-{k * SW}-0-{H_}-{SW}.u8"): break
             time.sleep(.1)
-        else: K.swath(k); continue
+        else: K.swath(k); tidy(k); continue
         rd.wait(); raise SystemExit(f"swath {k} is not there: " + open(out + "/read.log").read()[-500:])
     if rd.wait(): raise SystemExit("flat2d failed: " + open(out + "/read.log").read()[-500:])
-    t2 = time.time(); say(open(out + "/read.log").read().splitlines()[-1])
+    [t.join() for t in th]; t1 = T1[0]; t2 = time.time(); say(open(out + "/read.log").read().splitlines()[-1])
     zr = []; zz = np.memmap(G + ".xyz.f4", "f4", "r", shape=(h, w, 3))[::4, ::4, 0] * 2 - .5; zz = zz[(np.memmap(G + ".g.u8", "u1", "r", shape=(h, w))[::4, ::4] >= 2) & (zz >= float(opt.get("above", "-1")))]; zr = [round(float(zz.min())), round(float(zz.max()))] if zz.size else []
     px = int(K.hist[1:].sum()); c2 = px * (UM * 1e-4) ** 2; ink = float(K.hist[129:].sum()) / max(1, px); sha = hashlib.sha256(open(ck, "rb").read()).hexdigest()
     fr = K.write(out + "/map.u8.zst")

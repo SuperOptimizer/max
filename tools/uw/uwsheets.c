@@ -1091,9 +1091,16 @@ int cmd_solve(int argc, char **argv)
         fclose(f);
         for (int i = 0; i < n; i++) if (sl[i] < 0 || sl[i] > 4095) return fprintf(stderr, "uw solve: a place out of 0 .. 4095\n"), 1;
         int *t = xa(4 * (size_t)n), *Xt = xa(4 * (size_t)m);   /* what is off over a wide region first: the two coarsest graphs of all of it (cut()); sectors alone stay at several times their cost */
-        shrunk G[2] = {coarser(E, m, n, 0), coarser(E, m, n, 1)};
+        shrunk G[4] = {coarser(E, m, n, 0), coarser(E, m, n, 1)};
+        int took = 0;
         uw_par_on(2, 2, shrink_, G);
-        for (int l = 0; l < 2; l++) { memcpy(t, c, 4 * (size_t)n), memcpy(Xt, X, 4 * (size_t)m), st += solved(G + l, t, Xt, 0), dropped(G + l); const double c1 = cost(E, m, t), c0 = cost(E, m, c); printf("uw solve: coarse %d: %.6g -> %.6g (%.1f s)\n", l, c0, c1, now() - t0), fflush(stdout); if (c1 < c0) memcpy(c, t, 4 * (size_t)n), memcpy(X, Xt, 4 * (size_t)m); }
+        for (int l = 0; l < (took ? 2 : 4); l++) {   /* neither better: finer ones too. PHerc1542's slab -12 stayed at .0597 with sectors alone and comes to .0537 so (30 December 2026) */
+            if (l > 1) G[l] = coarser(E, m, n, l), shrink(G + l);
+            memcpy(t, c, 4 * (size_t)n), memcpy(Xt, X, 4 * (size_t)m), st += solved(G + l, t, Xt, 0), dropped(G + l);
+            const double c1 = cost(E, m, t), c0 = cost(E, m, c);
+            printf("uw solve: coarse %d: %.6g -> %.6g (%.1f s)\n", l, c0, c1, now() - t0), fflush(stdout);
+            if (c1 < c0) took = 1, memcpy(c, t, 4 * (size_t)n), memcpy(X, Xt, 4 * (size_t)m);
+        }
         free(t), free(Xt);
         for (const char *p = sect; p && *p; p = strchr(p, ','), p += !!p) if (atoi(p) > 1) st += sectors(E, m, n, sl, 4096, c, X, atoi(p) & ~1);
         free(sl);
