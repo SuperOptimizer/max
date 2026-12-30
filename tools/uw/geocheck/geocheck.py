@@ -24,11 +24,17 @@ def ask(u, h):   # each thread keeps its connection open: far from the store a n
         c.close(); TL.c = None
         if old and isinstance(e, (OSError, http.client.HTTPException)): return ask(u, h)   # (one that had lain idle: once more, on a new one)
         raise
+def pace(n):   # at most as many MB a second as the file LINE_FILE (/root/line.mbs) says, a number that may change while we run, for all programs of this machine that ask together, over ten seconds' mean: whoever has got n bytes waits here for its turn. No file: no bound (as tools/atlas/ct.py's)
+    try: r = max(.1, float(open(os.environ.get("LINE_FILE", "/root/line.mbs")).read())) * 1e6
+    except (OSError, ValueError): return
+    import fcntl
+    with open("/tmp/line.pace", "a+") as f: fcntl.flock(f, fcntl.LOCK_EX); f.seek(0); now = time.time(); t = max(float(f.read() or 0), now - 10) + n / r; f.seek(0); f.truncate(); f.write(repr(t))
+    if t > now: time.sleep(t - now)
 def get(u, r=None, n=8):
     for k in range(n):
         try:
             if "://" not in u: return open(u, "rb").read()
-            c, b = ask(u, {**UA, **({"Range": r} if r else {})})
+            c, b = ask(u, {**UA, **({"Range": r} if r else {})}); pace(len(b))
             if c in (200, 206): return b
             if c in (403, 404): return None
             if c in (301, 302, 303, 307, 308): return urllib.request.urlopen(urllib.request.Request(u, headers={**UA, **({"Range": r} if r else {})}), timeout=60).read()
