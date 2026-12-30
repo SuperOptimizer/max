@@ -16,6 +16,7 @@ with C.ThreadPoolExecutor(int(os.environ.get("GETS","2"))) as e: b=sum(e.map(get
 say(len(N),"maps, %.2f GB"%(b/1e9)); Y=sys.executable; S=json.load(open(f"new/{I}/d/strip.json")); M=H+"/max-wt/atlas/tools/atlas/"; R=bool(S.get("reserved")); rows=str(max(4,round(S["w"]*8*S["um"]*1e-4/125)))
 sys.path.insert(0,M); import fade; q=fade.main(D+"maps",D+"faded",J)   # (pieces that kept their rims are faded into their neighbours: no seams)
 if q: k=sum(bool(fade.cols(f)) for f in glob.glob(D+"maps/*.parquet")); a,b=fade.jumps(D+"maps"),fade.jumps(D+"faded"); os.rename(D+"maps",D+"maps-cut"); os.rename(D+"faded",D+"maps"); say(f"FADED {q[0]} pieces, {k} of {len(N)} files with rims; step at the joins (beside them) "+", ".join(f"{c[:2]} {a[c][0]:.2f} -> {b[c][0]:.2f} ({b[c][1]:.2f})" for c in b))
+if os.path.exists(D+"REGRADE"): import regrade; say("REGRADED: %.1f cm2 kept, %.1f cm2 cleared"%regrade.main(D+"maps",f"new/{I}/d/strip.json",f"new/{I}/s.g.u8",J))   # (read before the unwrap had passed its last check: ground marked there leaves the pictures)
 def run(*a): r=subprocess.run([Y,*a],capture_output=True,text=True); (r.returncode and sys.exit(r.stderr[-1500:])); say(r.stdout.strip().split("\n")[-1][:200])
 os.makedirs(D+"live/pictures",exist_ok=True); os.makedirs(D+"tmp",exist_ok=True)
 run(M+"strippic.py",D+"maps",f"new/{I}/d/strip.json",D+"live/pictures","--strips",f"new/{I}/strips.tsv","--tmp",D+"tmp","--jobs",str(J))

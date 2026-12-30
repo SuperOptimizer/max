@@ -12,4 +12,7 @@ def words(t,scroll):
         else:
             m=next((m for m in (re.search(e,t) for e in END) if m),None)
             if m: t=t[:m.end()]+f" {N} {x}"+t[m.end():]
+    if not re.search(r"\bno readings?\b",t):   # every other README says it too
+        m=next((m for m in (re.search(e,t) for e in END) if m),None)
+        if m: t=t[:m.end()]+f" {N}"+t[m.end():]
     return t

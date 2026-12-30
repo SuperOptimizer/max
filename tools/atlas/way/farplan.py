@@ -1,17 +1,17 @@
 """farplan.py ID STOP [--test]: way.py's first step (the map fetched and laid open, the plan, the box files) on a verified rented machine, so that neither the map (1 GB) nor the box files (.8 GB, half an hour of upload) go over the laptop's line; at home only the air threshold is measured, on 30 small pieces. 28 December 2026.
-way.py in ID STOP calls it while strips/FARPLAN is there. It ends as way.py does: "LISTED NAME.txt" and win/spot/in/NAME.txt. --test: nothing is sent up or listed; the results stay in strips/ID/fartest"""
+way.py in ID STOP calls it while strips/FARPLAN is there. It ends as way.py does: "LISTED NAME.txt" and win/spot/in/NAME.txt. strips/ID/AT names the machine where the map lies open already (early.py: a strip whose folder is not public yet). --test: nothing is sent up or listed; the results stay in strips/ID/fartest"""
 import sys,os,json,io,re,time,glob,shutil,tarfile,hashlib,subprocess,urllib.request,zstandard
 H=os.path.expanduser("~").replace(chr(92),"/"); T=H+"/max-wt/atlas/tools/atlas/"; TOP="https://dl.ash2txt.org/community-uploads/forrest/volcomp/"; say=lambda *a:print(time.strftime("%H:%M",time.gmtime()),*a,flush=True)
 def main(i,stop,test=False):
     os.chdir(H+"/inkgen/atlas"); sys.path[:0]=["strips",T+"way"]; import far,way; J=way.spec(i); D=f"strips/{i}/"; pr=H+"/ink/private/heldout-ink.tsv"; assert J["scroll"]!="PHerc1218","by hand"
-    m=far.ready(25); R=f"/root/a80a/plan/{i}"; HH=R+"/home-a80a"; A="inkgen/atlas/"; X="max-wt/atlas/tools/atlas/"; name=os.path.basename(H); b=io.BytesIO(); C=f"{TOP}{J['maps']}"
+    at=D+"AT"; m=[x for x in far.machines() if x[0]==open(at).read().strip()][0] if os.path.exists(at) else far.ready(25); R=f"/root/a80a/plan/{i}"; HH=R+"/home-a80a"; A="inkgen/atlas/"; X="max-wt/atlas/tools/atlas/"; name=os.path.basename(H); b=io.BytesIO(); C=f"{TOP}{J['maps']}"
     with zstandard.ZstdCompressor(level=9).stream_writer(b,closefd=False) as z, tarfile.open(fileobj=z,mode="w|") as t:
         def add(n,d,mode=0o644): q=tarfile.TarInfo(n); q.size=len(d); q.mode=mode; t.addfile(q,io.BytesIO(d))
-        for f in ("way/way.py","way/hand.py","way/slab.py","way/again.py","way/gaps.py","strip.py","patch.py","boxes.py","unmap.py","pub.py"): s=open(T+f,encoding="utf8").read(); assert name not in s,f; add(X+f,s.encode())
+        for f in ("way/way.py","way/words.py","way/hand.py","way/slab.py","way/again.py","way/gaps.py","strip.py","patch.py","boxes.py","unmap.py","pub.py"): s=open(T+f,encoding="utf8").read(); assert name not in s,f; add(X+f,s.encode())
         for f in ("win.py","pics.py","pdone.py","extra.json","lower.tpl","reserved.tpl","segL.tpl","segR.tpl"): s=open("strips/"+f,encoding="utf8").read(); assert name not in s,f; add(A+"strips/"+f,s.encode())
         [add("max-wt/atlas/data/"+f,open(H+"/max-wt/atlas/data/"+f,"rb").read()) for f in ("heldout-ink.tsv","drawn-judge.tsv")]; add("ink/tch/arm/slab-taught.tsv",open(H+"/ink/tch/arm/slab-taught.tsv","rb").read()); add("win/spot/in/.keep",b"")
         if os.path.exists(pr) and (P:=[l for l in open(pr,encoding="utf8").read().split("\n") if J["scroll"] in l.split("\t")[1:2]]): add("ink/private/heldout-ink.tsv",("\n".join(P)+"\n").encode())   # (this scroll's lines only)
-        for f in ("url.txt","TEAM.txt","SEEN.txt","WAIT","need.npz"): os.path.exists(D+f) and add(A+D+f,open(D+f,"rb").read())
+        for f in ("url.txt","TEAM.txt","SEEN.txt","WAIT","need.npz","side/never-train.tsv","side/flat-slips.tsv"): os.path.exists(D+f) and add(A+D+f,open(D+f,"rb").read())
         S={k:v for k,v in J.items() if k not in ("R","unwrap","name","maps","seg","nolabels") and not (test and k in ("air","cm2","price","holdbox","holdmm","slips","top"))}; (test or os.path.exists("strips/GAPS")) and S.setdefault("gaps",True); add(A+D+"spec.json",json.dumps(S).encode())
     far.put(m,HH,b.getvalue()); env=f"cd {HH}/{A} && HOME={HH} WAYPY=/root/a80a/v/bin/python OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH={HH}/{X} "
     sh=lambda c,**k: subprocess.run(far.ssh(m)+[c],capture_output=True,**({"stdin":subprocess.DEVNULL} if "input" not in k and "stdin" not in k else {}),**k)

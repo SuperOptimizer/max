@@ -9,9 +9,10 @@ def machines():
 def ready(gb,lay=0):   # the first of them that is ready and has the room (lay: more than that on the laying machines, whose disks the laying itself fills: one was full on 29 December 2026)
     say=lambda *a:print(time.strftime("%H:%M",time.gmtime()),*a,flush=True)
     def busy(m):   # load a core: the laying machines work for others too
-        try: w=subprocess.run(ssh(m)+["cut -d' ' -f1 /proc/loadavg; nproc"],capture_output=True,text=True,timeout=40).stdout.split(); return float(w[-2])/float(w[-1])
+        try: w=subprocess.run(ssh(m)+["cut -d' ' -f1 /proc/loadavg; nproc; ps ax -o comm | grep -c '^uwk'"],capture_output=True,text=True,timeout=40).stdout.split(); return float(w[-3])/float(w[-2])+5*(float(w[-1])>0)   # (a machine that counts turns comes last: PHerc0172's overview crawled on one, 30 December 2026)
         except Exception: return 9.
-    for m in sorted(machines(),key=lambda m:("max-spot-lay" not in m[0],busy(m) if "max-spot-lay" in m[0] else 0)):
+    on=open("strips/DRAW-ON").read().strip() if os.path.exists("strips/DRAW-ON") else "-"   # (the machine that whoever keeps them names for this work now)
+    for m in sorted(machines(),key=lambda m:(not m[0].startswith(on),"max-spot-lay" not in m[0],busy(m) if "max-spot-lay" in m[0] else 0)):
         r=subprocess.run(["sh","strips/upbox.sh",m[1],m[2],m[3]],capture_output=True,text=True,timeout=900)
         if "READY" not in r.stdout: say("not ready",m[0]); continue
         r=subprocess.run(ssh(m)+["df --output=avail -BG /root | tail -1; nproc; /root/a80a/v/bin/pip -q install pillow scipy 2>&1 | tail -1"],capture_output=True,text=True,timeout=300); w=re.findall(r"\d+",r.stdout)
@@ -27,6 +28,7 @@ def pack(i):
         add(f"inkgen/atlas/new/{i}/d/strip.json",json.dumps(J).encode()); add(f"inkgen/atlas/new/{i}/strips.tsv",open(f"new/{i}/strips.tsv","rb").read()); add(f"inkgen/atlas/new/{i}/s.g.u8",open(f"new/{i}/s.g.u8","rb").read()); add(f"inkgen/atlas/strips/{i}/maps.txt",open(f"strips/{i}/maps.txt","rb").read())
         for f in ("win","whole8","grades","ovsend","fardraw","search1","rows","colsD"): s=fonts.sub(r"ImageFont.load_default(\1)",open(f"strips/{f}.py",encoding="utf8").read()).replace(H+"/inkgen/atlas","."); assert not re.search(os.path.basename(H)+"|C:/",s),f; add(f"inkgen/atlas/strips/{f}.py",s.encode())
         for f in ("strippic.py","pub.py","fade.py"): s=open(T+f,encoding="utf8").read(); assert os.path.basename(H) not in s,f; add("max-wt/atlas/tools/atlas/"+f,s.encode())
+        if os.path.exists(f"strips/{i}/REGRADE"): add(f"inkgen/atlas/strips/{i}/REGRADE",b"read before the unwrap's last check\n"); add("max-wt/atlas/tools/atlas/regrade.py",open(T+"way/regrade.py","rb").read().replace(b"\r",b""))   # early.py
     return b.getvalue(),J
 def main(i,only=False):
     sys.path.insert(0,T+"way"); import way; S=way.spec(i); n=len(open(f"strips/{i}/maps.txt").read().split()); b,J=pack(i); R=f"/root/a80a/far/{i}"; say=lambda *a:print(time.strftime("%H:%M",time.gmtime()),*a,flush=True)
@@ -45,7 +47,7 @@ def main(i,only=False):
     for d,f in (("live",S["maps"]),("seg",S["seg"])) if not only else ():
         with open(H+"/ash2txt","rb") as k: r=subprocess.run(ssh(m)+[env+f"{R}/max-wt/atlas/tools/atlas/pub.py strips/{i}/up/{d} {f} -n 2 --readall"],stdin=k,capture_output=True,text=True)
         l=(r.stdout.strip().split("\n") or [""])[-1]; say(l[-300:]); assert r.returncode==0 and l.startswith("PUBLISHED") and " 0 faults" in l,"not all pictures are up"
-    k=[int(x) for x in re.findall(r"DRAWN (\d+) pictures"," ".join(o))][0]; only or json.dump(dict(pictures=k,maps=n,rims=int(([0]+re.findall(r"FADED \d+ pieces, (\d+) of"," ".join(o)))[-1]),machine=m[0],when=time.strftime("%d %H:%M UTC",time.gmtime())),open(f"strips/{i}/far.json","w"))
+    k=[int(x) for x in re.findall(r"DRAWN (\d+) pictures"," ".join(o))][0]; only or json.dump(dict(pictures=k,maps=n,rims=int(([0]+re.findall(r"FADED \d+ pieces, (\d+) of"," ".join(o)))[-1]),regraded=[float(v) for v in re.findall(r"REGRADED: ([\d.]+) cm2 kept, ([\d.]+)"," ".join(o))[-1]] if os.path.exists(f"strips/{i}/REGRADE") else None,machine=m[0],when=time.strftime("%d %H:%M UTC",time.gmtime())),open(f"strips/{i}/far.json","w"))
     if not J.get("reserved"):   # the search for even rows and shapes, a help for the eye (search1.py): a fault in it stops nothing
         r=subprocess.run(ssh(m)+["/root/a80a/v/bin/pip -q install scipy 2>&1 | tail -1; "+env+f"strips/search1.py {i} 12"],stdin=subprocess.DEVNULL,capture_output=True,text=True); say((r.stdout or r.stderr).strip()[-1500:])
         for f in ("search-rows.tsv","search-shapes.tsv"):
