@@ -33,12 +33,17 @@ def main(i,only=False):
     m=ready(12,30)
     say(i,n,"maps over",m[0],"; %.1f MB sent"%(len(b)/1e6)); put(m,R,b)
     env=f"cd {R}/inkgen/atlas && HOME={R} OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 nice -n 19 /root/a80a/v/bin/python -u "
-    p=subprocess.Popen(ssh(m)+[env+f"strips/fardraw.py {i} {TOP}{S['maps']} 8"],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); o=[]
+    subprocess.run(ssh(m)+[f"cat > {R}/inkgen/atlas/strips/farget.py"],input=open("strips/farget.py","rb").read().replace(b"\r",b""),capture_output=True)
+    try: import farstore; farstore.fill(i,m,R,ssh,say)   # the maps come from the store (30 December 2026): ash2txt is asked only for what is missing, over at most strips/DRAW-N connections (8 at most, one drawing machine at a time; 2 when the server is slow)
+    except Exception as e: say("not from the store:",type(e).__name__)
+    try: g=max(1,min(8,int(open("strips/DRAW-N").read())))
+    except (OSError,ValueError): g=2
+    p=subprocess.Popen(ssh(m)+[env.replace("OPENBLAS_NUM_THREADS=1",f"OPENBLAS_NUM_THREADS=1 GETS={g}")+f"strips/fardraw.py {i} {TOP}{S['maps']} 8"],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); o=[]
     for l in p.stdout: o.append(l); say(l.rstrip()[:300])
     assert p.wait()==0 and any(" DRAWN " in l for l in o),"not drawn"
     g=subprocess.run(ssh(m)+[f"cat {R}/inkgen/atlas/strips/{i}/overview-send.jpg"],stdin=subprocess.DEVNULL,capture_output=True).stdout; assert g[:2]==b"\xff\xd8" and g[-2:]==b"\xff\xd9","the small overview did not come whole"; open(f"strips/{i}/overview-send.jpg","wb").write(g); say("overview-send.jpg",len(g)//1000,"kB")
     for d,f in (("live",S["maps"]),("seg",S["seg"])) if not only else ():
-        with open(H+"/ash2txt","rb") as k: r=subprocess.run(ssh(m)+[env+f"{R}/max-wt/atlas/tools/atlas/pub.py strips/{i}/up/{d} {f} -n 6 --readall"],stdin=k,capture_output=True,text=True)
+        with open(H+"/ash2txt","rb") as k: r=subprocess.run(ssh(m)+[env+f"{R}/max-wt/atlas/tools/atlas/pub.py strips/{i}/up/{d} {f} -n 2 --readall"],stdin=k,capture_output=True,text=True)
         l=(r.stdout.strip().split("\n") or [""])[-1]; say(l[-300:]); assert r.returncode==0 and l.startswith("PUBLISHED") and " 0 faults" in l,"not all pictures are up"
     k=[int(x) for x in re.findall(r"DRAWN (\d+) pictures"," ".join(o))][0]; only or json.dump(dict(pictures=k,maps=n,rims=int(([0]+re.findall(r"FADED \d+ pieces, (\d+) of"," ".join(o)))[-1]),machine=m[0],when=time.strftime("%d %H:%M UTC",time.gmtime())),open(f"strips/{i}/far.json","w"))
     if not J.get("reserved"):   # the search for even rows and shapes, a help for the eye (search1.py): a fault in it stops nothing
