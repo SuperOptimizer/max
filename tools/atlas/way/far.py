@@ -1,6 +1,6 @@
 """far.py ID [--draw-only]: the pictures of a strip whose maps are all public, drawn and sent to ash2txt by a verified rented machine; over the laptop's line go only the plan, the unwrap's grades and the small overview for sending (strips/ID/overview-send.jpg). 28 December 2026.
 The machine: win/spot/verified.tsv, laying machines first, 12 GB free. The login goes over ssh's stdin into pub.py's memory. strips/ID/far.json says that it is done (autoup.py then sends boxes.csv and the last README)"""
-import sys,os,json,io,re,time,glob,tarfile,subprocess,zstandard
+import threading,sys,os,json,io,re,time,glob,tarfile,subprocess,zstandard
 H=os.path.expanduser("~").replace(chr(92),"/"); os.chdir(H+"/inkgen/atlas"); T=H+"/max-wt/atlas/tools/atlas/"; TOP="https://dl.ash2txt.org/community-uploads/forrest/volcomp/"; NOT=("wind24","dense1","ink7","1218","0211","max-spot-lay4")   # (lay4: only for counting, its line is slow)
 def ssh(m): return ["ssh","-p",m[3],"-i",H+"/.ssh/id_ed25519","-o","BatchMode=yes","-o","StrictHostKeyChecking=yes","-o","HostKeyAlias="+m[1],"-o",f"UserKnownHostsFile={H}/win/spot/known-{m[1]}","-o","ServerAliveInterval=20","-o","ConnectTimeout=20","root@"+m[2]]
 def machines():
@@ -13,6 +13,7 @@ def ready(gb,lay=0):   # the first of them that is ready and has the room (lay: 
         except Exception: return 9.
     on=open("strips/DRAW-ON").read().strip() if os.path.exists("strips/DRAW-ON") else "-"   # (the machine that whoever keeps them names for this work now)
     for m in sorted(machines(),key=lambda m:(not m[0].startswith(on),"max-spot-lay" not in m[0],busy(m) if "max-spot-lay" in m[0] else 0)):
+        if on!="-" and not m[0].startswith(on): continue   # (that one only: the others lay and move)
         r=subprocess.run(["sh","strips/upbox.sh",m[1],m[2],m[3]],capture_output=True,text=True,timeout=900)
         if "READY" not in r.stdout: say("not ready",m[0]); continue
         r=subprocess.run(ssh(m)+["df --output=avail -BG /root | tail -1; nproc; /root/a80a/v/bin/pip -q install pillow scipy 2>&1 | tail -1"],capture_output=True,text=True,timeout=300); w=re.findall(r"\d+",r.stdout)
@@ -32,18 +33,46 @@ def pack(i):
     return b.getvalue(),J
 def main(i,only=False):
     sys.path.insert(0,T+"way"); import way; S=way.spec(i); n=len(open(f"strips/{i}/maps.txt").read().split()); b,J=pack(i); R=f"/root/a80a/far/{i}"; say=lambda *a:print(time.strftime("%H:%M",time.gmtime()),*a,flush=True)
-    m=ready(12,30)
-    say(i,n,"maps over",m[0],"; %.1f MB sent"%(len(b)/1e6)); put(m,R,b)
+    T0=time.time()
+    if os.path.exists("strips/PICS-WAIT"): say(i,"the pictures wait: strips/PICS-WAIT")   # (30 December 2026)
+    while os.path.exists("strips/PICS-WAIT"): time.sleep(30)
+    MARK=f"strips/{i}/drawn.json"; K=json.load(open(MARK)) if os.path.exists(MARK) else {}; m=next((x for x in machines() if x[0]==K.get("m")),None); o=[]
+    if m:   # (30 December 2026: a line that breaks after the drawing costs no second drawing)
+        r=subprocess.run(ssh(m)+[f"ls {R}/inkgen/atlas/strips/{i}/up/seg | wc -l"],stdin=subprocess.DEVNULL,capture_output=True,text=True).stdout.split()
+        if r[-1:]==[str(K["files"])]: o=K["lines"]; say(i,"is drawn already on",m[0])
+    m=m if o else ready(12,30)
     env=f"cd {R}/inkgen/atlas && HOME={R} OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 nice -n 19 /root/a80a/v/bin/python -u "
-    subprocess.run(ssh(m)+[f"cat > {R}/inkgen/atlas/strips/farget.py"],input=open("strips/farget.py","rb").read().replace(b"\r",b""),capture_output=True)
-    try: import farstore; farstore.fill(i,m,R,ssh,say)   # the maps come from the store (30 December 2026): ash2txt is asked only for what is missing, over at most strips/DRAW-N connections (8 at most, one drawing machine at a time; 2 when the server is slow)
-    except Exception as e: say("not from the store:",type(e).__name__)
-    try: g=max(1,min(8,int(open("strips/DRAW-N").read())))
-    except (OSError,ValueError): g=2
-    p=subprocess.Popen(ssh(m)+[env.replace("OPENBLAS_NUM_THREADS=1",f"OPENBLAS_NUM_THREADS=1 GETS={g}")+f"strips/fardraw.py {i} {TOP}{S['maps']} 8"],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); o=[]
-    for l in p.stdout: o.append(l); say(l.rstrip()[:300])
-    assert p.wait()==0 and any(" DRAWN " in l for l in o),"not drawn"
-    g=subprocess.run(ssh(m)+[f"cat {R}/inkgen/atlas/strips/{i}/overview-send.jpg"],stdin=subprocess.DEVNULL,capture_output=True).stdout; assert g[:2]==b"\xff\xd8" and g[-2:]==b"\xff\xd9","the small overview did not come whole"; open(f"strips/{i}/overview-send.jpg","wb").write(g); say("overview-send.jpg",len(g)//1000,"kB")
+    def home():   # the small overview, for sending
+        for t in range(4):
+            g=subprocess.run(ssh(m)+[f"cat {R}/inkgen/atlas/strips/{i}/overview-send.jpg"],stdin=subprocess.DEVNULL,capture_output=True).stdout
+            if g[:2]==b"\xff\xd8" and g[-2:]==b"\xff\xd9": open(f"strips/{i}/overview-send.jpg","wb").write(g); say("overview-send.jpg",len(g)//1000,"kB"); return True
+            time.sleep(10*t)
+        say("the small overview did not come whole"); return False
+    if not o:
+        say(i,n,"maps over",m[0],"; %.1f MB sent"%(len(b)/1e6)); put(m,R,b)
+        subprocess.run(ssh(m)+[f"cat > {R}/inkgen/atlas/strips/farget.py"],input=open("strips/farget.py","rb").read().replace(b"\r",b""),capture_output=True)
+        try: import farstore; farstore.fill(i,m,R,ssh,say)   # the maps come from the store (30 December 2026): ash2txt is asked only for what is missing, over at most strips/DRAW-N connections (8 at most, one drawing machine at a time; 2 when the server is slow)
+        except Exception as e: say("not from the store:",type(e).__name__)
+        try: g=max(1,min(8,int(open("strips/DRAW-N").read())))
+        except (OSError,ValueError): g=2
+        try: W=max(2,min(22,int(open("strips/DRAW-JOBS").read())))   # processes
+        except (OSError,ValueError): W=8
+        def first():   # the overview comes home and goes up while the pictures are still being drawn
+            try:
+                home()
+                for d,f in (("live",S["maps"]),("seg",S["seg"]))[1 if S["R"] else 0:] if not only else ():   # (pub.py wants a file with -RESERVED- in a reserved folder of representations: there it comes with the pictures)
+                    with open(H+"/ash2txt","rb") as k: r=subprocess.run(ssh(m)+[env+f"{R}/max-wt/atlas/tools/atlas/pub.py strips/{i}/first/{d} {f} -n 1 --readall"],stdin=k,capture_output=True,text=True)
+                    say("OVERVIEW UP:",(r.stdout.strip().split("\n") or [""])[-1][-250:])
+            except Exception as e: say("the overview comes with the others:",type(e).__name__)
+        ov=None
+        p=subprocess.Popen(ssh(m)+[env.replace("OPENBLAS_NUM_THREADS=1",f"OPENBLAS_NUM_THREADS=1 GETS={g}")+f"strips/fardraw.py {i} {TOP}{S['maps']} {W}"],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); o=[]
+        for l in p.stdout:
+            o.append(l); say(l.rstrip()[:300])
+            if l.split()[1:2]==["OVERVIEW"]: ov=threading.Thread(target=first); ov.start()
+        ov and ov.join()
+        assert p.wait()==0 and any(" DRAWN " in l for l in o),"not drawn"
+        json.dump(dict(m=m[0],files=int(re.findall(r"DRAWN (\d+) pictures"," ".join(o))[0])+2,lines=[l for l in o if re.search(" (DRAWN|FADED|REGRADED:) ",l)]),open(MARK,"w"))
+    os.path.exists(f"strips/{i}/overview-send.jpg") and os.path.getmtime(f"strips/{i}/overview-send.jpg")>T0 or home()
     for d,f in (("live",S["maps"]),("seg",S["seg"])) if not only else ():
         with open(H+"/ash2txt","rb") as k: r=subprocess.run(ssh(m)+[env+f"{R}/max-wt/atlas/tools/atlas/pub.py strips/{i}/up/{d} {f} -n 2 --readall"],stdin=k,capture_output=True,text=True)
         l=(r.stdout.strip().split("\n") or [""])[-1]; say(l[-300:]); assert r.returncode==0 and l.startswith("PUBLISHED") and " 0 faults" in l,"not all pictures are up"
@@ -52,5 +81,5 @@ def main(i,only=False):
         r=subprocess.run(ssh(m)+["/root/a80a/v/bin/pip -q install scipy 2>&1 | tail -1; "+env+f"strips/search1.py {i} 12"],stdin=subprocess.DEVNULL,capture_output=True,text=True); say((r.stdout or r.stderr).strip()[-1500:])
         for f in ("search-rows.tsv","search-shapes.tsv"):
             g=subprocess.run(ssh(m)+[f"cat {R}/inkgen/atlas/strips/{i}/{f}"],stdin=subprocess.DEVNULL,capture_output=True); r.returncode==0 and g.returncode==0 and open(f"strips/{i}/{f}","wb").write(g.stdout)
-    r=subprocess.run(ssh(m)+[f"rm -r {R}"],stdin=subprocess.DEVNULL,capture_output=True); say("DONE",i,k,"pictures")
+    r=subprocess.run(ssh(m)+[f"rm -r {R}"],stdin=subprocess.DEVNULL,capture_output=True); os.path.exists(MARK) and os.remove(MARK); say("DONE",i,k,"pictures")
 if __name__=="__main__": main(sys.argv[1],"--draw-only" in sys.argv)

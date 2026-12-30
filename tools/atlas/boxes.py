@@ -12,7 +12,7 @@ def main():
     for c in P: B[c["box"]].append(c); G[xy(c["box"])] += [(t["row"] % 1000000, t["a"]) for t in c["t"]]
     def mid(v): v = np.array(sorted(v)); w = v[:, 1].cumsum(); return v[np.searchsorted(w, w[-1] / 2), 0]
     M = {k: mid(v) for k, v in G.items()}; z = lambda b: int(next(q for q in b.split("-") if q[0] == "z")[1:]); Z = np.median([z(b) for b in B]); R = sorted(B, key=lambda b: (M[xy(b)], abs(z(b) - Z), b)); out = open(os.path.join(O, "..", "pieces.txt"), "w", newline="\n")
-    with ProcessPoolExecutor(6) as e:
+    with ProcessPoolExecutor(int(os.environ.get("JOBS", "6"))) as e:
         for i, (b, (h, n)) in enumerate(zip(R, e.map(one, [(D, B[b], float(AIR), f"{O}/{b}.npz") for b in R]))): out.write(f"{i:03d}-{b}\t{json.dumps(dict(url=U.rstrip('/') + '/' + b + '.npz', sha256=h, size=n))}\t{len(B[b])}\n")
     print(len(R), "boxes", sum(os.path.getsize(f"{O}/{b}.npz") for b in R) // 10 ** 6, "MB; first", R[:4])
 if __name__ == "__main__": main()
