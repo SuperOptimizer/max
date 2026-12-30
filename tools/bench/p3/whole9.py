@@ -16,7 +16,7 @@ def die(m): log("DEAD", m); os._exit(1)
 def some(c, n=5, **k):   # again after a minute if it fails: the machine's memory is shared with the solves beside it
     for i in range(n):
         r = subprocess.run(c, **{"capture_output": True, "text": True, **k})
-        if not r.returncode or i == n - 1: return r
+        if not r.returncode or i == n - 1 or i and r.returncode == -9: return r   # killed for memory twice (-9): it will be a third time; the run ends and another machine can take the piece
         log(f"again in a minute: {c[:4]} rc {r.returncode} {(r.stdout + r.stderr)[-200:]!r}"); time.sleep(60)
 def sh(c, **k):
     r = some(c, **k)
