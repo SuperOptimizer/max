@@ -7,7 +7,7 @@
   again DIR OLD     after `prep`: judged anew by a newer geocheck, what came from the scan taken from the old result's folder; then geo, left, table
   versus A B [CM2]  two folders with a table.json, before and after a mend; CM2: what was cut out on purpose
 NT: threads (12); GEOSHM: files in memory whose names begin so for the largest layers, 4.9 GB at most; GEOTIDY=1: layers are deleted once they are used"""
-import http.client, sys, os, json, re, subprocess, time, urllib.request, numpy as np
+import http.client, sys, os, json, re, subprocess, threading, time, urllib.parse, urllib.request, numpy as np
 H = os.path.dirname(os.path.abspath(__file__)); NT = int(os.environ.get("NT", 12)); UA = {"User-Agent": "Mozilla/5.0"}
 # kind: bit, impossible (1) or only noted (0), what it says
 KINDS = dict(OUT=(0, 1, "no number, or outside the scan"), LONG=(1, 1, "two neighbours over 16 voxels apart (8 on the flat side)"), SHORT=(2, 1, "two neighbours under 2 voxels apart"), NEEDLE=(3, 1, "a triangle under 8.5 degrees"), DOUBLE=(4, 1, "laid back on itself: neighbours folded by over 150 degrees, a flipped triangle, or the same turn twice in one sheet's thickness"),
@@ -15,11 +15,23 @@ KINDS = dict(OUT=(0, 1, "no number, or outside the scan"), LONG=(1, 1, "two neig
     PRESSED=(10, 0, "too close, pressed: another turn between the thinnest and the middling thickness away"), ORDER=(11, 1, "turns out of their order along a ray from the core"), SIDE=(12, 1, "lies with its written face away from the core, without a fold"), LEFT=(13, 0, "beside a place where turns are left out and the scan shows sheets"), CORE=(14, 0, "a loop of nodes that goes round the core and does not close"),
     NOPAP=(15, 1, "called trusted or likely, and the scan shows no papyrus within 37 um over a patch of .5 mm and more"), TILT=(16, 1, "stands at over 45 degrees to a clear sheet of the scan"), SLANT=(17, 1, "runs slantwise from one sheet to the next within 1.2 mm"), FLIP=(18, 1, "folded over on the flat side"), CASE=(19, 1, "on the scroll's case, no papyrus"))
 GRAVE = ("OUT", "CASE", "NOPAP", "CUT", "ORDER", "SIDE", "DOUBLE", "CREASE", "TILT", "SLANT", "CLOSE", "RADIUS", "LONG", "ZIGZAG", "SHORT", "NEEDLE", "FLIP")
+TL = threading.local()
+def ask(u, h):   # each thread keeps its connection open: far from the store a new one for each piece costs five times the piece
+    x = urllib.parse.urlsplit(u); c = getattr(TL, "c", None); old = c is not None and TL.h == x[:2]
+    if not old: c = TL.c = (http.client.HTTPSConnection if x.scheme == "https" else http.client.HTTPConnection)(x.netloc, timeout=60); TL.h = x[:2]
+    try: c.request("GET", x.path + ("?" + x.query if x.query else ""), headers=h); q = c.getresponse(); return q.status, q.read()
+    except BaseException as e:
+        c.close(); TL.c = None
+        if old and isinstance(e, (OSError, http.client.HTTPException)): return ask(u, h)   # (one that had lain idle: once more, on a new one)
+        raise
 def get(u, r=None, n=8):
     for k in range(n):
-        try: return urllib.request.urlopen(urllib.request.Request(u, headers={**UA, **({"Range": r} if r else {})}), timeout=60).read() if "://" in u else open(u, "rb").read()
-        except urllib.error.HTTPError as e:
-            if e.code in (403, 404): return None
+        try:
+            if "://" not in u: return open(u, "rb").read()
+            c, b = ask(u, {**UA, **({"Range": r} if r else {})})
+            if c in (200, 206): return b
+            if c in (403, 404): return None
+            if c in (301, 302, 303, 307, 308): return urllib.request.urlopen(urllib.request.Request(u, headers={**UA, **({"Range": r} if r else {})}), timeout=60).read()
         except (OSError, http.client.HTTPException): pass   # an answer broken off half way is no OSError
         time.sleep(1 + 2 * k)
     raise SystemExit("geocheck: cannot read " + u)
