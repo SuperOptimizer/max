@@ -3,26 +3,33 @@ The login comes on stdin and stays in memory (over ssh from the laptop: never a 
 Nothing there is deleted or written over: a name that is there with the same size is passed over, with another size it stops everything. Only the names of --grow, at the top of DIR, may replace what is there (README, tables).
 Names that begin with a dot or end in .t, .tmp, .part stay here. Text files that hold a path of ours, a machine's address or a key stop the run before anything goes up. --read: each file that went up is fetched back over HTTPS and must have the same sha256; --readall: also the files that were there already; --side b: for a second run into the same folder at the same time, whose half-sent files then have names of their own (NAME.b.part): two runs that write one .part spoil it.
 Needs paramiko (pip install --target DIR paramiko, PYTHONPATH=DIR)"""
-import base64, hashlib, io, multiprocessing as mp, os, posixpath, re, stat, sys, time, urllib.parse, urllib.request
+import base64, hashlib, http.client, io, multiprocessing as mp, os, posixpath, re, stat, sys, threading, time, urllib.parse, urllib.request
 sys.dont_write_bytecode = True
-PIN = "Lrs1tuMjNjDVWJSIPX3zTeXvGIKQyviNu3nePxMmXx0"; TOP = "/volcomp/"; WEB = "https://dl.ash2txt.org/community-uploads/forrest"; LOGIN = ""; SIDE = ""; C = None; MADE = set()
+PIN = "Lrs1tuMjNjDVWJSIPX3zTeXvGIKQyviNu3nePxMmXx0"; TOP = "/volcomp/"; WEB = "https://dl.ash2txt.org/community-uploads/forrest"; LOGIN = ""; SIDE = ""; C = None; MADE = set(); LOCK = threading.RLock(); MINE = threading.local()
 OK = re.compile(r"[A-Za-z0-9]+/(segments|representations/predictions/(ink(-3d)?|windings))/[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9._-]+)*|[A-Za-z0-9]+/volumes/[A-Za-z0-9][A-Za-z0-9._-]*\.zarr"); TEXT = (".md", ".txt", ".csv", ".tsv", ".json", ".html", ".log", ".py")
 BAD = re.compile(rb"/root/|[A-Za-z]:[\\/]+Users|/home/\w|\bhf_\w{8}|ssh\d*\.vast|root@|BEGIN [A-Z ]*PRIVATE|X-Amz-Signature")
 try: sys.path.append(os.path.expanduser("~/max-wt/spot/tools/rent")); import wire   # (at home: one limit for all programs on the line; a rented machine has none)
 except ImportError: wire = None
 def con():
+    """this thread's own channel on the process's one connection"""
     global C
+    with LOCK: return line()
+def line():
+    global C
+    import paramiko
     if C is None:
-        import paramiko
         c = {m[1].lower(): m[2].strip() for m in re.finditer(r"(?m)^\s*(host|port|user|pass)\w*\s*[:=]\s*(.+)$", LOGIN, re.I)}; t = paramiko.Transport((c["host"], int(c["port"])), default_window_size=2**26, default_max_packet_size=2**15); t.get_security_options().key_types = ("rsa-sha2-512", "rsa-sha2-256"); t.start_client(timeout=40)
         if base64.b64encode(hashlib.sha256(t.get_remote_server_key().asbytes()).digest()).decode().rstrip("=") != PIN: t.close(); raise SystemExit("the server's key is not the pinned one")
-        t.auth_password(c["user"], c["pass"]); t.set_keepalive(20); C = (t, paramiko.SFTPClient.from_transport(t))
-    return C[1]
+        t.auth_password(c["user"], c["pass"]); t.set_keepalive(20); C = (t, {})
+    k = threading.get_ident()
+    if k not in C[1]: C[1][k] = paramiko.SFTPClient.from_transport(C[0])
+    return C[1][k]
 def drop():
     global C
-    try: C and C[0].close()
-    except Exception: pass
-    C = None
+    with LOCK:
+        try: C and C[0].close()
+        except Exception: pass
+        C = None
 def size(p):
     try: return con().stat(p).st_size
     except FileNotFoundError: return None
@@ -67,12 +74,17 @@ def same(f, p):
         while d := a.read(1 << 20): h.update(d)
     for t in range(4):
         try:
-            g = hashlib.sha256(); m = 0; u = WEB + urllib.parse.quote(p) + "?t=%d" % time.time()
-            with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "python"}), timeout=60) as r:
+            g = hashlib.sha256(); m = 0; u = urllib.parse.urlsplit(WEB + urllib.parse.quote(p) + "?t=%d" % time.time())
+            if not getattr(MINE, "web", None): MINE.web = http.client.HTTPSConnection(u.netloc, timeout=60)   # (kept open from file to file: a new one for each costs three journeys to the server and back)
+            MINE.web.request("GET", u.path + "?" + u.query, headers={"User-Agent": "python"})
+            with MINE.web.getresponse() as r:
+                if r.status != 200: raise OSError(f"answer {r.status}")
                 while d := r.read(1 << 18): wire and wire.take(len(d)); g.update(d); m += len(d)
                 if m < int(r.headers.get("Content-Length") or 0): raise OSError("the line broke")   # read() ends there without a word
             return h.digest() == g.digest()
-        except Exception: time.sleep(5 * 2**t)
+        except Exception:
+            if getattr(MINE, "web", None): MINE.web.close()
+            MINE.web = None; time.sleep(5 * 2**t if t else 1)
     return None
 PRIVATE = r"(?!)"   # names of which nothing may go up; none since 28 December 2026
 def private(p):

@@ -18,7 +18,7 @@ GRAVE = ("OUT", "CASE", "NOPAP", "CUT", "ORDER", "SIDE", "DOUBLE", "CREASE", "TI
 TL = threading.local()
 def ask(u, h):   # each thread keeps its connection open: far from the store a new one for each piece costs five times the piece
     x = urllib.parse.urlsplit(u); c = getattr(TL, "c", None); old = c is not None and TL.h == x[:2]
-    if not old: c = TL.c = (http.client.HTTPSConnection if x.scheme == "https" else http.client.HTTPConnection)(x.netloc, timeout=60); TL.h = x[:2]
+    if not old: c = TL.c = (http.client.HTTPSConnection if x.scheme == "https" else http.client.HTTPConnection)(x.netloc, timeout=15); TL.h = x[:2]
     try: c.request("GET", x.path + ("?" + x.query if x.query else ""), headers=h); q = c.getresponse(); return q.status, q.read()
     except BaseException as e:
         c.close(); TL.c = None
@@ -68,7 +68,7 @@ def geo(D):
     if not os.path.exists(D + "/thick.f4"): guess(D); print("GEO with a guessed thickness")
     subprocess.run([os.environ.get("GEOBIN", H + "/geocheck"), D, str(NT)], check=True); tidy(D, "cuts.u32")
 class Scan:   # a level of a scan on dl.ash2txt.org: shards of 1024^3, chunks of 128^3, volcomp
-    def __init__(s, U, lib): s.U = U; s.J = json.loads(get(U + "/zarr.json")); s.shape = s.J["shape"]; s.I = {}; s.got = 0; s.lib = lib
+    def __init__(s, U, lib): s.U = U; s.J = json.loads(get(U + "/zarr.json")); s.shape = s.J["shape"]; s.I = {}; s.got = 0; s.here = 0; s.lib = lib; r = os.environ.get("GEORAW", "").split("|"); s.raw = r[1] if len(r) == 2 and r[0].rstrip("/") == U.rstrip("/") else None   # GEORAW="address of a level|folder": that level's pieces that lie on this machine unpacked, z_y_x (the laying's lay/raw3); only the others are asked for
     def index(s, k):
         if k not in s.I: b = get(s.U + "/c/" + "/".join(map(str, k)), "bytes=-8196"); s.I[k] = None if b is None else np.frombuffer(b[:-4], "<u8").reshape(8, 8, 8, 2); s.got += 8196
         return s.I[k]
@@ -84,7 +84,13 @@ class Scan:   # a level of a scan on dl.ash2txt.org: shards of 1024^3, chunks of
             for x, a, n in q: v = np.empty(1 << 21, "u1"); c = b[a - lo:a - lo + n]; assert not s.lib.sc_decode(c, len(c), v.ctypes.data), (z, y, x); o[z, y, x] = v
         return o
     def layer(s, z, need, ex):   # need: y, x of the chunks wanted
-        J = {}; [J.setdefault((y, x // 8), []).append(x) for y, x in sorted(need)]; o = {}
+        J = {}; o = {}
+        if s.raw:
+            def own(q): p = f"{s.raw}/{z}_{q[0]}_{q[1]}"; return q, np.fromfile(p, "u1") if os.path.exists(p) and os.path.getsize(p) == 1 << 21 else None
+            for q, v in ex.map(own, need):
+                if v is not None: o[(z, *q)] = v
+            s.here += len(o); need = [q for q in need if (z, *q) not in o]
+        [J.setdefault((y, x // 8), []).append(x) for y, x in sorted(need)]
         for r in ex.map(lambda q: s.run(z, q[0][0], q[1]), J.items()): o.update(r)
         return o
 def lib():
@@ -116,7 +122,7 @@ def scan(D):
         for j, k in enumerate((z - 1, z, z + 1)):
             for (_, y, x), v in keep[k].items(): T[(j * n[1] + y) * n[2] + x] = v.ctypes.data
         o = np.zeros(2, "i8"); L.sc_layer(T, z, NT, q(o)); tot += o; tc += time.time() - t2; keep.pop(z - 1); fut[z - 1] = None
-        if z % 8 == 0: print(f"  layer {z} of {Z[0]} to {Z[-1]}, {s.got / 1e9:.2f} GB, {time.time() - t0:.0f} s, waited {tw:.0f}, reckoned {tc:.0f}", flush=True)
+        if z % 8 == 0: print(f"  layer {z} of {Z[0]} to {Z[-1]}, {s.got / 1e9:.2f} GB, {time.time() - t0:.0f} s, waited {tw:.0f}, reckoned {tc:.0f}" + (f", {s.here} pieces from here" if s.raw else ""), flush=True)
     json.dump(dict(air=a, papyrus=p, nothing=TA, half=TH_, papyrus_voxels=int(tot[0]) * 64, inside_voxels=int(tot[1]) * 64, gb=s.got / 1e9, seconds=time.time() - t0), open(D + "/scan.json", "w")); [v.flush() for v in O.values()]; print(f"SCANDONE {s.got / 1e9:.2f} GB, {time.time() - t0:.0f} s", flush=True)
 def bits(k): return np.uint32(1 << KINDS[k][0])
 def thick(D):   # the scan's own thicknesses, tiles of 64 x 64 nodes: where 5 % of the free places within 5 mm lie under, and their middle; too few there: the whole strip's
