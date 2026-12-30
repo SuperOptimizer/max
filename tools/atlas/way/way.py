@@ -91,6 +91,8 @@ def readme(i,J,state):
     if os.path.exists(f"strips/{i}/NEAR.txt"): f=f"strips/{i}/seg/README.md"; L=open(f,encoding="utf8").read().split("\n"); k=[n for n,l in enumerate(L) if l.startswith("- `overview-grades.jpg`")]; assert len(k)==1; L[k[0]+1:k[0]+1]=open(f"strips/{i}/NEAR.txt",encoding="utf8").read().strip().split("\n"); open(f,"w",encoding="utf8",newline="\n").write("\n".join(L))   # close pictures
     k=json.load(open(f"strips/{i}/far.json")).get("rims",0) if os.path.exists(f"strips/{i}/far.json") else 0
     if not own: seams(i,k,C) if k else lines(i)
+    from words import words
+    for d in ("live","seg"): f=f"strips/{i}/{d}/README.md"; s=open(f,encoding="utf8").read(); open(f,"w",encoding="utf8",newline="\n").write(words(s,J["scroll"]))   # the sentences on readings
 def lines(i):   # no piece of the strip kept its rims: both READMEs say what the straight lines are
     for d,q,t in (("live","The plain mean of the three nets is not stored: take it from the three.","\n\nPieces were read 736 pixels wide, one every 640, and near its rim a net answers a little differently. Faint straight lines every 640 pixels (6 mm), up and down and across, in the maps and in the pictures, come from that and not from the papyrus."),("seg","Half size, 18.7 um a pixel."," The faint straight lines every 6 mm come from the reading, which goes piece by piece, and not from the papyrus.")):
         f=f"strips/{i}/{d}/README.md"; s=open(f,encoding="utf8").read()

@@ -57,7 +57,7 @@ for q,P in TH.items():
     c=1e4/(9.362*K); b=Z.size[1]-30; d.line((20,b,20+5*c,b),fill=0,width=5); d.text((40+5*c,b-20),"5 cm   answers of three nets, mean; not checked",fill=0,font=F); k_=min(1,7800/max(Z.size)); Z=Z.resize((int(Z.size[0]*k_),int(Z.size[1]*k_)),Image.LANCZOS) if k_<1 else Z; Z.save(f"{O}/overview-{NM[q].replace('_','-')}.jpg",quality=90); print("overview",q,Z.size)
 READ=f"""# Ink maps of {SC}: Reader V3, Reader V4 and Studio on {len(R)} sheets, {A:,.0f} cm2
 
-**These are answers of nets, not checked ink.** A mark here is no proof of a letter: these nets also mark fibres, cracks and the backs of sheets. Everything is here as it came out. Nobody has read a text here.
+**These are answers of nets, not checked ink.** A mark here is no proof of a letter: these nets also mark fibres, cracks and the backs of sheets. Everything is here as it came out. We give no reading here.
 {NOTE}
 - **Surface:** our own unwrap [{SET}]({W}{SC}/segments/{SET}/); the sheets have its names. Its guessed ground (`filled.png` 210) is not answered.
 - **Read:** both faces of every sheet, 17 layers along the normal, 9.362 um apart. `_large_y`: the face towards large y of the scan, `_small_y`: the one towards small y. Which one is written has not been settled.
