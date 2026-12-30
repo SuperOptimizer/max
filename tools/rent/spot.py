@@ -107,7 +107,7 @@ class Vast:
         except OSError as e:
             if "no_such_instance" in str(e): return True   # (gone already)
             raise
-    def wake(s, i, bid): s.api("PUT", f"instances/bid_price/{i}/", dict(client_id="me", price=bid)); s.api("PUT", f"instances/{i}/", dict(state="running"))
+    def wake(s, i, bid=0): bid and s.api("PUT", f"instances/bid_price/{i}/", dict(client_id="me", price=bid)); s.api("PUT", f"instances/{i}/", dict(state="running"))   # (only a bid can be raised: asked of a fixed contract, vast refuses, and the start after it never came)
     def bill(s, days=3):
         R, tok, t = [], None, int(now())
         while True:
@@ -369,7 +369,7 @@ class Run:
                 C = j.S.setdefault("crash", {}); C.update({p: C.get(p, 0) + 1 for p in n})
                 if len(n) == 1 and C[n[0]] > 1: j.S["bad"][n[0]] = why[:300]; j.S["fails"] = 0; say(j.n, n[0], "is left out: the job's program ends on it")
             line("lives.tsv", int(m["rent"]), j.n, m["label"], m["id"], m["gpu"], m["machine"], m.get("bid"), round(m["dph"], 4), round(up), round(m.get("work", 0)), m.get("n", 0), round(c, 3), why, *(m.get("stood") or [0, 0]), *([0, 0] if m.get("guest") else s.safe(V.stands, m["machine"]) or [0, 0]))   # (lowest bid and on demand, at the start and at the end)
-            if hours and (not why.startswith("job") or j.done): line("hosts.tsv", int(now()), m["machine"], hours, why)   # (a job that never yet made a piece anywhere is the one at fault, not the host)
+            if hours: line("hosts.tsv", int(now()), m["machine"], hours if j.done or not why.startswith("job") else 1, why)   # (a job that never yet made a piece anywhere may be the one at fault: then for an hour only, or the same host is the cheapest again a minute later)
             if j.S["fails"] >= 3: j.S["paused"] = f"three machines in a row failed at the start, last: {why}"[:300]; say(j.n, "PAUSED:", j.S["paused"])
             j.save()
     # -- one look at a machine
@@ -381,7 +381,7 @@ class Run:
             if i is None: return s.end(j, m, "vanished", 0 if m.get("up") else 6) if m["missing"] > (2 if m.get("up") else 6) else None
             m.update(ways=[w for w in ([(i.get("public_ipaddr") or "").strip(), (i.get("ports") or {}).get("22/tcp", [{}])[0].get("HostPort")], [i.get("ssh_host"), i.get("ssh_port")]) if w[0] and w[1]], dph=i.get("dph_total") or m["dph"], dn=i.get("inet_down_cost") or 0, upc=i.get("inet_up_cost") or 0)
             out = a in ("exited", "stopped") or (i.get("intended_status") == "stopped" and a != "running")
-            if out and m.get("kit") and t - m.get("heard", t) > 900 and not m.get("woken"): m["woken"] = t; say(j.n, m["label"], "stopped while we were away, with results perhaps: woken with a higher bid"); return V.wake(m["id"], J["max_bid"])
+            if out and m.get("kit") and t - m.get("heard", t) > 900 and not m.get("woken"): m["woken"] = t; say(j.n, m["label"], "stopped while we were away, with results perhaps: woken"); return V.wake(m["id"], J["max_bid"] if i.get("is_bid") else 0)
             if out and (t - m.get("woken", 0) < 360 or not m.get("up") and t - m["rent"] < 60): return   # (a new one may be called stopped for its first seconds)
             if out: return s.end(j, m, "outbid") if m.get("up") else s.end(j, m, "outbid before it was up", 2)   # (its disk costs on, and it may wait for ever: away with it)
             if a == "running" and not m.get("up"): m["up"] = t
