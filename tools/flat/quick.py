@@ -73,7 +73,10 @@ class Keep:
         os.remove(f)
     def write(s, f):
         """a zstd frame for each band; -> [first row, rows, where it begins, its bytes]"""
-        def one(r): c = min(s.B, s.H - r); return zs.ZstdCompressor(9).compress(np.concatenate([np.frombuffer(zs.ZstdDecompressor().decompress(s.z.pop((r, k)), max_output_size=1 << 31), "u1").reshape(c, -1) for k in range(s.n)], 1))
+        def one(r):
+            c = min(s.B, s.H - r); o = np.empty((c, s.W), "u1")   # (each piece straight into its place: six bands at a time of 1.1 GB each on a long strip)
+            for k in range(s.n): o[:, k * s.sw:(k + 1) * s.sw] = np.frombuffer(zs.ZstdDecompressor().decompress(s.z.pop((r, k)), max_output_size=1 << 31), "u1").reshape(c, -1)
+            return zs.ZstdCompressor(9).compress(o)
         F = []; at = 0
         with open(f + ".t", "wb") as o, ThreadPoolExecutor(6) as e:
             for r, b in zip(range(0, s.H, s.B), e.map(one, range(0, s.H, s.B))): o.write(b); F.append([r, min(s.B, s.H - r), at, len(b)]); at += len(b)
