@@ -29,7 +29,7 @@ def streams():   # files at a time from one machine, read anew each round from s
     except (OSError, ValueError): return 4
 def last(i):   # every box is there: the table and the README that says so
     J = way.spec(i); D = f"strips/{i}/"; P = json.load(open(D + "pics.json")); B = set().union(*P.values())
-    if "ALL READ" not in open(D + "follow.log", encoding="utf8", errors="replace").read(): return   # the follower still puts pictures up
+    if not os.path.exists(D + "far.json") and "ALL READ" not in open(D + "follow.log", encoding="utf8", errors="replace").read(): return   # the follower still puts pictures up
     if not os.path.exists(D + "far.json") and (len(glob.glob(D + "up/live/pictures/*.jpg")) < len(P) or not glob.glob(D + "up/live/overview*.jpg")): return   # (far.json: a rented machine drew and sent them)
     say(subprocess.run([Y, "strips/boxescsv.py", i], capture_output=True, text=True).stdout.strip())
     V = rd(D + "volumes.txt"); later = sum(b + ".tar" not in V for b in B) if not (J["R"] or J["nolabels"]) and not done_v(i) else 0
