@@ -18,7 +18,7 @@ GRAVE = ("OUT", "CASE", "NOPAP", "CUT", "ORDER", "SIDE", "DOUBLE", "CREASE", "TI
 TL = threading.local()
 def ask(u, h):   # each thread keeps its connection open: far from the store a new one for each piece costs five times the piece
     x = urllib.parse.urlsplit(u); c = getattr(TL, "c", None); old = c is not None and TL.h == x[:2]
-    if not old: c = TL.c = (http.client.HTTPSConnection if x.scheme == "https" else http.client.HTTPConnection)(x.netloc, timeout=60); TL.h = x[:2]
+    if not old: c = TL.c = (http.client.HTTPSConnection if x.scheme == "https" else http.client.HTTPConnection)(x.netloc, timeout=15); TL.h = x[:2]
     try: c.request("GET", x.path + ("?" + x.query if x.query else ""), headers=h); q = c.getresponse(); return q.status, q.read()
     except BaseException as e:
         c.close(); TL.c = None
