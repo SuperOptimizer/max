@@ -102,6 +102,7 @@ def latest(T):
         for v, (_, t) in s.get("volumes", {}).items():
             if "dls" in v: L.append((t, s["name"], "New scan volume from the Diamond Light Source data", f"volcomp/{s['name']}/volumes/{v}"))
     return sorted(L, reverse=True)[:12]
+PACKED = (71, 292.6, 6.62)   # scans that both volcomp/ and the Challenge's bucket hold under one name, TB there, TB here, all levels; 30 December 2026, from file listings: a sample of rows there (error about 1 %), nearly all files here; 67 of the 71 lie there uncompressed, 4 in lossless zstd. Not against its own vcd3d copies (77 TB for 70 of them)
 UNFIT = ("PHerc0490B", "PHerc0803", "PHerc0804", "PHerc1455", "PHerc1542")   # scrolls, not fragments (data browser), whose turns could not be counted: cut into single sheets like the fragments
 def numbers(R):
     """the corpus in numbers, from the READMEs of the newest whole version of each scroll (the RESERVED ones hold the whole height)"""
@@ -114,7 +115,8 @@ def numbers(R):
     dls = sum(any("dls" in v and "recon" in v for v in r["s"].get("volumes", {})) for r in R); dec = [r["n"] for r in R if any("1.65m-99keV" in v for v in r["s"].get("volumes", {}))]   # the seven of 1 to 5 December 2026; the Challenge's own (1.6m-99keV) are of 22 and 23 December
     big = max(S, key=lambda f: f["m"])
     L = [(f"{len(S)}", "scrolls laid out as one long strip each"), (f"{sum(f['m'] for f in S):.0f} m", f"of strip, end to end, estimated; the longest is {big['m']:.1f} m"), (f"{(t + l + sh) / 1e4:.0f} m²", "of papyrus surface, estimated"), (f"{len(P) - len(no)}", "fragments segmented into single sheets"), (f"{len(no)}", f"scrolls that could not be spiral fitted, with an estimated {sum(p[1] for p in no) / 1e4:.1f} m² of papyrus still pulled from them"), *([(f"{len(todo)}", f"scroll{"s" * (len(todo) > 1)} yet to be attempted: {E(", ".join(name(x) for x in todo))}")] if todo else []),
-         (f"{dls}", "scans reconstructed by @MAKER@ from the raw X-ray images of the Diamond Light Source"), (f"{len(dec)}", f"December fragments reconstructed by @MAKER@ before official volumes were supplied, yielding {len([x for x in dec if x in G['ours'] or x[5:] in G['ours']])} possible first letters")]
+         (f"{dls}", "scans reconstructed by @MAKER@ from the raw X-ray images of the Diamond Light Source"), (f"{len(dec)}", f"December fragments reconstructed by @MAKER@ before official volumes were supplied, yielding {len([x for x in dec if x in G['ours'] or x[5:] in G['ours']])} possible first letters"),
+         (f"{PACKED[1] / PACKED[2]:.0f}×", f"average compression of {PACKED[0]} scans, lossy, against the Challenge's originals: {PACKED[1]:.0f} TB kept in {PACKED[2]:.1f} TB, {PACKED[1] - PACKED[2]:.0f} TB saved, estimated")]
     return "".join(f"<div><dt>{a}</dt><dd>{b}</dd></div>" for a, b in L)
 def letters(R):
     """the scrolls and pieces listed under possible first letters; written by hand"""
