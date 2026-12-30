@@ -177,7 +177,8 @@ def send(login, H=H):
         if known.get(f) != h[f]: pub.put(H + "out/" + f, "/" + f, f == "index.html"); known[f] = h[f]; n += 1; json.dump(known, open(H + "sent.json", "w"))
     pub.drop(); return n
 def once(login):
-    T = crawl(); p = page(T); f = H + "out/index.html"; bare = lambda x: re.sub(r"Last built [^<]*", "", x); old = open(f, encoding="utf-8").read() if os.path.exists(f) else ""
+    T = json.load(open(H + "tree.json", encoding="utf-8")) if "--words" in sys.argv else crawl(); p = page(T)   # --words: only the wording changed, the folders are not read again
+    f = H + "out/index.html"; bare = lambda x: re.sub(r"Last built [^<]*", "", x); old = open(f, encoding="utf-8").read() if os.path.exists(f) else ""
     if bare(old) != bare(p) or not login: open(f, "w", encoding="utf-8", newline="\n").write(p)
     n = send(login) if login else 0; print(time.strftime("%H:%M", time.gmtime()), len(p) // 1024, "KB,", n, "files sent", flush=True)
 if __name__ == "__main__": once(sys.stdin.read() if "--send" in sys.argv else "")   # by hand, whenever something new is up
