@@ -36,7 +36,7 @@ To train one: `tools/flat/cut.py` and `wide.py` cut the ground (with the publish
 
 ```
 python tools/flat/quick.py ink2d-small-2.8m.nwc PHercNNNN/segments/UNWRAP OUT        # a strip
-python tools/flat/sheets.py ink2d-small-2.8m.nwc PHercNNNN/segments/SHEETS OUT       # loose sheets, both faces
+python tools/flat/sheets.py ink2d-small-2.8m.nwc PHercNNNN/segments/SHEETS OUT       # loose sheets, both faces; --core 1: sheets out of a scroll, only the face towards its core
 ```
 
 Only those parts of the scan are fetched that lie at the sheet, each once, while `flat2d whole` cuts a swath of 7.7 cm on all processors and reads the one before it. `OUT/map.u8.zst` is the map, a byte a pixel of 9.362 um, `OUT/map.json` says what it is, `OUT/pictures` are to look at.

@@ -27,7 +27,7 @@ for s,(lo,hi) in J.items():
     n=sum(pq.read_metadata(m).num_rows for m in M); C=pq.read_schema(M[0]).names
     open(d+"/README.md","w",encoding="utf8",newline="\n").write(f"""# {s}: a slab right below the reserved part, read a second time
 
-**A trial, not checked.** Answers of three published ink nets, Reader V3, Reader V4 and Studio. A mark is no proof of a letter. Nobody has read a text here.
+**A trial, not checked.** Answers of three published ink nets, Reader V3, Reader V4 and Studio. A mark is no proof of a letter. We give no reading here.
 
 The slab of the papyrus right below the part held back for the Grand Prize was read once more, on boxes drawn by lot, to see how far two readings of the same ground agree. The surface is that of the unwrap of the whole height, [{U}-RESERVED]({W}{s}/segments/{U}-RESERVED/). The first reading was made on the unwrap of the lower part, [{U}]({W}{s}/segments/{U}/), and lies in [reader-v3-v4-studio-{U}]({W}{s}/representations/predictions/ink/reader-v3-v4-studio-{U}/); use that one if you want the maps of the scroll. The two unwraps count their columns differently.
 
@@ -43,7 +43,7 @@ Here are {len(M)} files, {n:,} pieces. **Answers stand only where z of the scan 
 d=T+"PHerc1447-one-column-13-depths-20261228"
 open(d+"/README.md","w",encoding="utf8",newline="\n").write(f"""# PHerc1447: one column read at 13 depths
 
-**A trial, not checked.** Answers of three published ink nets, Reader V3, Reader V4 and Studio. A mark is no proof of a letter. Nobody has read a text here.
+**A trial, not checked.** Answers of three published ink nets, Reader V3, Reader V4 and Studio. A mark is no proof of a letter. We give no reading here.
 
 The question was whether empty lines in a column show ink when the surface is moved a little along its normal. One stretch of the unwrap [max-unroll-20261227-vctomo]({W}PHerc1447/segments/max-unroll-20261227-vctomo/), 431.4 to 437.0 cm from the core, was read at the surface itself and with the surface moved by one to six voxels of 8.640 um to either side, on both sides of the sheet. The answer was no: the lines that are empty at the surface stay empty at every depth. The ground lies below the part held back for the Grand Prize.
 

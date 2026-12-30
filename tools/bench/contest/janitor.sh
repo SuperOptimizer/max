@@ -1,0 +1,2 @@
+# janitor.sh S LO HI: on a machine that makes digests only: a slab's big file (dphi) goes once its own digest and that of the slab below it are made (both read it); the store keeps it
+S=$1; LO=$2; HI=$3; cd /root/$S; while :; do n=0; for k in $(seq $LO $HI); do if [ -e Jw/$k.digest ] && { [ $k = $LO ] || [ -e Jw/$((k - 1)).digest ]; }; then n=$((n+1)); for d in /root/votes/$S/home /root/$S/home; do [ -e "$d/$k.dphi.zst" ] && rm -- "$d/$k.dphi.zst"; done; fi; done; [ $n = $((HI - LO + 1)) ] && { echo "$(date -u +%T) JANITOR ENDS $S"; exit 0; }; sleep 20; done

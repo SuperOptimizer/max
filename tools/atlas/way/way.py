@@ -65,6 +65,14 @@ def lower(J):   # the strip on which the part below the bar was read: the newest
         if "RESERVED" not in g and there(f"{W}{J['scroll']}/segments/{g}/ink/reader-v3-v4-studio/README.md"): return g
 def tolower(i,J):   # the two READMEs of a reserved part name that strip
     if not J["R"]: return
+    if J.get("whole"):   # the only unwrap of the scroll, read over its whole height, the held-back third with it
+        third=f"This strip goes through the whole height of the papyrus. Its top third (z {J['bar']:,} and above in the scan that was read) is held back for the Vesuvius Challenge's Grand Prize."
+        R=((r"(# RESERVED: ink maps of )the top part of (.*)",r"\1\2, whole height"),(r"\*\*RESERVED\. This is the top third .*? held back for the Vesuvius Challenge's Grand Prize\. Nobody who enters the ink prize may train on it: not on these maps","**RESERVED. "+third+" Nobody who enters the ink prize may train on that part: not on its maps"),(r"on pictures of them, not on anything made with them","on pictures of it, not on anything made with them"),(r" Read here is its ground above the bar.*?Read the unwrap's README first"," All of it was read. Read the unwrap's README first")),((r"\*\*RESERVED: the top third .*? Nobody who enters the ink prize may train on these pictures or on anything made with them","**RESERVED. "+third+" Nobody who enters the ink prize may train on pictures of that part or on anything made with them"),(r", and only the ground from z .*?\)\.\n",".\n"))
+        for f,q in zip((f"strips/{i}/live/README.md",f"strips/{i}/seg/README.md"),R):
+            s=open(f,encoding="utf8").read()
+            for x,y in q: s,k=re.subn(x,lambda m:m.expand(y),s,count=1,flags=re.S if "Read here" in x or "only the ground" in x else 0); assert k==1,(f,x)
+            open(f,"w",encoding="utf8",newline="\n").write(s)
+        return
     g=lower(J); q=f"an unwrap of its own, which lies in [the same scroll's folder]({W}{J['scroll']}/segments/)"
     for f,t in ((f"strips/{i}/live/README.md",f"an unwrap of its own: [reader-v3-v4-studio-{g}]({W}{J['scroll']}/representations/predictions/ink/reader-v3-v4-studio-{g}/)"),(f"strips/{i}/seg/README.md",f"[an unwrap of its own]({W}{J['scroll']}/segments/{g}/ink/reader-v3-v4-studio/)")):
         s=open(f,encoding="utf8").read()
@@ -84,6 +92,10 @@ def readme(i,J,state):
         f=f"strips/{i}/live/README.md"; L=[l for l in open(f,encoding="utf8").read().split("\n") if not l.startswith("A volume holds")]; k=[n for n,l in enumerate(L) if l.startswith("- `volumes/BOX.tar`")]; assert len(k)==1; L[k[0]]="- **No label volumes: ink nets are judged on this scroll, so please do not train them on these maps.**"; assert L[0].startswith("# "); L[1:1]=["","**Nets are judged on this scroll: it is a test, not training data.** Nothing of it goes into our own training, no label volumes are made of it, and nobody should teach an ink or fibre net on these maps."]; open(f,"w",encoding="utf8",newline="\n").write("\n".join(L).replace("So the `st_` maps, and the volumes made with them, are","So the `st_` maps are"))
     if J.get("gaps") and not own:   # gaps.py's sentence
         f=f"strips/{i}/live/README.md"; L=open(f,encoding="utf8").read().split("\n"); k=[n for n,l in enumerate(L) if l.startswith("- `boxes.csv`")]; assert len(k)==1; L.insert(k[0],f"- `filled-gaps{'-RESERVED' if J['R'] else ''}.png`: **narrow gaps that were read as well, {J['gaps']:.0f} cm2 on the whole strip.** The unwrap marks single nodes as uncertain in the midst of good ground. Where such a gap is one or two nodes wide and the surface runs straight through it (within 1 voxel), and no cut, fold or step of the turn's number lies there, it was read like the ground beside it. The picture has the rows and columns of the unwrap's map, a bit a node, white where a gap was filled: leave these nodes out and you have the unwrap's own grades."); open(f,"w",encoding="utf8",newline="\n").write("\n".join(L))
+    rg=(json.load(open(f"strips/{i}/far.json")).get("regraded") if os.path.exists(f"strips/{i}/far.json") else None)
+    if rg and not own:   # early.py: read before the unwrap's last check
+        un=json.load(open(f"strips/{i}/early.json"))["now_good_not_read_cm2"]
+        f=f"strips/{i}/live/README.md"; L=open(f,encoding="utf8").read().split("\n"); k=[n for n,l in enumerate(L) if l.startswith("- `boxes.csv`")]; assert len(k)==1; L.insert(k[0],f"- **Read before the unwrap's last check.** These maps were read while the last check of the unwrap's geometry was still running. It marked {rg[1]:.0f} cm2 of what was read as uncertain. The pictures leave that ground out; the files in `maps/` still hold it. Lay the unwrap's layer `g` over them, where only grades 2 and 3 count, and you have what the pictures show, {rg[0]:.0f} cm2. The check also found {un:.0f} cm2 good that had been left out before, mostly narrow gaps and rims: they were not read, and are mid grey."); open(f,"w",encoding="utf8",newline="\n").write("\n".join(L))
     if os.path.exists(f"strips/{i}/WALL.txt"): import wallnote; f=f"strips/{i}/live/README.md"; s=wallnote.put(open(f,encoding="utf8").read(),open(f"strips/{i}/WALL.txt",encoding="utf8").read()); open(f,"w",encoding="utf8",newline="\n").write(s)
     fill("strips/segR.tpl" if J["R"] else "strips/segL.tpl",f"strips/{i}/seg/README.md",C)
     tolower(i,J)
@@ -91,6 +103,8 @@ def readme(i,J,state):
     if os.path.exists(f"strips/{i}/NEAR.txt"): f=f"strips/{i}/seg/README.md"; L=open(f,encoding="utf8").read().split("\n"); k=[n for n,l in enumerate(L) if l.startswith("- `overview-grades.jpg`")]; assert len(k)==1; L[k[0]+1:k[0]+1]=open(f"strips/{i}/NEAR.txt",encoding="utf8").read().strip().split("\n"); open(f,"w",encoding="utf8",newline="\n").write("\n".join(L))   # close pictures
     k=json.load(open(f"strips/{i}/far.json")).get("rims",0) if os.path.exists(f"strips/{i}/far.json") else 0
     if not own: seams(i,k,C) if k else lines(i)
+    from words import words
+    for d in ("live","seg"): f=f"strips/{i}/{d}/README.md"; s=open(f,encoding="utf8").read(); open(f,"w",encoding="utf8",newline="\n").write(words(s,J["scroll"]))   # the sentences on readings
 def lines(i):   # no piece of the strip kept its rims: both READMEs say what the straight lines are
     for d,q,t in (("live","The plain mean of the three nets is not stored: take it from the three.","\n\nPieces were read 736 pixels wide, one every 640, and near its rim a net answers a little differently. Faint straight lines every 640 pixels (6 mm), up and down and across, in the maps and in the pictures, come from that and not from the papyrus."),("seg","Half size, 18.7 um a pixel."," The faint straight lines every 6 mm come from the reading, which goes piece by piece, and not from the papyrus.")):
         f=f"strips/{i}/{d}/README.md"; s=open(f,encoding="utf8").read()
@@ -113,6 +127,7 @@ def drawn(J,scan,q):   # the windows of the drawn-ink judge (data/drawn-judge.ts
         k=2**int(c[2])/q; m=HOLDUM/J["um"]+8; z=[float(v)*k for v in c[4:7]]; B.append([v-m for v in z]+[v+float(c[7])*k+m for v in z])
     assert not far or J.get("drawn_elsewhere"),f"{J['scroll']}: places of the drawn-ink judge lie on another scan and cannot be cut out here: {sorted(far)}"
     B and say(len(B),"places of the drawn-ink judge left out of the label volumes"); return B
+def side(J,i,f): p=f"strips/{i}/side/{f}"; return open(p,"rb").read() if os.path.exists(p) else get(J["url"]+"/"+f)   # a file beside the unwrap's map; at home as long as the folder is not public yet
 def hold(i,J):   # ground nets are judged on (data/heldout-ink.tsv and the unwrap's own never-train.tsv), as boxes on the level that is read, wider all round by what the list asks for (round_um), as in the layer "hold" of the unwrap: strips/i/hold.json
     q=2**int(J["scan"][-1]); scan=J["scan"].split("/volumes/")[1].split("-")[0]; B=[]
     pr=HOME+"/ink/private/heldout-ink.tsv"; own=os.path.exists(pr) and J["scroll"] in open(pr,encoding="utf8").read()   # a scroll whose places stay out of the repository
@@ -121,8 +136,8 @@ def hold(i,J):   # ground nets are judged on (data/heldout-ink.tsv and the unwra
         if l[0]=="#" or c[0]=="not_for" or c[1]!=J["scroll"] or c[2] not in (scan,"*") or "ink" not in c[0]: continue
         assert c[4]!="-",f"{J['scroll']}: the whole scan is held out: {c[-1]}"; m=max(float(c[10]),HOLDUM)/J["um"]+8; B.append([float(v)/q-m for v in c[4:7]]+[float(v)/q+m for v in c[7:10]])
     B+=drawn(J,scan,q)
-    if "never-train.tsv" in open(f"new/{i}/files.tsv").read():
-        L=[l.rstrip("\n").split("\t") for l in get(J["url"]+"/never-train.tsv").decode().splitlines() if l and l[0]!="#"]; H=L[0]; k=[H.index(n) for n in ("z0","y0","x0","z1","y1","x1")]; n=[([float(c[j]) for j in k],max(float(c[H.index("round_um")]),HOLDUM)/J["um"]+8) for c in L[1:]]; assert n; B+=[[v-m for v in b[:3]]+[v+m for v in b[3:]] for b,m in n]
+    if os.path.exists(f"strips/{i}/side/never-train.tsv") or "never-train.tsv" in open(f"new/{i}/files.tsv").read():
+        L=[l.rstrip("\n").split("\t") for l in side(J,i,"never-train.tsv").decode().splitlines() if l and l[0]!="#"]; H=L[0]; k=[H.index(n) for n in ("z0","y0","x0","z1","y1","x1")]; n=[([float(c[j]) for j in k],max(float(c[H.index("round_um")]),HOLDUM)/J["um"]+8) for c in L[1:]]; assert n; B+=[[v-m for v in b[:3]]+[v+m for v in b[3:]] for b,m in n]
     if J.get("bar"):
         J["top"]=f"{J['bar']-int(6000/J['um'])}:{J['bar']}"   # the 6 mm below the bar stay a judge for ever: the card cuts the volumes there (ink.py's TOP), 3 mm between them and what is taught
         t=HOME+"/ink/tch/arm/slab-taught.tsv"; z0=J["bar"]-int(6000/J["um"]); m=HOLDUM/J["um"]+8; k=0   # cubes in or near that slab that nets were taught on already: blank in the slab, with 3 mm round them
@@ -133,13 +148,13 @@ def hold(i,J):   # ground nets are judged on (data/heldout-ink.tsv and the unwra
             if p[0]+h>z0: B.append([max(z0,p[0]-h),p[1]-h,p[2]-h,p[0]+h,p[1]+h,p[2]+h])
         say(k,"places that nets were taught on near the slab under the bar")
     if J.get("flat_slips"):   # flat planes at which the count of the turns slips (the unwrap's own search): 2 mm to each side of the plane, inside its box
-        L=[l.split("\t") for l in get(J["url"]+"/"+J["flat_slips"]).decode().splitlines() if l and l[0]!="#"]; H=L[0]; k=[H.index(n) for n in ("z0","y0","x0","z1","y1","x1")]; m=2000/J["um"]+8
+        L=[l.split("\t") for l in side(J,i,J["flat_slips"]).decode().splitlines() if l and l[0]!="#"]; H=L[0]; k=[H.index(n) for n in ("z0","y0","x0","z1","y1","x1")]; m=2000/J["um"]+8
         for c in L[1:]: b=[float(c[j]) for j in k]; a="zyx".index(c[H.index("axis")]); p=float(c[H.index("plane")]); b[a]=max(b[a],p-m); b[a+3]=min(b[a+3],p+m); B.append(b)
         say(len(L)-1,"places where the count slips along a plane"); J["slips"]=len(L)-1
     if B: json.dump(B,open(f"strips/{i}/hold.json","w")); J["holdbox"]="hold.json"; J["holdmm"]=HOLDUM/1000; say(len(B),"boxes that labels leave out")
 def plan(i,J,d,leave):   # strip.py's plan of new/i in new/i/d; leave: columns that are context only
     N=f"new/{i}"; w=int(open(N+"/s.txt").read().split()[1]); A=[J["scroll"],copy(J["scan"]),J["um"],"--core",J.get("core","-n")]
-    if J["R"]: A+=["--reserved","--above",J["bar"]-320]
+    if J["R"]: A+=["--reserved"]+([] if J.get("whole") else ["--above",J["bar"]-320])
     elif J.get("bar"): A+=["--bar",J["bar"]]
     if leave: A+=["--leave",",".join(f"{a}:{w if b<0 else b}" for a,b in leave)]
     if J.get("holdbox"): A+=["--holdbox",os.path.abspath(f"strips/{i}/{J['holdbox']}")]

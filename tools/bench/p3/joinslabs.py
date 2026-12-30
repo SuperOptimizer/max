@@ -56,7 +56,7 @@ def places(J, k, s):   # needs J/K.geo.npz (sheetgeo.py) and the centre line, um
     if not (os.path.exists(u) and os.path.exists(o)): say(f"slab {k}: the sides of the cut behind the centre as the vote wrote them ({u if os.path.exists(o) else o} is not there)"); return s
     z = np.load(o); r = sided(s, z["c"], z["faces"], np.loadtxt(u)); say(f"slab {k}: {(r != s).sum()} patches put on the other side of the cut behind the centre"); return r
 def over(E, S): a, b = E["a"], E["b"]; be = (S >= 1024) & (S < 3072); up = (S >= 2048).astype("i4"); return np.where(be[a] & be[b], up[b] - up[a], 0)   # over the cut behind the centre: 1 from below to above, -1 back, else 0
-def sense(E, S, o=None): o = over(E, S) if o is None else o; g = o != 0; k, w, o = E["k"][g], E["w"][g].astype("f8"), o[g]; return 1 if w[k == o].sum() > w[k == -o].sum() else -1   # by how much an unbroken sheet's count steps over the cut: read from the links themselves (nearly all of one kind; a scroll wound the other way round, PHerc0191, 1218, has 1)
+def sense(E, S, o=None): o = over(E, S) if o is None else o; g = o != 0; k, w, o = E["k"][g], E["w"][g].astype("f8"), o[g]; return int(open("w/sense").read()) if not len(k) and os.path.exists("w/open") else 1 if w[k == o].sum() > w[k == -o].sum() else -1   # by how much an unbroken sheet's count steps over the cut: read from the links themselves (nearly all of one kind; a scroll wound the other way round, PHerc0191, 1218, has 1)
 def net(E, S): o = over(E, S); return E["k"] - sense(E, S, o) * o   # 0: along one sheet, +-1: to the next
 def joined(J, ks):   # all links of the slabs, one numbering of patches
     E, S, at = [], [], [0]

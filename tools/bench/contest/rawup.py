@@ -40,7 +40,7 @@ def shard(s):   # the wanted chunks of one shard as a shard of its own
     os.replace(L + p + ".part", L + p)
 t = time.time(); z = get("zarr.json"); J = json.loads(z); assert J["chunk_grid"]["configuration"]["chunk_shape"] == [1024] * 3 and J["codecs"][0]["configuration"]["chunk_shape"] == [128] * 3 and J["codecs"][0]["configuration"]["index_location"] == "end"; open(L + "zarr.json", "wb").write(z)
 Q = np.unique(K // 8, axis=0)
-with ThreadPoolExecutor(12) as e: list(e.map(shard, Q))
+with ThreadPoolExecutor(int(os.environ.get("LINES_", 8))) as e: list(e.map(shard, Q))   # at most 8 lines a machine to ash2txt (30 December 2026)
 print(f"{len(K)} chunks of {len(Q)} shards, {got[0] / 1e9:.2f} GB in {time.time() - t:.0f} s", flush=True); "L1ONLY" in os.environ and sys.exit(); lo, hi = K.min(0), K.max(0) + 1; n = 0
 for c in range(lo[0], hi[0]):   # a row of chunks at a time
     k = [q for q in K if q[0] == c and not os.path.exists(f"{O}/{c}_{q[1]}_{q[2]}")]
