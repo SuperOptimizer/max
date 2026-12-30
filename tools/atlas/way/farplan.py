@@ -27,7 +27,7 @@ def main(i,stop,test=False):
         os.environ["AIRSCAN"]=J["scan"]; t=way.run("new/airt.py",W+"bits.npz",30,W+"air"); say(t); S["air"]=int(re.search(r"Otsu (\d+)",t).group(1)); shutil.rmtree(W+"air")
     r=sh(f"cat > {HH}/{A}{D}spec.json",input=json.dumps(S,indent=1).encode()); assert r.returncode==0; step(2); n=int(sh(f"wc -l < {HH}/{A}new/{i}/pieces.txt").stdout)
     if not test:
-        with open(H+"/ash2txt","rb") as k: r=sh(env+f"/root/a80a/v/bin/python {HH}/{X}pub.py new/{i}/pub {J['maps']} -n 10 --readall --grow README.md",stdin=k)
+        with open(H+"/ash2txt","rb") as k: r=sh(env+f"/root/a80a/v/bin/python {HH}/{X}pub.py new/{i}/pub {J['maps']} -n 3 --readall --grow README.md",stdin=k)
         l=(r.stdout.decode(errors="replace").strip().split("\n") or [""])[-1]; say(l[-300:]); assert r.returncode==0 and l.startswith("PUBLISHED") and " 0 faults" in l,"not all box files are up"
         k=len(set(re.findall(r'href="([^"]*\.npz)"',way.get(C+"/boxes/").decode()))); assert k==n,f"{k} of {n} boxes up"
     F=[f"new/{i}/{f}" for f in ("s.txt","s.g.u8","s.jump.u8","strips.tsv","files.tsv","pieces.txt","d/strip.json","d/plan.json","keep/strip.json","keep/plan.json")]+[D+f for f in ("spec.json","hold.json","end.json","slab-ground.npz","pics.json","order.txt","live/README.md","seg/README.md")]

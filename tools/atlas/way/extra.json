@@ -63,5 +63,11 @@
  },
  "PHerc0172": {
   "trained": "All three nets have learnt from labels of this papyrus, by their authors' lists. So clear answers here are no test of these nets, and where they were taught they may repeat what they were taught."
+ },
+ "PHerc0343": {
+  "trained": "None of the three nets is known to have been trained on this scroll itself, by what their authors name. But their lists do name PHerc0343P, a loose piece that carries the same number."
+ },
+ "PHerc0846B": {
+  "known": "**Parts of this scroll have been inked before.** Brian Koenders has published an ink map of a part of it; Jeff and David Chen, David de Meij, VSkinox and V. Lemonnier have published ink labels drawn by hand on surfaces of it. New here are the unwrap that carries the ink and the reading of the whole strip. We give no readings of letters."
  }
 }

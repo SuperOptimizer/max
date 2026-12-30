@@ -2,11 +2,11 @@
 IN      a laid strip's files: IN.txt (H W ..), IN.xyz.f4 (cells of 2 voxels), IN.g.u8, IN.ct.u8; IN.rim.u8 (over 0: the turn's number steps by one here: no pull across it), IN.imp.u8 (over 0: impossible before), IN.kind.u8 (2 to 4: no patch of the reading lay here), IN.air.u8 (1: the surface passes where the scan holds nothing), IN.pre.u8 or GRADES (the grades as they were before geocheck marked them: it is asked again after the first round, and what it still calls impossible is laid anew from its rims where the hole is small), IN.thick.f4 or THICK (geocheck's thickness of the sheets: saves reading the scan once more for each stretch), where they are there
 OUT     a folder: s.xyz.f4, s.g.u8 (0 where the node went, 1 where geocheck calls it impossible now, 2 at most where one was put), s.moved.u8 (1/16 voxel from IN, 254: further, 255: a new node), s.state.u8 (0 as it was, 1 moved, 2 laid anew in a small hole, 4 laid anew where an island lay on a neighbour's sheet), s.ct.u8 (the scan on the surface, five depths' mean), s.txt, s.rim.u8; s.air.u8, s.air.json (airdown.py), s.imp.u8 (geocheck's kinds after), geo-table.json, marks.json, pictures/ (three places by lot, before and after), rays.npz, figures.json, log.txt
 SCAN    the scan's level 0 (an address; its pieces are fetched stretch by stretch and dropped again); CENTRE: the scroll's middle, z y x a line
-Needs beside it face.py, airdown.py (bench/contest), bench/fib/tight.py, uw/geocheck (geocheck, scan.so built), atlas/ct.py; MEND: src/mend.c's program. THREADS (24), JOBS (12), DEEP (1.8: how deep under the face, voxels), STRETCH (20480), RIM (3072), SCANDIR (a folder for the scan that others share: nothing is taken out of it; else the pieces lie in WORK and go after each stretch), GB (16: the scan's unpacked pieces kept), NAME, UM, PUBLIC (the strip as it was public before, on rows and columns of its own: a third picture).
+Needs beside it face.py, airdown.py (bench/contest), bench/fib/tight.py, uw/geocheck (geocheck, scan.so built), atlas/ct.py; MEND: src/mend.c's program. THREADS (24), JOBS (12), DEEP (1.8: how deep under the face, voxels), STRETCH (20480), RIM (3072), SCANDIR (a folder for the scan that others share: nothing is taken out of it; else the pieces lie in WORK and go after each stretch), GB (16: the scan's unpacked pieces kept), ROOM (60: under so many GB free no stretch's scan is fetched ahead), LINKS (2) and NET (24): so many programs of the machine fetch at once, with so many connections each, NAME, UM, PUBLIC (the strip as it was public before, on rows and columns of its own: a third picture).
 SECOND (the strip as it was before the first run; IN is what that run made): a second pass that moves nothing but the small places still graded low and up to 6 nodes round them. All of them go on trial, whatever geocheck called them, but none on the scan's case or where the turn's number steps in it or on its rim; s.moved and s.state are told from SECOND. LIKE: a folder of geocheck's words on the strip before (scan.json, thick.json, slant.json, case.json): the finished strip is judged by the same bounds.
 HELP: a second program on the same strip, on the same machine, with the same arguments: it computes stretches too, and the first puts all into the whole. It may come and go at any time.
 Goes on where it stopped: WORK/kNNN.done."""
-import sys, os, json, time, resource, shutil, subprocess, threading, numpy as np
+import contextlib, sys, os, json, time, resource, shutil, subprocess, threading, numpy as np
 H_ = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [H_, H_ + "/bench/fib", H_ + "/atlas"]
 E = os.environ; TH, JOBS, DEEP, ST, RIM = E.get("THREADS", "24"), E.get("JOBS", "12"), E.get("DEEP", "1.8"), int(E.get("STRETCH", 20480)), int(E.get("RIM", 3072)); MEND = E.get("MEND", H_ + "/mend"); GEO = E.get("GEO", H_ + "/uw/geocheck"); PY = sys.executable; T0 = time.time()
 I, O, U, CEN = sys.argv[1:5]; W = sys.argv[5] if len(sys.argv) > 5 else O + "/work"; os.makedirs(W, exist_ok=True); os.makedirs(O, exist_ok=True); h, w = (int(v) for v in open(I + ".txt").read().split()[:2]); LOG = open(O + "/log.txt", "a"); NOTE = 1024 | 8192 | 1 << 14
@@ -48,16 +48,32 @@ def take(i, e):   # a stretch to fetch or to compute, for this program alone; wh
             with locked(): alive(f) or there(f) and os.remove(f)
         return False
     finally: os.remove(t)
+LINKS, NET = int(E.get("LINKS", 2)), int(E.get("NET", 24))
+class Line:   # a place on the line: LINKS programs of this machine fetch at once, NET connections each
+    def __enter__(s):
+        import fcntl
+        while True:
+            for i in range(LINKS):
+                s.f = open(f"/tmp/onface.line{i}", "w")
+                try: fcntl.flock(s.f, fcntl.LOCK_EX | fcntl.LOCK_NB); return
+                except OSError: s.f.close()
+            time.sleep(2)
+    def __exit__(s, *_): s.f.close()
 def fetch(i):
     import ct
     k = np.array(sorted(wanted(i)), "i8"); np.save(note(i, f"want.{PID}.npy"), k); os.rename(note(i, f"want.{PID}.npy"), note(i, "want.npy")); locked().close()   # (whoever drops pieces has either seen this list or is through with it)
-    q = np.stack([k >> 40, k >> 20 & 1048575, k & 1048575], 1); g = sum(ct.get(U, CT, q[j:j + 6000], 24)[1] for j in range(0, len(q), 6000)); open(note(i, "here"), "w").close(); say(f"stretch {i}: {len(q)} pieces of the scan wanted, {g} fetched")
+    q = np.stack([k >> 40, k >> 20 & 1048575, k & 1048575], 1); g = 0
+    for j in range(0, len(q), 6000):
+        with Line(): g += ct.get(U, CT, q[j:j + 6000], NET)[1]
+    open(note(i, "here"), "w").close(); say(f"stretch {i}: {len(q)} pieces of the scan wanted, {g} fetched")
+ROOM = float(E.get("ROOM", 60)) * 1e9
 def fetcher(box):   # the scan of one stretch ahead of the work
     try:
         while True:
             left = [i for i in range(len(K)) if not through(i) and not there(note(i, "here"))]
             if not left: return
             if any(there(note(i, "here")) and not through(i) and not alive(note(i, "run")) for i in range(len(K))): time.sleep(2); continue
+            if shutil.disk_usage(W).free - 30e9 * sum(alive(note(i, "get")) and not there(note(i, "here")) for i in left) < ROOM and any(alive(note(i, "run")) and not through(i) for i in range(len(K))): time.sleep(5); continue   # (a stretch may hold 30 GB of the scan: none ahead on a disk that is nearly full, as long as another is computed and will give its own back)
             i = next((i for i in left if take(i, "get")), None)
             if i is None: time.sleep(2)
             else: fetch(i)
@@ -88,7 +104,7 @@ def faces(t, low, D):
     import tight; from concurrent.futures import ProcessPoolExecutor; tight.LOW = low
     with ProcessPoolExecutor(int(JOBS)) as e: return np.concatenate(list(e.map(tight.face, np.array_split(t[:, 5:], 64))))
 def near(f): f = f[np.isfinite(f)]; m = np.median(f); return [round(float(v), 3) for v in (m, (abs(f - m) <= 1).mean(), (abs(f - m) <= 2).mean(), (abs(f - m) <= 4).mean())]
-MANY = float(E.get("MANY", ".1")); GEOS = dict(NT=TH, NET=24, GEOTIDY=1)
+MANY = float(E.get("MANY", ".1")); GEOS = dict(NT=TH, NET=NET, GEOTIDY=1)
 def geocheck(D, k, n, s):   # what no papyrus does, on the stretch: bits a node
     G = f"{D}/geo"; os.makedirs(G, exist_ok=True); x = np.fromfile(f"{D}/{k}.xyz.f4", "f4").reshape(h, n, 3); m = np.isfinite(x[..., 0]); np.where(m[..., None], np.rint(x * 32 - 8), 0).astype("<i4").tofile(G + "/xyz.i4"); g = np.fromfile(f"{D}/{k}.g.u8", "u1").reshape(h, n); g[~m] = 0; g[g == 5] = 1; g.tofile(G + "/g.u8"); np.ascontiguousarray(L["ct"][s]).tofile(G + "/ct.u8"); open(G + "/dim.txt", "w").write(f"{h} {n} 0\n")
     c = np.loadtxt(CEN, comments="#", ndmin=2); c = c[np.argsort(c[:, 0])]; z = np.arange(int(np.nanmax(x[..., 0]) * 2) + 400); np.stack([np.interp(z, c[:, 0], c[:, j]) for j in (1, 2)], 1).astype("<f4").tofile(G + "/core.f4"); json.dump(dict(scan=U, um=UM), open(G + "/strip.json", "w")); shutil.copy(CEN, G + "/centre-line-z-y-x.txt")
@@ -111,7 +127,9 @@ def whole():   # the finished strip looked through once more in one piece: its m
     if "LIKE" in E: open(G + "/like.txt", "w").write(os.path.abspath(E["LIKE"]))
     if there(W + "/g.last"): g[:] = np.memmap(W + "/g.last", "u1", "r", shape=(h, w))   # (looked through again: from the grades before the last look)
     else: np.asarray(g).tofile(W + "/g.tmp"); os.rename(W + "/g.tmp", W + "/g.last")
-    for c in ("scan", "thick", "match", "points", "geo", "left", "table", "totals"): o = run(PY, GEO + "/geocheck.py", c, G, **GEOS); c == "table" and say("the finished strip:\n" + o)
+    for c in ("scan", "thick", "match", "points", "geo", "left", "table", "totals"):
+        with Line() if c == "scan" else contextlib.nullcontext(): o = run(PY, GEO + "/geocheck.py", c, G, **GEOS)
+        c == "table" and say("the finished strip:\n" + o)
     import zstandard; k = np.frombuffer(zstandard.ZstdDecompressor().decompress(open(G + "/marks/impossible.u8.zst", "rb").read(), max_output_size=h * w), "u1").reshape(h, w); k.tofile(O + "/s.imp.u8"); [shutil.copy(G + "/" + e, O + "/" + n) for e, n in (("table.json", "geo-table.json"), ("marks/marks.json", "marks.json"))]
     if "imp" in L: k = np.where((L["imp"][:] == CASE) & (g[:] > 0), CASE, k).astype("u1"); k.tofile(O + "/s.imp.u8")
     for r in range(0, h, 256): q = np.asarray(g[r:r + 256]); q = np.where((k[r:r + 256] > 0) & (q > 1), 1, q); g[r:r + 256] = q

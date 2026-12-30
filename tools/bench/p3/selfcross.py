@@ -14,7 +14,7 @@ def pierce(p, q, a, b, c):   # segments p q through triangles a b c
 def layer(z):
     m = np.nonzero((PZ >= z - R - 1) & (PZ < z + ZS + R + 1))[0]; p, uv, g = PP[m], UV[m], GG[m]; inn = np.nonzero((p[:, 0] >= z) & (p[:, 0] < z + ZS))[0]; dif = []
     if not len(inn): return np.zeros((0, 3), "i8"), np.zeros((0, 10))
-    i = np.random.default_rng(int(z)).choice(inn, len(inn) if ALL else max(int(len(inn) * N / len(PP)), 1), False); tr = cKDTree(p); out = np.zeros((len(i), 3), "i8"); out[:, 0] = g[i]; at = lambda k, dy, dx: X[uv[k, 0] + dy, uv[k, 1] + dx].astype("f8"); T = lambda k: TM[np.minimum(uv[k, 0] // TB, TM.shape[0] - 1), np.minimum(uv[k, 1] // TB, TM.shape[1] - 1)]
+    i = np.random.default_rng(abs(int(z))).choice(inn, len(inn) if ALL else max(int(len(inn) * N / len(PP)), 1), False); tr = cKDTree(p); out = np.zeros((len(i), 3), "i8"); out[:, 0] = g[i]; at = lambda k, dy, dx: X[uv[k, 0] + dy, uv[k, 1] + dx].astype("f8"); T = lambda k: TM[np.minimum(uv[k, 0] // TB, TM.shape[0] - 1), np.minimum(uv[k, 1] // TB, TM.shape[1] - 1)]
     nb = np.concatenate([[0], np.cumsum(tr.query_ball_point(p[i], R, return_length=True))]); cut = [0]   # 20,000 pixels at once, or fewer: 5 million pairs (bridged ground heaps thousands of pixels on one place: 48 GB in one process, 0358)
     while cut[-1] < len(i): cut.append(int(min(cut[-1] + 20000, len(i), max(cut[-1] + 1, np.searchsorted(nb, nb[cut[-1]] + 5e6, "right") - 1))))
     for c, ce in zip(cut, cut[1:]):

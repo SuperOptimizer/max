@@ -7,7 +7,7 @@
                  [--sheet 1]     a bank's neighbouring pieces read as one sheet (BANK.tsv says where they lie): no seams where they meet
                  [--over 4]      windows a quarter apart; [--logit 1] logits summed; [--views 4|8] turned and mirrored in the plane; [--shift 0,1,-1] the surface moved by layers; with these also OUTDIR/NAME.sd, how far the views lie apart, 100 x logits
      flat2d plan GRID FILE --shape Z,Y,X --um UM --core -n [--strip 8192] [--zmin Z] [--grade 2]     which chunks of the scan each swath of a laid strip needs: int32 n, then n x 3 (tools/flat/quick.py)
-     flat2d whole CKPT GRID OUTDIR --net .. --ct DIR --shape .. (as plan)     the strip cut from those chunks and read, swath by swath, each as soon as OUTDIR/go-NNNNN lies there: OUTDIR/strip-LEFT-0-H-W.u8
+     flat2d whole CKPT GRID OUTDIR --net .. --ct DIR --shape .. (as plan)     the strip cut from those chunks and read, swath by swath, each as soon as OUTDIR/go-NNNNN lies there: OUTDIR/strip-LEFT-0-H-W.u8 (--from K --to K: only these swaths)
      flat2d read CKPT LIST OUTDIR --net .. --strip 8192                all banks of LIST as one strip, so many columns at a time: OUTDIR/strip-LEFT-TOP-H-W.u8 (tools/flat/whole.py)
      flat2d show BANK > planes                                         a piece after another: the scan at the face, v3, v4, st (tools/flat/pic.py)
      flat2d dump BANK > planes                                         a piece after another: the 17 layers the readers read
@@ -885,7 +885,7 @@ static int export(const char *ck, const char *out, const char *nets)
    A pixel is 9.362 um, the window's middle layer lies on the surface, papyrus first. Between the nodes straight lines; the normal: the plane through the nodes round about, weights of 2 nodes' spread. Beyond the ground and in holes
    the surface is carried on straight for FILL nodes (the net sees it, no answer is kept there). An answer counts where all four nodes round it are of grade GRADE or more and off the grit. */
 enum { RN = 4, FILL = 12, PADN = RN + FILL + 1, GROUP = 512, SIDE = 128, RIM = 256 };
-typedef struct { const char *grid, *ct; double um, zmin, node; int core, grade; int64_t h, w, S[3], N[3]; uint8_t **c; _Atomic uint32_t *want; uint32_t *got; FILE *fx, *fg, *ft; _Atomic int64_t lost; } ground;   /* lost: places whose chunk was not asked for: none, or cut_ask is wrong */
+typedef struct { const char *grid, *ct; double um, zmin, node; int core, grade; int64_t h, w, S[3], N[3]; uint8_t **c; _Atomic uint32_t *want; uint32_t *got; FILE *fx, *fg, *ft; _Atomic int64_t lost; int64_t from, to; } ground;   /* lost: places whose chunk was not asked for: none, or cut_ask is wrong */
 static ground GD = {.um = 9.362, .zmin = -1, .node = 8, .core = 1, .grade = 2};
 /* the nodes [h][m] from column c0 on: place, normal, ok (1 ground, 2 carried on, 0 nothing), good (its answers count) */
 typedef struct { int64_t c0, m; float *x, *n, *d; uint8_t *ok, *good, *nk; } nodes;
@@ -1101,12 +1101,13 @@ static void cut_layers(void *v, int64_t r)
 static void cut_blank(void *v, int64_t r) { const cutting *c = v; const int64_t a = r * 64 * c->W, e = (c->H - r * 64 < 64 ? c->H - r * 64 : 64) * c->W; memset(c->w->v + a * NL, 0, (size_t)(e * NL)), memset(c->mask + a, 0, (size_t)e); }
 /* columns c - RIM .. c + C + RIM of the strip (a window more on either side: the same as the strip read whole); plan: only which chunks they need, written there */
 typedef struct { int64_t c, C, k, chunks, fresh; const char *out; FILE *plan; piece w; uint8_t *mask; double s, waited; pthread_t th; int on; } swath;
+static int64_t pixels(int64_t nodes) { return (int64_t)((double)(nodes - 1) * GD.node * GD.um / UMP + 1e-6) + 1; }   /* quick.py counts them the same way */
 static void *swath_cut(void *v)
 {
     swath *e = v;
     const double t0 = now(), step = GD.node * GD.um / UMP;
     nodes q;
-    cutting c = {.q = &q, .a = e->c - RIM, .W = e->C + 2 * RIM, .H = (int64_t)((double)(GD.h - 1) * step) + 1, .w = &e->w, .step = step};
+    cutting c = {.q = &q, .a = e->c - RIM, .W = e->C + 2 * RIM, .H = pixels(GD.h), .w = &e->w, .step = step};
     const int64_t R = (c.H + 63) / 64, all = GD.N[0] * GD.N[1] * GD.N[2];
     nodes_of(&q, (int64_t)floor((double)c.a / step) - PADN, (int64_t)ceil((double)(c.a + c.W) / step) + PADN);
     c.list = xm(8 * (size_t)all), e->chunks = e->fresh = 0;
@@ -1160,7 +1161,7 @@ static int64_t ground_open(void)   /* the strip's width in pixels */
     const size_t n = (size_t)(GD.N[0] * GD.N[1] * GD.N[2]);
     GD.c = calloc(n, sizeof *GD.c), GD.want = calloc(n, sizeof *GD.want), GD.got = calloc(n, 4);
     if (!GD.c || !GD.want || !GD.got) die("out of memory", nullptr);
-    return (int64_t)((double)(GD.w - 1) * GD.node * GD.um / UMP) + 1;
+    return pixels(GD.w);
 }
 static void plan_ground(int64_t C, const char *out)
 {
@@ -1172,20 +1173,20 @@ static void plan_ground(int64_t C, const char *out)
 }
 static void read_ground(int B, int64_t C, const char *out)
 {
-    const int64_t W = ground_open(), n = (W + C - 1) / C;
+    const int64_t W = ground_open(), n = (W + C - 1) / C, end = GD.to > 0 && GD.to < n ? GD.to : n;
     if (HEADS != 1) die("a strip is read by a net with one output", nullptr);
     static swath e[2];
     double cm = 0;
     const double t0 = now();
-    for (int64_t k = 0; k <= n; k++) {
+    for (int64_t k = GD.from; k <= end; k++) {
         const double t1 = now();
         swath *z = &e[(k + 1) & 1];   /* cut before; read now, while the next one is cut */
         if (z->on) pthread_join(z->th, nullptr);
         const double t2 = now();
-        if (k < n) { swath *a = &e[k & 1]; a->c = k * C, a->C = C, a->k = k, a->out = out, a->on = 1; if (pthread_create(&a->th, nullptr, swath_cut, a)) die("no thread", nullptr); }
+        if (k < end) { swath *a = &e[k & 1]; a->c = k * C, a->C = C, a->k = k, a->out = out, a->on = 1; if (pthread_create(&a->th, nullptr, swath_cut, a)) die("no thread", nullptr); }
         if (!z->on) continue;
         z->on = 0;
-        const int64_t H = (int64_t)((double)(GD.h - 1) * GD.node * GD.um / UMP) + 1, V = C + 2 * RIM;
+        const int64_t H = pixels(GD.h), V = C + 2 * RIM;
         bank s = {.H = H, .W = V};
         float *o = xm(4 * (size_t)(H * V));
         z->w.need = z->mask, read_piece(&s, &z->w, B, o, nullptr);
@@ -1226,7 +1227,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--jobs")) JOBS = atoi(v), JOBS = JOBS < 1 ? 1 : JOBS > 64 ? 64 : JOBS; else if (!strcmp(a, "--every")) every = atoll(v); else if (!strcmp(a, "--depth")) ND = atoi(v); else if (!strcmp(a, "--stop")) stop = atoll(v); else if (!strcmp(a, "--strong")) STRONG = atoi(v); else if (!strcmp(a, "--teach")) TLOG = atoi(v); else if (!strcmp(a, "--hand")) HW = (float)atof(v); else if (!strcmp(a, "--keep")) keep = atoll(v);
         else if (!strcmp(a, "--sheet")) sheet = atoi(v); else if (!strcmp(a, "--strip")) strip = atoll(v); else if (!strcmp(a, "--over")) OVER = atoi(v); else if (!strcmp(a, "--hop")) HOP = atoi(v), HOP = HOP < 0 || HOP > T ? 0 : HOP; else if (!strcmp(a, "--rims")) RIMS = atoi(v); else if (!strcmp(a, "--logit")) LOGIT = atoi(v); else if (!strcmp(a, "--views")) VIEWS = atoi(v);
         else if (!strcmp(a, "--shift")) { char *e = (char *)v; for (NSH = 0; NSH < 16; e++) { SH[NSH++] = strtod(e, &e); if (*e != ',') break; } }
-        else if (!strcmp(a, "--ct")) GD.ct = v; else if (!strcmp(a, "--um")) GD.um = atof(v); else if (!strcmp(a, "--core")) GD.core = v[0] == '-' ? -1 : 1; else if (!strcmp(a, "--grade")) GD.grade = atoi(v); else if (!strcmp(a, "--zmin")) GD.zmin = atof(v); else if (!strcmp(a, "--node")) GD.node = atof(v);
+        else if (!strcmp(a, "--ct")) GD.ct = v; else if (!strcmp(a, "--um")) GD.um = atof(v); else if (!strcmp(a, "--from")) GD.from = atoll(v); else if (!strcmp(a, "--to")) GD.to = atoll(v); else if (!strcmp(a, "--core")) GD.core = v[0] == '-' ? -1 : 1; else if (!strcmp(a, "--grade")) GD.grade = atoi(v); else if (!strcmp(a, "--zmin")) GD.zmin = atof(v); else if (!strcmp(a, "--node")) GD.node = atof(v);
         else if (!strcmp(a, "--shape")) { long long z, y, x; if (sscanf(v, "%lld,%lld,%lld", &z, &y, &x) != 3) die("--shape Z,Y,X", v); GD.S[0] = z, GD.S[1] = y, GD.S[2] = x; }
         else die("what is", a);
     }
