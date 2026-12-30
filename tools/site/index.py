@@ -102,17 +102,18 @@ def latest(T):
         for v, (_, t) in s.get("volumes", {}).items():
             if "dls" in v: L.append((t, s["name"], "New scan volume from the Diamond Light Source data", f"volcomp/{s['name']}/volumes/{v}"))
     return sorted(L, reverse=True)[:12]
+UNFIT = ("PHerc0490B", "PHerc0803", "PHerc0804", "PHerc1455", "PHerc1542")   # scrolls, not fragments (data browser), whose turns could not be counted: cut into single sheets like the fragments
 def numbers(R):
     """the corpus in numbers, from the READMEs of the newest whole version of each scroll (the RESERVED ones hold the whole height)"""
     q = lambda r, d: r["s"]["segments"][d]; S = [facts(q(r, r["res"] or r["main"]).get("readme", "")) for r in R if r["kind"] in ("prize", "scroll")]; P = []
     for r in R:
         if r["kind"] != "piece": continue
-        m = re.search(r"([\d,]+) (?:automatically found|single) papyrus sheets, ([\d,]+) cm2", q(r, r["main"]).get("readme", "")); P.append([int(x.replace(",", "")) for x in m.groups()] if m else [0, 0])
-    if any("t" not in f or "m" not in f for f in S) or any(not a for a, _ in P): raise SystemExit("a README without its figures: numbers not made")
-    G = letters(R); t = sum(f["t"] for f in S); l = sum(f["l"] for f in S); sh = sum(a for _, a in P)
+        m = re.search(r"([\d,]+) (?:automatically found|single) papyrus sheets, ([\d,]+) cm2", q(r, r["main"]).get("readme", "")); P.append([int(x.replace(",", "")) for x in m.groups()] + [r["n"]] if m else [0, 0, r["n"]])
+    if any("t" not in f or "m" not in f for f in S) or any(not p[0] for p in P): raise SystemExit("a README without its figures: numbers not made")
+    G = letters(R); t = sum(f["t"] for f in S); l = sum(f["l"] for f in S); sh = sum(p[1] for p in P); no = [p for p in P if p[2] in UNFIT]; assert len(no) == len(UNFIT)
     dls = sum(any("dls" in v and "recon" in v for v in r["s"].get("volumes", {})) for r in R); dec = [r["n"] for r in R if any("1.65m-99keV" in v for v in r["s"].get("volumes", {}))]   # the seven of 1 to 5 December 2026; the Challenge's own (1.6m-99keV) are of 22 and 23 December
     big = max(S, key=lambda f: f["m"])
-    L = [(f"{len(S)}", "scrolls laid out as one long strip each"), (f"{sum(f['m'] for f in S):.0f} m", f"of strip, end to end; the longest is {big['m']:.1f} m"), (f"{(t + l + sh) / 1e4:.0f} m²", "of papyrus surface, estimated"),
+    L = [(f"{len(S)}", "scrolls laid out as one long strip each"), (f"{sum(f['m'] for f in S):.0f} m", f"of strip, end to end; the longest is {big['m']:.1f} m"), (f"{(t + l + sh) / 1e4:.0f} m²", "of papyrus surface, estimated"), (f"{len(P) - len(no)}", "fragments segmented into single sheets"), (f"{len(no)}", f"scrolls that could not be spiral fitted, with an estimated {sum(p[1] for p in no) / 1e4:.1f} m² of papyrus still pulled from them"),
          (f"{dls}", "scans reconstructed by @MAKER@ from the raw X-ray images of the Diamond Light Source"), (f"{len(dec)}", f"December fragments reconstructed by @MAKER@ before official volumes were supplied, yielding {len([x for x in dec if x in G['ours'] or x[5:] in G['ours']])} possible first letters")]
     return "".join(f"<div><dt>{a}</dt><dd>{b}</dd></div>" for a, b in L)
 def letters(R):
