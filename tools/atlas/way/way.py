@@ -232,7 +232,7 @@ def away(i,job):   # the pictures are drawn and sent by a verified rented machin
     J=spec(i); D=f"strips/{i}/"; A={l.split("\t")[0] for l in open(f"new/{i}/pieces.txt") if l.strip()}; told=0; bad=0; rd=lambda f:set(open(D+f).read().split()) if os.path.exists(D+f) else set(); [os.makedirs(D+k,exist_ok=True) for k in ("live","seg","up/live","up/seg")]
     while not A<=(k:=A&rd("sent.txt")):
         if len(k)>=told+len(A)/3 and not os.path.exists(D+"HOLD"):
-            told=len(k); readme(i,J,f"partial. {told} of {len(A)} boxes are read; `maps/`"+("" if J["R"] or J["nolabels"] else " and `volumes/`")+" hold them, and the pictures follow when all are"); [shutil.copy(D+q+"/README.md",D+"up/"+q+"/README.md") for q in ("live","seg")]; say(up(D+"up/seg",J["seg"])); say(up(D+"up/live",J["maps"]))
+            told=len(k); readme(i,J,f"partial. {told} of {len(A)} boxes are read; `maps/` holds them, and the pictures follow when all are"+("" if J["R"] or J["nolabels"] else ", the label volumes after them")); [shutil.copy(D+q+"/README.md",D+"up/"+q+"/README.md") for q in ("live","seg")]; say(up(D+"up/seg",J["seg"])); say(up(D+"up/live",J["maps"]))
         time.sleep(120)
     say("every box is public"); 
     while not os.path.exists(D+"far.json"):
