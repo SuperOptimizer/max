@@ -1,4 +1,4 @@
-"""quick.py CKPT SURFACE OUT [--views 4] [--cols A:B] [--side auto|+n|-n] [--above Z] [--leave A:B,C:D] [--stage fetch|read] [--jobs N] [--lines 32] [--net-file NAME] [--strip FILE] [--reader PID]     a whole laid strip read with our own small ink net (docs/flat-ink.md), straight from the scan.
+"""quick.py CKPT SURFACE OUT [--views 4] [--cols A:B] [--side auto|+n|-n] [--above Z] [--leave A:B,C:D] [--stage fetch|read] [--ahead 1] [--jobs N] [--lines 32] [--net-file NAME] [--strip FILE] [--reader PID]     a whole laid strip read with our own small ink net (docs/flat-ink.md), straight from the scan.
 CKPT: the net (.nwc). SURFACE: the unwrap's public folder, PHercNNNN/segments/UNWRAP (its map/unroll.map.* and strip.json are read), or a folder here with GRID.xyz.f4, .g.u8, .grit.u8, .txt (tools/bench/p3/mappack.py unpack) and strip.json.
 --cols: only so many cm along the strip, from the core. --side: which side of the strip the written face looks to (auto: strip.json's "core"). --above: only ground from this height of the scan on (a prize papyrus' part above the bar; its maps must be called RESERVED).
 OUT/map.u8.zst: a byte a pixel of 9.362 um, 0 not read, else p = (value - 1) / 252 in 64 steps (load() below reads it), row 0 the strip's upper edge as the surface has it, column 0 at the core; OUT/map.json: size, net, scan; OUT/overview.jpg, OUT/pictures: 50 cm each, as the readers' pictures; OUT/times.txt.
@@ -6,6 +6,7 @@ OUT/map.u8.zst: a byte a pixel of 9.362 um, 0 not read, else p = (value - 1) / 2
 --strip: a strip.json from here, for an older strip whose folder has none (scan, um, core, z_along_rows).
 --leave: centimetres from the core that are left out over the whole height, as if nothing were there (ground kept as a last test).
 --stage fetch: only bring the nodes and the scan's chunks (to run ahead of the card); --stage read: the rest.
+--ahead 1: reading and fetching at once, the requests planned over the whole strip as --stage fetch does it (chunks that later swaths need come along in the same request: fewer, larger ones), not swath by swath. PHerc0172, 115 GB of scan: read 49 minutes after the first byte.
 Its maps are its own: never blended with V3, V4 and Studio or with V5, never labels, never in their place.
 How: `flat2d plan` says which chunks of the scan each swath of 7.7 cm needs; each is fetched once, swath after swath, many lines at a time, into OUT/ct; `flat2d whole` cuts and reads a swath as soon as its chunks are there. Nothing is packed in between."""
 import glob, hashlib, json, os, shutil, struct, subprocess, sys, threading, time
@@ -163,7 +164,7 @@ def main():
         try: f()
         except BaseException as e: print("fetching failed:", e, flush=True); T1.append(None); open(out + "/raw/stop", "w").close()
     def ask():
-        ahead = opt.get("stage") == "fetch"
+        ahead = opt.get("stage") == "fetch" or "ahead" in opt
         for k in range(n): m = struct.unpack("<i", need(4))[0]; K = np.frombuffer(need(12 * m), "<i4").reshape(-1, 3); P.append(K); ahead or Q.append(C.ask(K))
         if ahead: C.want = set(map(tuple, np.unique(np.concatenate(P), axis=0).tolist())); C.have = {c for c in C.want if os.path.exists(f"{ctd}/c/%d/%d/%d" % c)}; [Q.append(C.ask(K)) for K in P]
         pl.wait()

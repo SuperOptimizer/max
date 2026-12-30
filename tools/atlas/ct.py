@@ -33,10 +33,16 @@ class Gate:
         me = threading.get_ident()
         with s.c: s.open[me] = getattr(TL, "c", None); s.busy.discard(me); s.c.notify()
 GATE = Gate()
+def pace(n):   # at most as many MB a second as the file LINE_FILE (/root/line.mbs) says, a number that may change while we run, for all programs of this machine that ask together, over ten seconds' mean: whoever has got n bytes waits here for its turn. No file: no bound
+    try: r = max(.1, float(open(os.environ.get("LINE_FILE", "/root/line.mbs")).read())) * 1e6
+    except (OSError, ValueError): return
+    import fcntl
+    with open("/tmp/line.pace", "a+") as f: fcntl.flock(f, fcntl.LOCK_EX); f.seek(0); now = time.time(); t = max(float(f.read() or 0), now - 10) + n / r; f.seek(0); f.truncate(); f.write(repr(t))
+    if t > now: time.sleep(t - now)
 def fetch(u, r=None, n=None):
     for t in range(12):
         try:
-            with GATE: c, b = ask(u, {"Range": "bytes=" + r, "User-Agent": "python"} if r else {"User-Agent": "python"})
+            with GATE: c, b = ask(u, {"Range": "bytes=" + r, "User-Agent": "python"} if r else {"User-Agent": "python"}); pace(len(b))
             if c in (200, 206) and (n is None or len(b) == n):
                 with MU: GOT[0] += 1; GOT[1] += len(b)
                 return b
