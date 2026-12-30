@@ -89,7 +89,7 @@ def pictures(V, S, out):
     import strippic as sp; from PIL import Image
     os.makedirs(out + "/pictures", exist_ok=True); cm = UM * 2e-4; w = V.shape[1]; say = {"falling": "falls", "rising": "grows"}.get(S.get("z_along_rows"), ""); foot = "The side that faces the core, seen from the core (no mirror image)" + (f"; z {say} downwards" if say else "") + f". {NAME}, a quick look"
     def one(i): b = w - round(49 * i / cm); a = max(0, b - round(50 / cm)); v = V[:, a:b]; (v > 0).any() and sp.frame(np.ascontiguousarray(sp.soft(v)[:, ::-1]), a * cm, b * cm, 1.0, True, foot=foot).save(f"{out}/pictures/ink-{i:03d}.jpg", quality=85)
-    with ThreadPoolExecutor(6) as x: list(x.map(one, range(int(np.ceil(w * cm / 49)))))
+    with ThreadPoolExecutor(max(1, min(6, int(1.2e9 / (V.shape[0] * 50 / cm))))) as x: list(x.map(one, range(int(np.ceil(w * cm / 49)))))   # (a high strip's pictures take 3 GB each)
     book(V, out)
 def book(V, out, k=9, wide=7800):
     """overview.jpg: the whole strip at 169 um a pixel in lines under one another, to be read like a book: the outer end at the top left, the core at the bottom right"""
