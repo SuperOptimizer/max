@@ -10,10 +10,33 @@ def ask(u, h):
     if c is None or TL.h != x.netloc: c = TL.c = http.client.HTTPSConnection(x.netloc, timeout=60); TL.h = x.netloc
     try: c.request("GET", x.path, headers=h); r = c.getresponse(); return r.status, r.read()
     except BaseException: c.close(); TL.c = None; raise
+class Gate:
+    """no more connections at once than the file STREAMS_FILE (/root/streams) says, a number that may change while we run: the server is everybody's, and it answered after half a minute with 1,000 of ours open. No file: no bound"""
+    F = os.environ.get("STREAMS_FILE", "/root/streams")
+    def __init__(s): s.c = threading.Condition(); s.open = {}; s.busy = set(); s.n = 0; s.at = 0
+    def most(s):
+        if time.time() - s.at > 2:
+            s.at = time.time()
+            try: s.n = max(1, int(open(s.F).read()))
+            except (OSError, ValueError): s.n = 0
+        return s.n or 1 << 30
+    def drop(s, t): c = s.open.pop(t); c and c.close()   # (its thread connects anew when it needs to)
+    def __enter__(s):
+        me = threading.get_ident()
+        with s.c:
+            while True:
+                if me in s.open and len(s.open) > s.most(): s.drop(me)
+                if me in s.open or len(s.open) < s.most(): break
+                i = next((t for t in s.open if t not in s.busy), None); s.c.wait(1) if i is None else s.drop(i)
+            s.open.setdefault(me, None); s.busy.add(me)
+    def __exit__(s, *_):
+        me = threading.get_ident()
+        with s.c: s.open[me] = getattr(TL, "c", None); s.busy.discard(me); s.c.notify()
+GATE = Gate()
 def fetch(u, r=None, n=None):
     for t in range(12):
         try:
-            c, b = ask(u, {"Range": "bytes=" + r, "User-Agent": "python"} if r else {"User-Agent": "python"})
+            with GATE: c, b = ask(u, {"Range": "bytes=" + r, "User-Agent": "python"} if r else {"User-Agent": "python"})
             if c in (200, 206) and (n is None or len(b) == n):
                 with MU: GOT[0] += 1; GOT[1] += len(b)
                 return b
