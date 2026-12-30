@@ -55,12 +55,12 @@ class Chunks:
             I = np.frombuffer(b[:-4], "<u8").reshape(-1, 2); L = sorted((int(o), int(l), tuple(k[i] * s.N + int(v) for i, v in enumerate(np.unravel_index(j, (s.N,) * 3)))) for j, (o, l) in enumerate(I) if o != 2 ** 64 - 1); g = []; gap = []
             for r in L:
                 if r[2] in S[k]:
-                    if g and r[0] + r[1] - g[0][0] < 1 << 22: s.have.update(v[2] for v in gap); g += gap + [r]
+                    if g and r[0] + r[1] - g[0][0] < 1 << 23: g += [v for v in gap if v[2] not in s.have] + [r]; s.have.update(v[2] for v in gap)
                     else:
                         if g: F.append(s.ex.submit(s.one, k, g))
                         g = [r]
                     gap = []
-                elif g and r[2] not in s.have and sum(v[1] for v in gap) + r[1] < 1 << 17: gap.append(r)
+                elif g and sum(v[1] for v in gap) + r[1] < 1 << 20: gap.append(r)   # (a request waits a second for its first byte, as long as a megabyte takes; most of what lies between is needed later)
                 elif g: F.append(s.ex.submit(s.one, k, g)); g = []; gap = []
             if g: F.append(s.ex.submit(s.one, k, g))
         return F
