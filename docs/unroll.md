@@ -42,7 +42,7 @@ It fetches and checks what it needs, solves the scroll in slabs, judges the resu
 scrolls. PHerc0139, 47 thousand million cells: of the papyrus .75 is read from the strip and .16 carried on along its own sheet; of unread papyrus between two ends that agree .026 is off by over a quarter turn. Within some 100 cells of the centre line the sheets are knotted and the volume is not to be relied on.
 A slab takes 14.3 bytes a cell at its peak (`uw dense` waits until that is free); `--parts 2` to `4` cuts it for less memory, up to 1.3 times the work of `--parts 2`.
 `windzarr DIR DIR/dense.zarr` (`sh build.sh windzarr`) turns the layers of such a folder into a zarr v3 group of two arrays, `winding` (int32, turns x 256) and `kinds` (uint8), on the scan's own grid of cells, packed with volcomp without loss: half the bytes. It holds every cell against the layers before it calls the group finished.
-`tools/readwind.py` reads boxes of either form, `src/windzarr.h` hands them to C programs. Reading costs more: 23 ms for a chunk of 128^3 on one core, 3.5 times what the layers take for as many cells.
+`tools/readwind.py` reads boxes of either form, `src/windzarr.h` hands them to C programs. Reading costs more: some 12 ms for a chunk of 128^3 on one core (AVX2; 23 until 31 December), twice what the layers take for as many cells.
 
 **Patches known to be good** (`uw given`, 31 December 2026). A piece of surface somebody drew or checked by hand can be handed to the whole-scroll solve as fixed ground: the solve goes through it, and strip, votes, links and spacing give way. `windvol.py ... --given DIR` does all of the following; by hand:
 
