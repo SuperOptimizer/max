@@ -278,6 +278,7 @@ static void own_(int64_t b, void *v)
     (void)v; int64_t n = 0, k = 0; for (int64_t i = b * 4096; i < (b + 1) * 4096 && i < PK; i++) { const quad Q = square(i); k++; if (!Q.ok) continue; n++; for (int s = 0; s < SUB * SUB; s++) { float p[3]; spot(&Q, s, p); const int64_t c = cellof(p); if (c < 0) continue; int me = (int)(i * SUB * SUB + s + 1), w = __atomic_load_n(OWN_ + c, __ATOMIC_RELAXED); while (me > w && !__atomic_compare_exchange_n(OWN_ + c, &w, me, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)); } }
     atomic_fetch_add(&PC_[0], n), atomic_fetch_add(&PC_[1], k);
 }
+static bool *CHG; static int *POLD; static double BSG = 1; static _Thread_local bool MET;   /* uw loop: pieces whose number changed; does a way meet one? */
 /* the next sheet outwards from a point: its winding there and how far it is; null: none in reach */
 static const snode *nextout(const quad *Q, const float p[3], double w, float *dist, double *wo)
 {
@@ -285,6 +286,7 @@ static const snode *nextout(const quad *Q, const float p[3], double w, float *di
         const float q[3] = {p[0] + t * Q->n[0], p[1] + t * Q->n[1], p[2] + t * Q->n[2]}; const int64_t c = cellof(q); if (c < 0) return nullptr; const int o = OWN_[c]; if (!o) continue;
         const quad R = square((o - 1) / (SUB * SUB)); float x[3]; const snode *k = spot(&R, (o - 1) % (SUB * SUB), x); const float al = R.n[0] * Q->n[0] + R.n[1] * Q->n[1] + R.n[2] * Q->n[2]; if (al < .5f) continue;
         const float d = (x[0] - p[0]) * Q->n[0] + (x[1] - p[1]) * Q->n[1] + (x[2] - p[2]) * Q->n[2]; if (d < 3) continue;
+        if (CHG && CHG[k->comp]) MET = true;
         *wo = windat(k, x); if (PNUM && fabs(*wo - w) < .5) continue;   /* the same sheet once more */
         *dist = d; return k;
     }
@@ -314,12 +316,12 @@ static double *BK; static int BV; static int64_t BN[3], BO[3]; static pthread_mu
 static void block_(int64_t b, void *v)
 {
     (void)v; for (int64_t i = b * 4096; i < (b + 1) * 4096 && i < PK; i++) {
-        if (PN[i].p[0] < CORE[0] || PN[i].p[0] >= CORE[1]) continue; const quad Q = square(i); if (!Q.ok) continue; float p[3], d; double wo; const snode *k = spot(&Q, SUB * SUB / 2, p); const double w = windat(k, p); const snode *q = nextout(&Q, p, w, &d, &wo); if (!q) continue; const double st = wo - w; if (st < .5 || st > 6.5) continue;
+        if (PN[i].p[0] < CORE[0] || PN[i].p[0] >= CORE[1]) continue; const quad Q = square(i); if (!Q.ok) continue; float p[3], d; double wo; const snode *k = spot(&Q, SUB * SUB / 2, p); const double w = windat(k, p); MET = CHG && CHG[k->comp]; const snode *q = nextout(&Q, p, w, &d, &wo); if (!q || (CHG && !MET)) continue; const double st = wo - w; if (st < .5 || st > 6.5) continue;
         double cy, cx; mid(p[0], &cy, &cx); const double y = p[1] - cy, x = p[2] - cx, r2 = y * y + x * x + 1, ta[3] = {0, SN * x / r2 / (2 * M_PI), -SN * y / r2 / (2 * M_PI)}, tn = ta[1] * Q.n[1] + ta[2] * Q.n[2]; double g[3], c[3]; int64_t o = 0; bool in = true;
         for (int a = 0; a < 3; a++) g[a] = (st / d - tn) * Q.n[a] + ta[a];   /* a turn in d along the normal, and along the sheet the angle's own rise */
         /* at half the way to the next sheet, where the slope was measured */
         double e[3], dv = 0; for (int a = 0; a < 3; a++) { e[a] = p[a] + .5 * d * Q.n[a]; const int64_t m = (int64_t)floor((e[a] + .5 - (double)BO[a]) / BV); in = in && m >= 0 && m < BN[a]; o = o * BN[a] + m; c[a] = (double)(BO[a] + m * BV) + .5 * BV - .5; dv += g[a] * (c[a] - e[a]); } if (!in) continue;
-        const double val = w + .5 * st + dv, l = sqrt(r2), u = d < 24 ? 1 : .5; pthread_mutex_lock(&BM[o & 255]); double *B = BK + 6 * o; B[0] += u, B[1] += u * val, B[2] += u * val * val, B[3] += u * g[0], B[4] += u * (g[1] * y + g[2] * x) / l, B[5] += u * (g[2] * y - g[1] * x) / l; pthread_mutex_unlock(&BM[o & 255]);
+        const double val = w + .5 * st + dv, l = sqrt(r2), u = BSG * (d < 24 ? 1 : .5); pthread_mutex_lock(&BM[o & 255]); double *B = BK + 6 * o; B[0] += u, B[1] += u * val, B[2] += u * val * val, B[3] += u * g[0], B[4] += u * (g[1] * y + g[2] * x) / l, B[5] += u * (g[2] * y - g[1] * x) / l; pthread_mutex_unlock(&BM[o & 255]);
     }
 }
 static void lay_(int64_t b, void *v)
@@ -352,6 +354,7 @@ static void all_(void)   /* all of the strip's nodes, for uw fit */
     FILE *f = fopen(NF, "rb"); if (!f) die("cannot read", NF); fseeko(f, 32, SEEK_SET); ALLN = xm(sizeof *ALLN * (size_t)PALL);
     for (int64_t i = 0; i < PALL; i += PB) { const size_t n = (size_t)(PALL - i < PB ? PALL - i : PB); if (fread(ALLN + i, sizeof *ALLN, n, f) != n) die("short:", NF); } fclose(f);
 }
+static bool BOXED; static int64_t OB[3], DB[3];   /* many windows: each has the box of its own nodes, on the same cubes of 256 voxels as the whole */
 static void pick(void)
 {
     free(PN), SB = xm(sizeof *SB * SBJ), SBN = xm(8 * SBJ); uw_par_for(SBJ, some_, nullptr); PK = 0; for (int j = 0; j < SBJ; j++) PK += SBN[j];
@@ -360,10 +363,30 @@ static void pick(void)
     PMAXC = PN[PK - 1].c; PCOL = xm(8 * (size_t)(PMAXC + 3)); for (int64_t i = 0; i < PK; i++) PCOL[PN[i].c + 1]++; for (int c = 0; c <= PMAXC; c++) PCOL[c + 1] += PCOL[c]; PCOL[PMAXC + 2] = PCOL[PMAXC + 1];
 }
 /* which side is out: one answer for the whole strip, so that folds are no riddle */
+static void box_(void)
+{
+    float lo[3] = {0, 1e9f, 1e9f}, hi[3] = {0, -1e9f, -1e9f}; for (int64_t i = 0; i < PK; i++) for (int a = 1; a < 3; a++) { const float x = PN[i].p[a]; if (x < lo[a]) lo[a] = x; if (x > hi[a]) hi[a] = x; }
+    for (int a = 1; a < 3; a++) { int64_t l = PK ? (int64_t)floorf((lo[a] - 16 - (float)OB[a]) / CUBE) * CUBE : 0, h = PK ? (int64_t)ceilf((hi[a] + 16 - (float)OB[a]) / CUBE) * CUBE : 2; if (l < 0) l = 0; if (h > 2 * DB[a]) h = 2 * DB[a]; O[a] = OB[a] + l, D[a] = (h - l) / 2; }
+    free(OWN_), OWN_ = xm(4 * (size_t)(D[0] * D[1] * D[2]));
+}
+static void look(void) { pick(); if (BOXED) box_(); }
 static void out_(void)
 {
     PSG = 1; double out = 0, all = 0; for (int64_t i = 0; i < PK; i += 97) { const quad Q = square(i); if (!Q.ok) continue; double cy, cx; mid(PN[i].p[0], &cy, &cx); const double a = PN[i].p[1] - cy, b = PN[i].p[2] - cx, l = sqrt(a * a + b * b) + 1e-9, e = (Q.n[1] * a + Q.n[2] * b) / l; out += e > 0, all++; }
     if (out < all / 2) PSG = -1, out = all - out; printf("uw pair: %lld nodes to begin with, %.4f of them face outwards\n", (long long)PK, out / all);
+}
+/* the strip's readings summed on blocks (BK), window by window. hit: only these windows; with CHG only ways that meet a piece that changed, times BSG */
+static void gather(int64_t o0, int64_t allz, int first, const bool *hit)
+{
+    if (first) { int64_t nb = 1; for (int a = 0; a < 3; a++) BO[a] = a ? OB[a] : o0, BN[a] = (2 * (a ? DB[a] : allz) + BV - 1) / BV, nb *= BN[a]; free(BK), BK = xm(48 * (size_t)nb); static bool on; for (int i = 0; i < 256 && !on; i++) pthread_mutex_init(BM + i, nullptr); on = true; }
+    for (int64_t z = 0, k = 0;; z += 372 - 64, k++) {
+        if (!hit || hit[k]) {
+            if (O[0] != o0 + 2 * z || hit || !PK) O[0] = o0 + 2 * z, look();
+            if (PK) { CORE[0] = z ? (float)O[0] + 64 : -1e9f, CORE[1] = z + 372 < allz ? (float)(O[0] + 744 - 64) : 1e9f; uw_par_for((PK + 4095) / 4096, own_, nullptr); int *now = PNUM; if (CHG) PNUM = POLD, BSG = -1, uw_par_for((PK + 4095) / 4096, block_, nullptr), PNUM = now, BSG = 1; uw_par_for((PK + 4095) / 4096, block_, nullptr); }
+            if (getenv("UW_TIME")) printf("uw pair: blocks from %lld: %.1f s\n", (long long)O[0], sec_()), fflush(stdout);
+        }
+        if (z + 372 >= allz) break;
+    }
 }
 int cmd_pair(int argc, char **argv);
 int cmd_pair(int argc, char **argv)
@@ -376,16 +399,10 @@ int cmd_pair(int argc, char **argv)
     vedge *T = xm(sizeof *T * (size_t)(ne + 1)); fseeko(nf, 32 + PALL * (int64_t)sizeof(snode), SEEK_SET); if (fread(T, sizeof *T, (size_t)ne, nf) != (size_t)ne) die("short:", NF); fclose(nf);
     const bool two = strcmp(argv[3], "-"); size_t s; if (two) { PNUM = whole(argv[3], "", 0, &s); if ((int64_t)(s / 4) != nc) die("not this strip's numbers:", argv[3]); }
     CTILE = xm(4 * (size_t)nc + 4); memset(CTILE, 255, 4 * (size_t)nc); const int64_t allz = D[0], o0 = O[0]; if ((!two || BV) && D[0] > 372) D[0] = 372;   /* one solve of a whole scroll: its links are looked for in windows of 744 voxels, 64 of them shared with the next on each side */
-    if (D[0] < allz) O[0] = o0 + allz; pick(); if (!PK) die("no node of the strip lies in the middle of the box", ""); out_(); if (O[0] != o0) O[0] = o0, pick();
-    const size_t M = (size_t)(D[0] * D[1] * D[2]); OWN_ = xm(4 * M); char p[900];
+    BOXED = !two || BV; memcpy(OB, O, sizeof OB), memcpy(DB, D, sizeof DB); if (D[0] < allz) O[0] = o0 + allz; look(); if (!PK) die("no node of the strip lies in the middle of the box", ""); out_(); if (O[0] != o0) O[0] = o0, look();
+    const size_t M = (size_t)(D[0] * D[1] * D[2]); if (!BOXED) OWN_ = xm(4 * M); char p[900];
     if (two && BV) {
-        int64_t nb = 1; for (int a = 0; a < 3; a++) BO[a] = O[a], BN[a] = (2 * (a ? D[a] : allz) + BV - 1) / BV, nb *= BN[a]; BK = xm(48 * (size_t)nb); for (int i = 0; i < 256; i++) pthread_mutex_init(BM + i, nullptr);
-        for (int64_t z = 0;; z += 372 - 64) {
-            O[0] = o0 + 2 * z; if (z) { memset(OWN_, 0, 4 * M); pick(); }
-            if (PK) { CORE[0] = z ? (float)O[0] + 64 : -1e9f, CORE[1] = z + 372 < allz ? (float)(O[0] + 744 - 64) : 1e9f; uw_par_for((PK + 4095) / 4096, own_, nullptr), uw_par_for((PK + 4095) / 4096, block_, nullptr); }
-            if (getenv("UW_TIME")) printf("uw pair: blocks from %lld: %.1f s\n", (long long)O[0], sec_()), fflush(stdout);
-            if (z + 372 >= allz) break;
-        }
+        gather(o0, allz, 1, nullptr); int64_t nb = 1; for (int a = 0; a < 3; a++) nb *= BN[a];
         snprintf(p, sizeof p, "%s.blk", argv[4]); FILE *o = uw_new(p, "wb"); const int64_t h8[8] = {BV, BO[0], BO[1], BO[2], BN[0], BN[1], BN[2], 0}; fwrite(h8, 8, 8, o); int64_t has = 0;
         for (int64_t i = 0; i < nb; i++) { const double *B = BK + 6 * i; float q[6] = {0}; if (B[0] > 0) { const double m = B[1] / B[0]; q[0] = (float)B[0], q[1] = (float)m, q[2] = (float)sqrt(fmax(B[2] / B[0] - m * m, 0)); for (int k = 3; k < 6; k++) q[k] = (float)(BV * B[k] / B[0]); has++; } fwrite(q, 4, 6, o); }
         uw_end(o, p); printf("uw pair: %lld x %lld x %lld blocks of %d voxels, %.4f with a reading: %s\n", (long long)BN[0], (long long)BN[1], (long long)BN[2], BV, (double)has / (double)nb, p); return 0;
@@ -393,7 +410,7 @@ int cmd_pair(int argc, char **argv)
     if (!two) {
         int64_t n = 0, m = 0, across = 0, cap = 1 << 22; vedge *Q = xm(sizeof *Q * (size_t)cap);
         for (int64_t z = 0;; z += 372 - 64) {   /* (cells) */
-            O[0] = o0 + 2 * z; if (z) { memset(OWN_, 0, 4 * M); pick(); }
+            O[0] = o0 + 2 * z; if (z) look();
             if (SLABS) {
                 if (z) { if (RG[0].g) free(RG[0].g->p), free(RG[0].g); RG[0] = RG[1], RG[1] = RG[2], RG[2].g = nullptr, RG[2].on = false; }
                 for (int a = 0; a < 3; a++) if (!RG[a].g) { ground *g = xm(sizeof *g); if (slabat(SLABS, O[0] + a * 2 * (372 - 64), g)) RG[a].g = g, RG[a].on = !pthread_create(&RG[a].t, nullptr, unpack_, g); else free(g); }
