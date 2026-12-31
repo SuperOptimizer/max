@@ -124,5 +124,6 @@ int cmd_line(int argc, char **argv)
         fprintf(g, "%.1f %.1f %.1f\n", z, y, x);
     }
     uw_end(g, argv[3]); const double q = 1 / (double)n; printf("uw line: %s: %lld heights; turns missed at the line %.2f in the mean, over 1.5 at %.3f of the heights; at most %.0f voxels sideways from one to the next; cells of %.1f\n", argv[3], (long long)n, m0 * q, b0 * q, side, (double)G);
+    printf("uw line: the strip is wound %+d: from the core outwards the angle atan2(y, x) about the line %s\n", (int)SG, SG > 0 ? "grows" : "falls");
     if (old) printf("uw line: %s: turns missed %.2f, over 1.5 at %.3f of the heights; %.0f voxels from the new line in the mean\n", old, m1 * q, b1 * q, far * q); return 0;
 }
