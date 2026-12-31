@@ -974,6 +974,13 @@ static void frame(int64_t z, int64_t y, int64_t x, double e[2])   /* outwards at
 {
     double cy, cx; axis(FO[0] + FBV * ((double)z + .5) - .5, &cy, &cx); const double a = FO[1] + FBV * ((double)y + .5) - .5 - cy, b = FO[2] + FBV * ((double)x + .5) - .5 - cx, r = sqrt(a * a + b * b) + 1e-9; e[0] = a / r, e[1] = b / r;
 }
+/* qsort's order for a block's values, which lie close together: into 128 buckets, then each put right by insertion */
+static void fsort(float *a, int n)
+{
+    enum { NB = 128 }; float lo = a[0], hi = a[0], t[C * C * C]; for (int i = 1; i < n; i++) lo = a[i] < lo ? a[i] : lo, hi = a[i] > hi ? a[i] : hi; if (!(hi > lo)) return;
+    const float s = (NB - 1) / (hi - lo); int at[NB + 1] = {0}; uint8_t k[C * C * C]; for (int i = 0; i < n; i++) { const int q = (int)((a[i] - lo) * s); k[i] = (uint8_t)(q < 0 ? 0 : q >= NB ? NB - 1 : q), at[k[i] + 1]++; } for (int i = 0; i < NB; i++) at[i + 1] += at[i];
+    for (int i = 0; i < n; i++) t[at[k[i]]++] = a[i]; for (int i = 1; i < n; i++) { const float x = t[i]; int j = i; for (; j && t[j - 1] > x; j--) t[j] = t[j - 1]; t[j] = x; } memcpy(a, t, 4 * (size_t)n);
+}
 static void fblock_z(int64_t z, void *v)
 {
     (void)v; const int64_t st[3] = {FD[1] * FD[2], FD[2], 1};
@@ -990,7 +997,7 @@ static void fblock_z(int64_t z, void *v)
         const int m = np[0] < np[1] ? np[0] < np[2] ? np[0] : np[2] : np[1] < np[2] ? np[1] : np[2];
         for (int a = 0; a < 3; a++) g[a] = np[a] ? g[a] / np[a] / 65536 : 0;
         for (int i = 0; i < n; i++) for (int a = 0; a < 3; a++) val[i] -= (float)(g[a] * p[i][a]);
-        qsort(val, (size_t)n, 4, fcmp); int best = 0, at = 0; for (int i = 0, j = 0; i < n; i++) { while (j < n && val[j] - val[i] <= .5f) j++; if (j - i > best) best = j - i, at = i; }
+        fsort(val, n); int best = 0, at = 0; for (int i = 0, j = 0; i < n; i++) { while (j < n && val[j] - val[i] <= .5f) j++; if (j - i > best) best = j - i, at = i; }
         double s = 0; for (int i = at; i < at + best; i++) s += val[i];
         FT_[b] = (float)((double)first / 65536 + s / best), FA[b] = (float)best / (C * C * C);
         if (m >= 6) { double e[2]; frame(z, y, x, e); FU[b] = (float)m / (C * C * C), FG[0][b] = (float)(C * g[0]), FG[1][b] = (float)(C * (g[1] * e[0] + g[2] * e[1])), FG[2][b] = (float)(C * (g[2] * e[0] - g[1] * e[1])); }
@@ -1110,6 +1117,11 @@ static void frise_z(int64_t z, void *v)   /* v: mark; null: count */
 {
     if (z + 1 >= FD[0]) return; const int64_t st[3] = {FD[1] * FD[2], FD[2], 1}; int64_t n[3] = {0};
     for (int64_t y = 0; y + 1 < FD[1]; y++) for (int64_t sx = 0; sx < FSX; sx++) { if (!FALL_ && !FS[(z * FD[1] + y) * FSX + sx]) continue; for (int64_t x = sx * 64; x < sx * 64 + 64 && x + 1 < FD[2]; x++) {
+        if (x % C == 0 && x + C < FD[2]) {   /* do all eight rise as they should? Then there is nothing to be done here */
+            const int64_t i = z * st[0] + y * st[1] + x, b = (z / C * N[1] + y / C) * N[2] + x / C; const float g0 = FG[0][b] / C, g1 = FG[1][b] / C, g2 = FG[2][b] / C, least = RISE * 65536 * (g0 * g0 + g1 * g1 + g2 * g2) * 1.0001f; const int32_t *w = FW + i, *wz = w + st[0], *wy = w + st[1]; uint64_t k[4]; memcpy(k, FK + i, 8), memcpy(k + 1, FK + i + 1, 8), memcpy(k + 2, FK + i + st[1], 8), memcpy(k + 3, FK + i + st[0], 8);
+            bool out = false; for (int q = 0; q < 4; q++) { const uint64_t e = (k[q] & 0x0f0f0f0f0f0f0f0full) ^ 0x0505050505050505ull; out |= ((e - 0x0101010101010101ull) & ~e & 0x8080808080808080ull) != 0; }
+            if (!out) { int low = 0; for (int j = 0; j < C; j++) { const float d = g0 * (float)(wz[j] - w[j]) + g1 * (float)(wy[j] - w[j]) + g2 * (float)(w[j + 1] - w[j]); low += d < least || d <= 0; } if (!low) { n[0] += C, x += C - 1; continue; } }
+        }
         const int64_t i = z * st[0] + y * st[1] + x; if ((FK[i] & 15) == 5 || (FK[i + 1] & 15) == 5 || (FK[i + st[1]] & 15) == 5 || (FK[i + st[0]] & 15) == 5) continue; const int64_t b = (z / C * N[1] + y / C) * N[2] + x / C; float g2 = 0, d = 0; for (int k = 0; k < 3; k++) { const float g = FG[k][b] / C; g2 += g * g, d += g * (float)((int64_t)FW[i + st[k]] - FW[i]); }
         n[0]++, n[1] += d <= 0; if (d >= RISE * 65536 * g2) continue; n[2]++; if (!v) { atomic_fetch_or_explicit((_Atomic uint8_t *)FK + i, d <= 0 ? 32 : 64, memory_order_relaxed); continue; }
         for (int64_t c = -2; c <= 2; c++) for (int64_t e = -2; e <= 2; e++) if (llabs(c) + llabs(e) <= 2 && z + c >= 0 && z + c < FD[0] && y + e >= 0 && y + e < FD[1]) { if (x >= 2) fflag(z + c, y + e, x - 2); else fflag(z + c, y + e, 0); fflag(z + c, y + e, x + 2 < FD[2] ? x + 2 : FD[2] - 1); }   /* (what is eased lies one cell about, and is looked at from one further) */
@@ -1121,7 +1133,7 @@ static void fease_z(int64_t z, void *v)
 {
     const int col = *(int *)v; const int64_t st[3] = {FD[1] * FD[2], FD[2], 1};
     for (int64_t y = 0; y < FD[1]; y++) for (int64_t sx = 0; sx < FSX; sx++) if (FS[(z * FD[1] + y) * FSX + sx]) for (int64_t x = sx * 64 + ((z + y + col) & 1); x < sx * 64 + 64 && x < FD[2]; x += 2) {
-        const int64_t i = z * st[0] + y * st[1] + x, p[3] = {z, y, x}; if (!(FK[i] & 16)) continue; int64_t s = 0; int n = 0;
+        const int64_t i = z * st[0] + y * st[1] + x, p[3] = {z, y, x}; if (x % 8 < 2 && x + 8 <= FD[2]) { uint64_t m; memcpy(&m, FK + i - x % 8, 8); if (!(m & 0x1010101010101010ull)) { x += 6; continue; } } if (!(FK[i] & 16)) continue; int64_t s = 0; int n = 0;
         for (int k = 0; k < 3; k++) if (p[k] && p[k] + 1 < FD[k] && (FK[i - st[k]] & 15) != 5 && (FK[i + st[k]] & 15) != 5) s += (int64_t)FW[i - st[k]] + FW[i + st[k]], n += 2; if (n) FW[i] = (int32_t)llround((double)s / n);   /* (at the rim along the rim) */
     }
 }
