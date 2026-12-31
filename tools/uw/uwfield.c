@@ -1237,7 +1237,7 @@ int cmd_fill(int argc, char **argv);
 /* the last planes of the slab before, in this one's box (uwdense.c), and how many of the first planes are held to them where the strip says nothing: kind 7 until uw pack gives them their own again */
 extern const int32_t *uw_tw; extern const uint8_t *uw_tk; extern int64_t uw_tn; static int HOLD;
 static void fhold_z(int64_t z, void *v) { (void)v; if (z >= HOLD || z >= uw_tn) return; const int64_t P = FD[1] * FD[2]; int32_t *w = FW + z * P; uint8_t *k = FK + z * P; int64_t n = 0; for (int64_t i = 0; i < P; i++) if (w[i] == INT32_MIN && uw_tw[z * P + i] != INT32_MIN) w[i] = uw_tw[z * P + i], k[i] = 7, n++; atomic_fetch_add(&FC[6], n); }
-extern bool uw_hand; extern int32_t *uw_w; extern uint8_t *uw_k; extern int8_t *uw_p; void uw_phase_wait(void);
+extern bool uw_hand; extern int32_t *uw_w; extern uint8_t *uw_k; extern int8_t *uw_p;
 int cmd_fill(int argc, char **argv)
 {
     long long a, b, c, hr = 0, hn = 0, hs = 1; const char *um = nullptr, *ph = nullptr, *co = nullptr; int rise = 0; IT = 5, HARD = 2, NCG = 30;
@@ -1250,15 +1250,15 @@ int cmd_fill(int argc, char **argv)
         else if (!strcmp(k, "--hide") && sscanf(v, "%lld,%lld,%lld", &hr, &hn, &hs) >= 2) ; else return fprintf(stderr, "uw fill: what is %s %s\n", k, v), 2;
     }
     FILE *f; if (argc < 4 || !um || FD[0] < 1 || !(f = fopen(um, "r"))) return fprintf(stderr, "usage: uw fill A.w.i32 OUT --org Z,Y,X --dim NZ,NY,NX --umb FILE ... (uwfield.c)\n"), 2;
-    UM = xa(24 * 100000); while (NU < 100000 && fscanf(f, "%lf %lf %lf", UM[NU], UM[NU] + 1, UM[NU] + 2) == 3) NU++; fclose(f);
+    free(UM), UM = xa(24 * 100000), NU = 0; while (NU < 100000 && fscanf(f, "%lf %lf %lf", UM[NU], UM[NU] + 1, UM[NU] + 2) == 3) NU++; fclose(f); for (int i = 0; i < 8; i++) FC[i] = 0;
     double t0 = now(); const int64_t P = FD[1] * FD[2], M = FD[0] * P; FW = uw_hand ? uw_w : xa(4 * (size_t)M), FK = xa((size_t)M);
     if (uw_hand) goto there; if (!(f = fopen(argv[2], "rb"))) return fprintf(stderr, "uw fill: no %s\n", argv[2]), 1;
     for (int64_t z = 0; z < FD[0]; z++) if (fread(FW + z * P, 4, (size_t)P, f) != (size_t)P) return fprintf(stderr, "uw fill: %s is too short\n", argv[2]), 1;
     fclose(f);
 there:
-    if (uw_hand && ph) uw_phase_wait(), FP = uw_p; else if (ph && !strstr(ph, ".i8")) { const int64_t o[3] = {(int64_t)FO[0], (int64_t)FO[1], (int64_t)FO[2]}; FP = uw_phase(ph, o, FD); }
+    if (uw_hand && ph) FP = uw_p; else if (ph && !strstr(ph, ".i8")) { const int64_t o[3] = {(int64_t)FO[0], (int64_t)FO[1], (int64_t)FO[2]}; FP = uw_phase(ph, o, FD); }
     else if (ph) { FP = xa((size_t)M); if (!(f = fopen(ph, "rb"))) return fprintf(stderr, "uw fill: no %s\n", ph), 1; for (int64_t z = 0; z < FD[0]; z++) if (fread(FP + z * P, 1, (size_t)P, f) != (size_t)P) return fprintf(stderr, "uw fill: %s is too short\n", ph), 1; fclose(f); }
-    if (co) { if (!(f = fopen(co, "rb")) || fread(FCH, 8, 8, f) != 8) return fprintf(stderr, "uw fill: no %s\n", co), 1; const size_t m = (size_t)(FCH[5] * FCH[6]); FCO = xa(4 * m * (size_t)FCH[4]); for (int64_t z = 0; z < FCH[4]; z++) if (fread(FCO + (size_t)z * m, 4, m, f) != m) return fprintf(stderr, "uw fill: %s is too short\n", co), 1; fclose(f); }
+    if (co && !FCO) { if (!(f = fopen(co, "rb")) || fread(FCH, 8, 8, f) != 8) return fprintf(stderr, "uw fill: no %s\n", co), 1; const size_t m = (size_t)(FCH[5] * FCH[6]); FCO = xa(4 * m * (size_t)FCH[4]); for (int64_t z = 0; z < FCH[4]; z++) if (fread(FCO + (size_t)z * m, 4, m, f) != m) return fprintf(stderr, "uw fill: %s is too short\n", co), 1; fclose(f); }
     /* what is kept back */
     const int64_t S = 2 * hr + 1; int32_t *H = xa(4 * (size_t)(hn * S * S * S) + 4); int64_t (*hc)[3] = xa(24 * (size_t)hn + 24); uint64_t rs = 0x9e3779b97f4a7c15ull * (uint64_t)(hs + 1);
     for (int64_t h = 0; h < hn; h++) for (int tries = 0; tries < 1000000; tries++) {
@@ -1287,7 +1287,7 @@ there:
         BALL(if (h != h0) { ENDB h0 = h, in = out = 0; } if (*t != INT32_MIN) { const int64_t d = llabs((int64_t)*w - *t); k[3]++, in++, out += d > 32768; for (int q = 0; q < 3; q++) k[q] += d < lim[q]; }) ENDB
         printf("uw fill: kept back, %lld balls %lld voxels across: %lld cells, %.4f foretold within .1 turn, %.4f within .25, %.4f within .5; %lld balls mostly over half a turn off\n", hn, 4 * hr, (long long)k[3], (double)k[0] / (double)k[3], (double)k[1] / (double)k[3], (double)k[2] / (double)k[3], (long long)bad);
     }
-    if (uw_hand) { uw_k = FK; free(MB), MB = nullptr, free(BR), free(FP), free(FS), free(FT_), free(FA), free(FU), free(X), free(RH), free(FCO); for (int k = 0; k < 3; k++) free(FG[k]); printf("uw fill: %.1f s in all\n", now() - t0); return 0; }
+    if (uw_hand) { uw_k = FK; free(MB), MB = nullptr, free(BR), free(FP), free(FS), free(FT_), free(FA), free(FU), free(X), X = nullptr, free(RH), free(SZ), free(EC), free(EN), free(H), free(hc); for (int k = 0; k < 3; k++) free(FG[k]); printf("uw fill: %.1f s in all\n", now() - t0); return 0; }
     if ((f = fopen(argv[2], "rb"))) {   /* how far that moved what was read */
         int32_t *q = xa(4 * (size_t)P); int64_t n[4] = {0}; for (int64_t z = 0; z < FD[0] && fread(q, 4, (size_t)P, f) == (size_t)P; z++) for (int64_t i = 0; i < P; i++) if (q[i] != INT32_MIN) { const int64_t d = llabs((int64_t)q[i] - FW[z * P + i]); n[0]++, n[1] += d > 6554, n[2] += d > 16384, n[3] += d > 32768; } fclose(f), free(q);
         printf("uw fill: what the strip said is over .1 turn away on %.4f, .25 on %.4f, .5 on %.4f\n", (double)n[1] / (double)n[0], (double)n[2] / (double)n[0], (double)n[3] / (double)n[0]);

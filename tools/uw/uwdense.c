@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <zstd.h>
 #include "uwout.h"
 #include "uwpar.h"
@@ -43,7 +44,7 @@ static int64_t layer(int64_t plane, int64_t nz)
     FILE *f = uw_new(p, "wb"); const int64_t h[8] = {plane, nz, D[1], D[2], S, 256, O[1], O[2]}; fwrite(h, 8, 8, f); int64_t e = 0; for (int64_t c = 0; c < NC; c++) e += (int64_t)ZN[c], fwrite(&e, 8, 1, f); for (int64_t c = 0; c < NC; c++) fwrite(Z[c], 1, ZN[c], f), free(Z[c]); uw_end(f, p); free(Z), free(ZN); return e;
 }
 typedef int64_t eight[16]; static eight *BL; static int64_t BLs; static const int32_t *BLw; static const uint8_t *BLk;
-extern uint8_t *uw_pap; extern int64_t uw_papo[3], uw_papn[3]; void uw_papyrus(const char *dir, const int64_t o[3]);
+static uint8_t *uw_pap; static int64_t uw_papo[3], uw_papn[3]; uint8_t *uw_papyrus(const char *dir, const int64_t o[3], int64_t at[3], int64_t dim[3]);   /* a slab's papyrus, a bit a cell */
 static inline bool onpap(int64_t z, int64_t y, int64_t x) { y -= uw_papo[1], x -= uw_papo[2]; if (z < 0 || z >= uw_papn[0] || y < 0 || y >= uw_papn[1] || x < 0 || x >= uw_papn[2]) return false; return uw_pap[(z * uw_papn[1] + y) * ((uw_papn[2] + 7) / 8) + (x >> 3)] >> (7 - (x & 7)) & 1; }
 static void blend_(int64_t z, void *v)   /* a shared plane: from the slab before over into this one */
 {
@@ -60,38 +61,44 @@ static void kinds_(int64_t z, void *v)
     (void)v; int64_t n[2][8] = {0}; const uint8_t *k = K[z]; for (int64_t y = 0; y < D[1]; y++) for (int64_t x = 0; x < D[2]; x++) { const int q = k[y * D[2] + x], p = q & 15; const bool on = uw_pap && onpap(z, y, x); if (p == 5 && !on) continue; for (int a = !on; a < 2; a++) n[a][p]++, n[a][6]++, n[a][0] += (q & 32) > 0; }
     for (int a = 0; a < 2; a++) for (int i = 0; i < 8; i++) atomic_fetch_add(&KP[a][i], n[a][i]);
 }
-/* the slab before's last planes, taken into this slab's box */
-const int32_t *uw_tw; const uint8_t *uw_tk; int64_t uw_tn; static int64_t TH[8]; static int32_t *TW; static uint8_t *TK; 
-static void tailin(const char *tn)
+/* The slab before's last planes: some settled, waiting for a full layer, then the ones shared with this slab. Kept in memory (OLD) and, beside the work, in a file, from which another run can go on; taken into this slab's box (TW, TK) */
+const int32_t *uw_tw; const uint8_t *uw_tk; int64_t uw_tn; static int64_t TH[8]; static int32_t *TW; static uint8_t *TK;
+typedef struct { int64_t h[8]; int32_t *w; uint8_t *k; const char *f; pthread_t t; bool on; } tail; static tail OLD;
+static void *save_(void *v) { const tail *t = v; const size_t n = (size_t)(t->h[1] * t->h[2] * t->h[3]); FILE *o = uw_new(t->f, "wb"); fwrite(t->h, 8, 8, o), fwrite(t->w, 4, n, o), fwrite(t->k, 1, n, o), uw_end(o, t->f); return nullptr; }
+static void tailend(void) { if (OLD.on) pthread_join(OLD.t, nullptr), OLD.on = false; }
+static bool tailfile(const char *tn) { FILE *t = tn ? fopen(tn, "rb") : nullptr; if (!t) return false; if (fread(OLD.h, 8, 8, t) != 8) die("short:", tn); const size_t n = (size_t)(OLD.h[1] * OLD.h[2] * OLD.h[3]); OLD.w = xm(4 * n), OLD.k = xm(n); if (fread(OLD.w, 4, n, t) != n || fread(OLD.k, 1, n, t) != n) die("short:", tn); fclose(t); return true; }
+static _Atomic int64_t LOST; static void rebox_(int64_t z, void *v)
 {
-    FILE *t = tn ? fopen(tn, "rb") : nullptr; if (!t) return; if (fread(TH, 8, 8, t) != 8) die("short:", tn); const int64_t h = TH[1], ny = TH[2], nx = TH[3], P = D[1] * D[2], dy = (TH[4] - O[1]) / 2, dx = (TH[5] - O[2]) / 2; if ((TH[4] - O[1]) % (2 * S) || (TH[5] - O[2]) % (2 * S)) die("the tail's box lies on other chunks:", tn);
-    TW = xm(4 * (size_t)(h * P)), TK = xm((size_t)(h * P)); for (int64_t i = 0; i < h * P; i++) TW[i] = INT32_MIN, TK[i] = 5; const int64_t a = dx < 0 ? -dx : 0, b = nx + dx > D[2] ? D[2] - dx : nx; int32_t *r = xm(4 * (size_t)nx); uint8_t *k = xm((size_t)nx); int64_t lost = 0;
-    for (int64_t i = 0; i < h * ny; i++) { const int64_t y = i % ny + dy; if (y >= 0 && y < D[1] && a == 0 && b == nx) { if (fread(TW + (i / ny * D[1] + y) * D[2] + dx, 4, (size_t)nx, t) != (size_t)nx) die("short:", tn); continue; } if (fread(r, 4, (size_t)nx, t) != (size_t)nx) die("short:", tn); for (int64_t x = 0; x < nx; x++) if (y >= 0 && y < D[1] && x >= a && x < b) TW[(i / ny * D[1] + y) * D[2] + x + dx] = r[x]; else lost += r[x] != INT32_MIN; }
-    for (int64_t i = 0; i < h * ny; i++) { const int64_t y = i % ny + dy; if (fread(k, 1, (size_t)nx, t) != (size_t)nx) die("short:", tn); if (y >= 0 && y < D[1] && b > a) memcpy(TK + (i / ny * D[1] + y) * D[2] + a + dx, k + a, (size_t)(b - a)); }
-    fclose(t), free(r), free(k); if (lost) die("cells of the slab before lie outside this one's box:", tn); const int64_t lead = O[0] / 2 - TH[0]; uw_tw = TW + lead * P, uw_tk = TK + lead * P, uw_tn = h - lead;
+    (void)v; const int64_t P = D[1] * D[2], ny = OLD.h[2], nx = OLD.h[3], dy = (OLD.h[4] - O[1]) / 2, dx = (OLD.h[5] - O[2]) / 2, a = dx < 0 ? -dx : 0, b = nx + dx > D[2] ? D[2] - dx : nx; int64_t lost = 0; int32_t *w = TW + z * P; uint8_t *k = TK + z * P; for (int64_t i = 0; i < P; i++) w[i] = INT32_MIN, k[i] = 5;
+    for (int64_t y = 0; y < ny; y++) { const int32_t *r = OLD.w + (z * ny + y) * nx; const uint8_t *q = OLD.k + (z * ny + y) * nx; const bool in = y + dy >= 0 && y + dy < D[1] && b > a; if (in) memcpy(w + (y + dy) * D[2] + a + dx, r + a, 4 * (size_t)(b - a)), memcpy(k + (y + dy) * D[2] + a + dx, q + a, (size_t)(b - a)); for (int64_t x = 0; x < nx; x++) if (!in || x < a || x >= b) lost += r[x] != INT32_MIN; } atomic_fetch_add(&LOST, lost);
+}
+static void tailin(void)
+{
+    uw_tw = nullptr, uw_tn = 0; if (!OLD.w) return; if ((OLD.h[4] - O[1]) % (2 * S) || (OLD.h[5] - O[2]) % (2 * S)) die("the tail's box lies on other chunks", ""); memcpy(TH, OLD.h, sizeof TH); const int64_t h = TH[1], P = D[1] * D[2], lead = O[0] / 2 - TH[0]; if (lead < 0 || lead > h) die("planes are missing between two slabs", "");
+    TW = xm(4 * (size_t)(h * P)), TK = xm((size_t)(h * P)), LOST = 0, uw_par_for(h, rebox_, nullptr); if (LOST) die("cells of the slab before lie outside this one's box", ""); tailend(), free(OLD.w), free(OLD.k), OLD.w = nullptr; uw_tw = TW + lead * P, uw_tk = TK + lead * P, uw_tn = h - lead;
+}
+static int32_t **W0; static uint8_t **K0; static void keep_(int64_t z, void *v) { const int64_t at = *(int64_t *)v, P = D[1] * D[2]; memcpy(OLD.w + z * P, W0[at + z], 4 * (size_t)P), memcpy(OLD.k + z * P, K0[at + z], (size_t)P); }
+/* this slab (O, D: cells) behind the slab before (TW): the shared planes brought together, whole layers written, the rest kept */
+static void packit(int32_t *sw, uint8_t *sk, const char *tn, bool last)
+{
+    char p[900]; snprintf(p, sizeof p, "%s.d", DIRN); mkdir(p, 0775); CY = (D[1] + S - 1) / S, CX = (D[2] + S - 1) / S, NC = CY * CX; const int64_t P = D[1] * D[2], z0 = O[0] / 2; int64_t have = 0, lead = 0; if (TW) have = TH[1], lead = z0 - TH[0]; else TH[0] = z0;
+    const int64_t n = lead + D[0], sh = have - lead; W0 = xm(sizeof *W0 * (size_t)n), K0 = xm(sizeof *K0 * (size_t)n); for (int64_t z = 0; z < n; z++) if (z < lead) W0[z] = TW + z * P, K0[z] = TK + z * P; else W0[z] = sw + (z - lead) * P, K0[z] = sk + (z - lead) * P;
+    BL = xm(sizeof *BL * (size_t)(sh > 0 ? sh : 1)), BLw = TW + lead * P, BLk = TK + lead * P, BLs = sh; W = W0 + lead, K = K0 + lead; if (sh > 0) uw_par_for(sh, blend_, nullptr); int64_t m[4][4] = {0}; for (int64_t z = 0; z < sh; z++) for (int r = 0; r < 16; r++) m[r / 4][r % 4] += BL[z][r]; free(BL);
+    if (sh > 0) { static const char *Q[4] = {"on papyrus, read", "on papyrus, filled", "elsewhere in the scroll, read", "elsewhere, filled"}; printf("uw pack: %lld planes shared with the slab before; apart by over .1 turn, .25, .5:\n", (long long)sh); for (int r = uw_pap ? 0 : 2; r < 4; r++) printf("uw pack:   %-30s %11lld cells: %.5f %.5f %.5f\n", Q[r], (long long)m[r][0], (double)m[r][1] / (double)(m[r][0] + 1), (double)m[r][2] / (double)(m[r][0] + 1), (double)m[r][3] / (double)(m[r][0] + 1)); }
+    if (uw_pap) { for (int a = 0; a < 2; a++) for (int i = 0; i < 8; i++) KP[a][i] = 0; uw_par_for(uw_papn[0], kinds_, nullptr); for (int a = 0; a < 2; a++) { const double q = (double)KP[a][6] + 1e-9; printf("uw pack: %-15s %12lld cells: read %.4f, by v3's phase %.4f, filled %.4f, overruled %.5f, outside %.6f; falls %.6f\n", a ? "the whole scroll" : "papyrus", (long long)KP[a][6], (double)KP[a][1] / q, (double)KP[a][4] / q, (double)KP[a][2] / q, (double)KP[a][3] / q, (double)KP[a][5] / q, (double)KP[a][0] / q); } }
+    const int64_t keep = last ? 0 : 64; int64_t at = 0, bytes = 0, layers = 0;   /* 64 planes: what the next slab shares */
+    while (n - at > keep && (n - at - keep >= S || last)) { const int64_t c = n - at < S ? n - at : S; W = W0 + at, K = K0 + at; bytes += layer(TH[0] + at, c), layers++, at += c; }
+    if (!last) { OLD = (tail){.h = {TH[0] + at, n - at, D[1], D[2], O[1], O[2], 0, 0}, .w = xm(4 * (size_t)((n - at) * P)), .k = xm((size_t)((n - at) * P)), .f = tn}; uw_par_for(n - at, keep_, &at); if (tn) OLD.on = !pthread_create(&OLD.t, nullptr, save_, &OLD); }
+    printf("uw pack: planes %lld to %lld, %lld layers, %.1f MB, %.3f bits a cell\n", (long long)TH[0], (long long)(TH[0] + at), (long long)layers, (double)bytes / 1e6, at ? 8. * (double)bytes / (double)(at * P) : 0.), fflush(stdout); free(W0), free(K0), free(TW), free(TK), TW = nullptr, TK = nullptr;
 }
 int cmd_pack(int argc, char **argv);
 int cmd_pack(int argc, char **argv)
 {
     const char *tn = nullptr; bool last = false; if (argc < 4) return fprintf(stderr, "usage: the head of uwdense.c\n"), 2; DIRN = argv[3];
     for (int i = 4; i + 1 < argc; i += 2) if (!strcmp(argv[i], "--org")) three(argv[i + 1], O); else if (!strcmp(argv[i], "--dim")) three(argv[i + 1], D); else if (!strcmp(argv[i], "--tail")) tn = argv[i + 1]; else if (!strcmp(argv[i], "--last")) last = atoi(argv[i + 1]) != 0; else die("what is", argv[i]);
-    for (int a = 0; a < 3; a++) D[a] /= 2; if (D[0] < 1 || O[0] % 2) die("--org (even) and --dim are needed", ""); CY = (D[1] + S - 1) / S, CX = (D[2] + S - 1) / S, NC = CY * CX;
-    char p[900]; snprintf(p, sizeof p, "%s.d", DIRN);
-    mkdir(p, 0775);
-    const int64_t P = D[1] * D[2]; int64_t z0 = O[0] / 2, have = 0, *th = TH; int64_t lead = 0; if (!TW) tailin(tn); const bool t = TW != nullptr;
-    if (t) { have = th[1], lead = z0 - th[0]; if (lead < 0 || lead > have) die("planes are missing between two slabs", ""); }
-    /* planes th[0] .. are the tail's (some settled, waiting for a full layer, then the shared ones), then this slab's */
-    const int64_t n = lead + D[0], sh = have - lead; int32_t **W0 = xm(sizeof *W0 * (size_t)n), *tw = nullptr, *sw = uw_w; uint8_t **K0 = xm(sizeof *K0 * (size_t)n), *tk = nullptr, *sk = uw_k;
-    if (t) tw = TW, tk = TK; else th[0] = z0;
-    if (!uw_hand) { sw = xm(4 * (size_t)(D[0] * P)), sk = xm((size_t)(D[0] * P)); FILE *f = in(argv[2], ".w.i32"), *g = in(argv[2], ".k.u8"); if (fread(sw, 4, (size_t)(D[0] * P), f) != (size_t)(D[0] * P) || fread(sk, 1, (size_t)(D[0] * P), g) != (size_t)(D[0] * P)) die("too short:", argv[2]); fclose(f), fclose(g); }
-    for (int64_t z = 0; z < n; z++) if (z < lead) W0[z] = tw + z * P, K0[z] = tk + z * P; else W0[z] = sw + (z - lead) * P, K0[z] = sk + (z - lead) * P;
-    BL = xm(sizeof *BL * (size_t)(sh > 0 ? sh : 1)), BLw = tw + lead * P, BLk = tk + lead * P, BLs = sh; W = W0 + lead, K = K0 + lead; if (sh > 0) uw_par_for(sh, blend_, nullptr); int64_t m[4][4] = {0}; for (int64_t z = 0; z < sh; z++) for (int r = 0; r < 16; r++) m[r / 4][r % 4] += BL[z][r];
-    if (sh > 0) { static const char *Q[4] = {"on papyrus, read", "on papyrus, filled", "elsewhere in the scroll, read", "elsewhere, filled"}; printf("uw pack: %lld planes shared with the slab before; apart by over .1 turn, .25, .5:\n", (long long)sh); for (int r = uw_pap ? 0 : 2; r < 4; r++) printf("uw pack:   %-30s %11lld cells: %.5f %.5f %.5f\n", Q[r], (long long)m[r][0], (double)m[r][1] / (double)(m[r][0] + 1), (double)m[r][2] / (double)(m[r][0] + 1), (double)m[r][3] / (double)(m[r][0] + 1)); }
-    if (uw_pap) { uw_par_for(uw_papn[0], kinds_, nullptr); for (int a = 0; a < 2; a++) { const double q = (double)KP[a][6] + 1e-9; printf("uw pack: %-15s %12lld cells: read %.4f, by v3's phase %.4f, filled %.4f, overruled %.5f, outside %.6f; falls %.6f\n", a ? "the whole scroll" : "papyrus", (long long)KP[a][6], (double)KP[a][1] / q, (double)KP[a][4] / q, (double)KP[a][2] / q, (double)KP[a][3] / q, (double)KP[a][5] / q, (double)KP[a][0] / q); } }
-    const int64_t keep = last ? 0 : 64; int64_t at = 0, bytes = 0, layers = 0;   /* 64 planes: what the next slab shares */
-    while (n - at > keep && (n - at - keep >= S || last)) { const int64_t c = n - at < S ? n - at : S; W = W0 + at, K = K0 + at; bytes += layer(th[0] + at, c), layers++, at += c; }
-    if (tn && !last) { snprintf(p, sizeof p, "%s", tn); FILE *o = uw_new(p, "wb"); const int64_t h[8] = {th[0] + at, n - at, D[1], D[2], O[1], O[2], 0, 0}; fwrite(h, 8, 8, o); for (int64_t z = at; z < n; z++) fwrite(W0[z], 4, (size_t)P, o); for (int64_t z = at; z < n; z++) fwrite(K0[z], 1, (size_t)P, o); uw_end(o, p); }
-    printf("uw pack: planes %lld to %lld, %lld layers, %.1f MB, %.3f bits a cell\n", (long long)th[0], (long long)(th[0] + at), (long long)layers, (double)bytes / 1e6, at ? 8. * (double)bytes / (double)(at * P) : 0.); return 0;
+    for (int a = 0; a < 3; a++) D[a] /= 2; if (D[0] < 1 || O[0] % 2) die("--org (even) and --dim are needed", ""); const int64_t M = D[0] * D[1] * D[2];
+    int32_t *w = xm(4 * (size_t)M); uint8_t *k = xm((size_t)M); FILE *f = in(argv[2], ".w.i32"), *g = in(argv[2], ".k.u8"); if (fread(w, 4, (size_t)M, f) != (size_t)M || fread(k, 1, (size_t)M, g) != (size_t)M) die("too short:", argv[2]); fclose(f), fclose(g);
+    tailfile(tn), tailin(), packit(w, k, tn, last), tailend(); return 0;
 }
 int cmd_unpack(int argc, char **argv);
 int cmd_unpack(int argc, char **argv)
@@ -136,25 +143,34 @@ int cmd_at(int argc, char **argv)
 }
 /* uw slab NODES NUMBERS OUT.wv --org Z,Y,X --dim NZ,NY,NX --umb FILE --phase DIR --coarse F.f32 --rise N --tail FILE [--sense -1] [--last 1] [--mask FILE] [--hold 32]
    uw pair, uw fill and uw pack of one slab in one go: nothing between them goes over the disk, and v3's phase is unpacked meanwhile.
-   --mask: the scroll's mask (blocks of 32 voxels): the slab takes the part of the box in which the mask lies, and nothing outside gets a winding. --hold: where the strip says nothing, the first N planes keep what the slab before says (v3's phase too), so that both go through the same values */
-void uw_watch(void); int cmd_pair(int argc, char **argv), cmd_fill(int argc, char **argv), cmd_slab(int argc, char **argv); int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]); extern int8_t *uw_p; void uw_phase_wait(void);
-static pthread_t PT; static const char *PD; static int64_t PO[3], PZ[3]; static bool PON;
+   --mask: the scroll's mask (blocks of 32 voxels): the slab takes the part of the box in which the mask lies, and nothing outside gets a winding. --hold: where the strip says nothing, the first N planes keep what the slab before says (v3's phase too), so that both go through the same values.
+   uw dense: the same with --all DIR: every slab of DIR/slabs.tsv, one after the other, Z and NZ from there; the next slab's strip is laid while this one is filled (--ahead 0: not, for want of memory). It goes on where --tail ends. */
+void uw_watch(void); int cmd_pair(int argc, char **argv), cmd_fill(int argc, char **argv), cmd_slab(int argc, char **argv); int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]); extern int8_t *uw_p; extern int32_t *uw_laid;
 void uw_mask(const char *p); bool uw_maskbox(int64_t z0, int64_t z1, int64_t lo[2], int64_t hi[2]);
-static void *phase_(void *v) { (void)v; uw_p = uw_phase(PD, PO, PZ), uw_papyrus(PD, PO); return nullptr; }
-void uw_phase_wait(void) { if (PON) pthread_join(PT, nullptr), PON = false; }
+typedef struct { int64_t o[3], n[3], pa[3], pn[3]; char bo[2][90]; int32_t *w; int8_t *p; uint8_t *pap; const char *phase; pthread_t t, ph; char *a[40]; int na; } slab;   /* o: voxels, n: cells */
+static void *phase_(void *v) { slab *s = v; s->p = uw_phase(s->phase, s->o, s->n), s->pap = uw_papyrus(s->phase, s->o, s->pa, s->pn); return nullptr; }
+static void *lay_ahead(void *v) { slab *s = v; const bool on = s->phase && !pthread_create(&s->ph, nullptr, phase_, s); if (cmd_pair(s->na, s->a)) die("uw pair", "failed"); s->w = uw_laid; if (on) pthread_join(s->ph, nullptr); return nullptr; }
 int cmd_slab(int argc, char **argv)
 {
-    char *pa[40] = {argv[0], argv[1]}, *fi[40] = {argv[0], argv[1], "-", "-"}, *pk[40] = {argv[0], argv[1], "-"}; int np = 5, nf = 4, nk = 4; if (argc < 7) return fprintf(stderr, "usage: the tail of uwdense.c\n"), 2; pa[2] = argv[2], pa[3] = argv[3], pa[4] = "-", pk[3] = argv[4];
-    const char *ma = nullptr, *tl = nullptr; static char bo[2][90]; for (int i = 5; i + 1 < argc; i += 2) { char *k = argv[i], *v = argv[i + 1]; if (!strcmp(k, "--org")) three(v, PO); if (!strcmp(k, "--dim")) three(v, PZ); if (!strcmp(k, "--phase")) PD = v; if (!strcmp(k, "--mask")) ma = v; if (!strcmp(k, "--tail")) tl = v; }
-    if (ma) {   /* its own box, on the same cubes of 256 voxels; with what the tail still holds of the planes before */
-        int64_t lo[2], hi[2]; uw_mask(ma); if (!uw_maskbox(PO[0] - 128, PO[0] + PZ[0], lo, hi)) die("nothing of the scroll in this slab", ""); for (int k = 0; k < 2; k++) { const int64_t o = PO[1 + k]; int64_t a = lo[k] <= o ? 0 : (lo[k] - o) / 256 * 256, b = (hi[k] - o + 255) / 256 * 256; if (b > PZ[1 + k]) b = PZ[1 + k]; PO[1 + k] = o + a, PZ[1 + k] = b - a; }
-        printf("uw slab: box %lld,%lld,%lld + %lld,%lld,%lld\n", (long long)PO[0], (long long)PO[1], (long long)PO[2], (long long)PZ[0], (long long)PZ[1], (long long)PZ[2]);
+    char *fi[48] = {argv[0], argv[1], "-", "-"}; int nf = 4; if (argc < 7) return fprintf(stderr, "usage: the tail of uwdense.c\n"), 2; DIRN = argv[4];
+    const char *ma = nullptr, *tl = nullptr, *ph = nullptr; const char *all = nullptr; bool ahead = true, last = false; int64_t bx[3] = {0}, bd[3] = {0}, zs[4096], nz = 0; char *pa[8]; int np = 0;
+    for (int i = 5; i + 1 < argc; i += 2) { char *k = argv[i], *v = argv[i + 1]; if (!strcmp(k, "--org")) three(v, bx); else if (!strcmp(k, "--dim")) three(v, bd); else if (!strcmp(k, "--tail")) tl = v; else if (!strcmp(k, "--last")) last = atoi(v) != 0; else if (!strcmp(k, "--all")) all = v; else if (!strcmp(k, "--ahead")) ahead = atoi(v) != 0; else { if (nf > 40) die("too many words", ""); fi[nf++] = k, fi[nf++] = v; if (!strcmp(k, "--phase")) ph = v; if (!strcmp(k, "--mask")) ma = v; if (!strcmp(k, "--umb") || !strcmp(k, "--sense")) pa[np++] = k, pa[np++] = v; } }
+    if (ma) uw_mask(ma); uw_hand = true, uw_watch(); tailfile(tl);
+    if (all) { char p[900], l[512]; long long z; snprintf(p, sizeof p, "%s/slabs.tsv", all); FILE *f = fopen(p, "r"); if (!f) die("cannot read", p); while (nz < 4096 && fgets(l, sizeof l, f)) if (sscanf(l, "%*s %lld", &z) == 1) zs[nz++] = z; fclose(f); bd[0] = 744; } else zs[nz++] = bx[0];
+    int64_t k0 = 0; if (all && OLD.w) while (k0 < nz && zs[k0] / 2 != OLD.h[0] + OLD.h[1] - 64) k0++; if (k0 == nz) die("no slab begins where the tail ends:", tl); slab J[2] = {0}; struct timespec T0; clock_gettime(CLOCK_MONOTONIC, &T0); const int fn = nf; bool on = false;
+    for (int64_t k = k0; k < nz; k++) {
+        for (int64_t q = k; q <= k + 1 && q < nz; q++) {   /* this slab's strip, if it is not there yet, and the next one's meanwhile */
+            slab *s = J + q % 2; if ((q == k && on) || (q > k && !ahead)) continue; *s = (slab){.o = {zs[q], bx[1], bx[2]}, .n = {bd[0] / 2, bd[1] / 2, bd[2] / 2}, .phase = ph};
+            if (ma) {   /* its own box, on the same cubes of 256 voxels; with what the tail still holds of the planes before */
+                int64_t lo[2], hi[2]; if (!uw_maskbox(s->o[0] - 128, s->o[0] + bd[0], lo, hi)) die("nothing of the scroll in this slab", ""); for (int i = 0; i < 2; i++) { const int64_t a = lo[i] <= bx[1 + i] ? 0 : (lo[i] - bx[1 + i]) / 256 * 256; int64_t b = (hi[i] - bx[1 + i] + 255) / 256 * 256; if (b > bd[1 + i]) b = bd[1 + i]; s->o[1 + i] += a, s->n[1 + i] = (b - a) / 2; }
+            }
+            snprintf(s->bo[0], sizeof s->bo[0], "%lld,%lld,%lld", (long long)s->o[0], (long long)s->o[1], (long long)s->o[2]), snprintf(s->bo[1], sizeof s->bo[1], "%lld,%lld,%lld", (long long)(2 * s->n[0]), (long long)(2 * s->n[1]), (long long)(2 * s->n[2]));
+            s->a[0] = argv[0], s->a[1] = argv[1], s->a[2] = argv[2], s->a[3] = argv[3], s->a[4] = "-", s->a[5] = "--org", s->a[6] = s->bo[0], s->a[7] = "--dim", s->a[8] = s->bo[1], s->na = 9; for (int i = 0; i < np; i++) s->a[s->na++] = pa[i];
+            if (q == k) lay_ahead(s); else { if (pthread_create(&s->t, nullptr, lay_ahead, s)) die("no thread", ""); on = true; }
+        }
+        slab *s = J + k % 2; printf("uw slab: box %s + %s\n", s->bo[0], s->bo[1]), fflush(stdout); memcpy(O, s->o, sizeof O), memcpy(D, s->n, sizeof D), tailin(); uw_w = s->w, uw_p = s->p, uw_pap = s->pap, memcpy(uw_papo, s->pa, sizeof uw_papo), memcpy(uw_papn, s->pn, sizeof uw_papn);
+        nf = fn; fi[nf++] = "--org", fi[nf++] = s->bo[0], fi[nf++] = "--dim", fi[nf++] = s->bo[1]; if (cmd_fill(nf, fi)) return 1; packit(uw_w, uw_k, tl, all ? k + 1 == nz : last); free(uw_w), free(uw_k), free(uw_pap), uw_pap = nullptr;
+        if (k + 1 < nz && on) pthread_join(J[(k + 1) % 2].t, nullptr); if (all) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); printf("uw dense: slab %lld of %lld (from %lld) done; %.1f s since the start\n", (long long)k, (long long)nz, (long long)zs[k], (double)(t.tv_sec - T0.tv_sec) + 1e-9 * (double)(t.tv_nsec - T0.tv_nsec)), fflush(stdout); }
     }
-    snprintf(bo[0], sizeof bo[0], "%lld,%lld,%lld", (long long)PO[0], (long long)PO[1], (long long)PO[2]), snprintf(bo[1], sizeof bo[1], "%lld,%lld,%lld", (long long)PZ[0], (long long)PZ[1], (long long)PZ[2]); for (int a = 0; a < 3; a++) PZ[a] /= 2;
-    memcpy(O, PO, sizeof O), memcpy(D, PZ, sizeof D), tailin(tl);
-    for (int i = 5; i + 1 < argc && i < 35; i += 2) {
-        char *k = argv[i], *v = !strcmp(k, "--org") ? bo[0] : !strcmp(k, "--dim") ? bo[1] : argv[i + 1]; const bool box = !strcmp(k, "--org") || !strcmp(k, "--dim"), both = box || !strcmp(k, "--umb") || !strcmp(k, "--sense");
-        if (both) pa[np++] = k, pa[np++] = v; if (box || !strcmp(k, "--tail") || !strcmp(k, "--last")) pk[nk++] = k, pk[nk++] = v; if (both || (strcmp(k, "--tail") && strcmp(k, "--last"))) fi[nf++] = k, fi[nf++] = v;
-    }
-    uw_hand = true, uw_watch(); if (PD) PON = !pthread_create(&PT, nullptr, phase_, nullptr); int r = cmd_pair(np, pa); if (!r) r = cmd_fill(nf, fi); if (!r) r = cmd_pack(nk, pk); return r;
+    tailend(); return 0;
 }

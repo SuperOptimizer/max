@@ -397,7 +397,7 @@ int main(int argc, char **argv)
     if (argc >= 2 && !strcmp(argv[1], "paint")) return cmd_paint(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "at")) return cmd_at(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "pack")) return cmd_pack(argc, argv);
-    if (argc >= 2 && !strcmp(argv[1], "slab")) return cmd_slab(argc, argv);
+    if (argc >= 2 && (!strcmp(argv[1], "slab") || !strcmp(argv[1], "dense"))) return cmd_slab(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "loop")) return cmd_loop(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "unpack")) return cmd_unpack(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "fit")) return cmd_fit(argc, argv);

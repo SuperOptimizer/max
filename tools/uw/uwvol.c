@@ -41,7 +41,7 @@ static void *xm(size_t n) { void *p = calloc(n ? n : 1, 1); if (!p) die("no memo
 static void umb(const char *p)
 {
     FILE *f = fopen(p, "r"); double a[3]; if (!f) die("cannot read", p);
-    U = xm(24 * 100000);
+    U = xm(24 * 100000), nu = 0;
     while (nu < 100000 && fscanf(f, "%lf %lf %lf", a, a + 1, a + 2) == 3) memcpy(U[nu++], a, 24);
     fclose(f); if (nu < 2) die("no centre line in", p);
 }
@@ -231,12 +231,12 @@ static bool slabat(const char *dir, int64_t z, ground *g)   /* DIR/slabs.tsv: fo
     fclose(f); return ok;
 }
 /* a slab's papyrus (DIR/slabNN/pap.zst: a bit a cell, its first 308 planes: the scan's mean 85 and over), for counting only */
-uint8_t *uw_pap; int64_t uw_papo[3], uw_papn[3];   /* its first cell in the box asked for; planes, rows, cells a row */
-void uw_papyrus(const char *dir, const int64_t o[3]); void uw_papyrus(const char *dir, const int64_t o[3])
+uint8_t *uw_papyrus(const char *dir, const int64_t o[3], int64_t at[3], int64_t dim[3]);   /* at: its first cell in the box asked for; dim: planes, rows, cells a row */
+uint8_t *uw_papyrus(const char *dir, const int64_t o[3], int64_t at[3], int64_t dim[3])
 {
-    ground g = {0}; if (!slabat(dir, o[0], &g)) return; char *e = strstr(g.f, "dphi.zst"); snprintf(e, 9, "pap.zst"); size_t s; FILE *f = fopen(g.f, "rb"); if (!f) return; fclose(f); char *z = whole(g.f, "", 0, &s); const int64_t B = (g.n[2] + 7) / 8, M = (g.n[0] - 64) * g.n[1] * B; uw_pap = xm((size_t)M);
-    ZSTD_DStream *d = ZSTD_createDStream(); ZSTD_inBuffer I = {z, s, 0}; ZSTD_outBuffer T = {uw_pap, (size_t)M, 0}; while (I.pos < s && T.pos < T.size) { const size_t r = ZSTD_decompressStream(d, &T, &I); if (ZSTD_isError(r)) die("does not unpack:", g.f); } if (T.pos != (size_t)M) die("another size than its slab:", g.f); ZSTD_freeDStream(d), free(z);
-    uw_papo[0] = 0, uw_papn[0] = g.n[0] - 64; for (int k = 1; k < 3; k++) uw_papo[k] = (g.o[k] - o[k]) / 2, uw_papn[k] = g.n[k];
+    ground g = {0}; if (!slabat(dir, o[0], &g)) return nullptr; char *e = strstr(g.f, "dphi.zst"); snprintf(e, 9, "pap.zst"); size_t s; FILE *f = fopen(g.f, "rb"); if (!f) return nullptr; fclose(f); char *z = whole(g.f, "", 0, &s); const int64_t B = (g.n[2] + 7) / 8, M = (g.n[0] - 64) * g.n[1] * B; uint8_t *p = xm((size_t)M);
+    ZSTD_DStream *d = ZSTD_createDStream(); ZSTD_inBuffer I = {z, s, 0}; ZSTD_outBuffer T = {p, (size_t)M, 0}; while (I.pos < s && T.pos < T.size) { const size_t r = ZSTD_decompressStream(d, &T, &I); if (ZSTD_isError(r)) die("does not unpack:", g.f); } if (T.pos != (size_t)M) die("another size than its slab:", g.f); ZSTD_freeDStream(d), free(z);
+    at[0] = 0, dim[0] = g.n[0] - 64; for (int k = 1; k < 3; k++) at[k] = (g.o[k] - o[k]) / 2, dim[k] = g.n[k]; return p;
 }
 /* the phase on a box of cells, wherever its slab lies: 0 outside */
 int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]);
@@ -348,7 +348,7 @@ static snode *ALLN; enum { PB = 1 << 18 };
 int cmd_quick(int argc, char **argv);
 static double sec_(void) { static struct timespec a; static bool on; struct timespec b; clock_gettime(CLOCK_MONOTONIC, &b); if (!on) a = b, on = true; return (double)(b.tv_sec - a.tv_sec) + 1e-9 * (double)(b.tv_nsec - a.tv_nsec); }
 /* uw slab: one process for a slab, what uw pair makes goes on to uw fill and that to uw pack in memory */
-bool uw_hand; int32_t *uw_w; uint8_t *uw_k; int8_t *uw_p; 
+bool uw_hand; int32_t *uw_w, *uw_laid; uint8_t *uw_k; int8_t *uw_p; 
 static snode **SB; static int64_t *SBN; enum { SBJ = 64 };
 static void some_(int64_t j, void *v)   /* of the strip's nodes only those of the window, read side by side: all of a large scroll's take 12 GB */
 {
@@ -449,7 +449,7 @@ int cmd_pair(int argc, char **argv)
     PW = xm(4 * M); uw_par_for(D[0], none_, PW);
     uw_par_for((PK + 4095) / 4096, own_, nullptr); if (getenv("UW_TIME")) printf("uw pair: whose cell: %.1f s\n", sec_()), fflush(stdout); uw_par_for((PK + 4095) / 4096, lay_, nullptr); if (getenv("UW_TIME")) printf("uw pair: laid: %.1f s\n", sec_()), fflush(stdout); int64_t has = 0; for (size_t i = 0; i < M; i += 101) has += PW[i] != INT32_MIN; has *= 101;
     const double n = (double)PC_[2]; printf("uw pair: outwards of a point the next sheet is one turn on %.4f, more %.4f (a sheet between is missing), less %.4f, none in reach %.4f; %.4f of all cells have a winding\n", (double)PC_[6] / n, (double)PC_[4] / n, (double)PC_[5] / n, (double)PC_[3] / n, (double)has / (double)M);
-    if (uw_hand) { uw_w = (int32_t *)PW; free(OWN_), free(PN), free(PCOL); return 0; }
+    if (uw_hand) { uw_laid = (int32_t *)PW; free(OWN_), free(PN), free(PCOL), free(T), free(CTILE), free(PNUM), OWN_ = nullptr, PN = nullptr, PCOL = nullptr, PNUM = nullptr; for (int i = 0; i < 8; i++) PC_[i] = 0; return 0; }   /* (called again for the next slab) */
     snprintf(p, sizeof p, "%s.w.i32", argv[4]); FILE *o = uw_new(p, "wb"); for (size_t i = 0; i < M; i += (size_t)(D[1] * D[2])) fwrite((const void *)(PW + i), 4, (size_t)(D[1] * D[2]), o); uw_end(o, p); return 0;
 }
 /* ---- uw quick ---- */
