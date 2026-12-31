@@ -582,6 +582,7 @@ static void span_(int64_t j, void *v)   /* how high and low a piece reaches, and
     for (; a < b; a += Q) { const size_t m = (size_t)(b - a < Q ? b - a : Q); if (fread(B, sizeof *B, m, f) != m) die("short:", NF); for (size_t i = 0; i < m; i++) { const int c = B[i].comp; const float z = B[i].p[0]; atomic_fetch_add_explicit((_Atomic int *)NOFP + c, 1, memory_order_relaxed); if (z < ZL[c] || z > ZH[c]) { pthread_mutex_lock(&BM[c & 255]); if (z < ZL[c]) ZL[c] = z; if (z > ZH[c]) ZH[c] = z; pthread_mutex_unlock(&BM[c & 255]); } } } fclose(f), free(B);
 }
 int cmd_loop(int argc, char **argv);
+static uint64_t state(const int *n, int64_t nc) { uint64_t h = 14695981039346656037ull; for (int64_t i = 0; i < nc; i++) h = (h ^ (uint32_t)(n[i] - n[0])) * 1099511628211ull, h ^= h >> 29; return h; }   /* a round's numbers, up to one constant */
 int cmd_loop(int argc, char **argv)
 {
     if (argc < 6) return fprintf(stderr, "usage: the end of uwvol.c\n"), 2; const char *um = nullptr; int rounds = 6; float smooth = 1; double lam = .1; sec_(), uw_watch();
@@ -591,7 +592,7 @@ int cmd_loop(int argc, char **argv)
     for (int i = 0; i < 256; i++) pthread_mutex_init(BM + i, nullptr); BV = 16, BOXED = true; if (D[0] > 372) D[0] = 372; memcpy(OB, O, sizeof OB), memcpy(DB, D, sizeof DB); CTILE = xm(4 * (size_t)nc + 4); PC_[0] = 0;
     ZL = xm(4 * (size_t)nc), ZH = xm(4 * (size_t)nc), NOFP = xm(4 * (size_t)nc); for (int64_t i = 0; i < nc; i++) ZL[i] = 1e9f, ZH[i] = -1e9f; uw_par_for(SBJ, span_, nullptr);
     O[0] = o0 + (allz > 372 ? allz : 0); look(); if (!PK) die("no node of the strip lies in the middle of the box", ""); out_(); O[0] = -1; char p[900], q[900];
-    size_t gs; char *g = whole(argv[4], "", 0, &gs); long long gn, gm; int hd = 0; if (sscanf(g, "uwv1 %lld %lld%n", &gn, &gm, &hd) != 2 || gn != nc) die("not this strip's graph:", argv[4]); hd++; FV = xm(72 * (size_t)nc); bool *hit = nullptr;
+    size_t gs; char *g = whole(argv[4], "", 0, &gs); long long gn, gm; int hd = 0; if (sscanf(g, "uwv1 %lld %lld%n", &gn, &gm, &hd) != 2 || gn != nc) die("not this strip's graph:", argv[4]); hd++; FV = xm(72 * (size_t)nc); bool *hit = nullptr; if (rounds > 999) rounds = 999; static uint64_t was_[1000]; was_[0] = state(PNUM, nc);
     for (int r = 1; r <= rounds; r++) {
         const double t0 = sec_(); gather(o0, allz, r == 1 || !hit, hit); CHG = nullptr; const double t1 = sec_(); const float *x = uw_coarse_mem(um, BV, BO, BN, BK, smooth); const double t2 = sec_();
         CF = (float *)(uintptr_t)x; CH[0] = BV; for (int a = 0; a < 3; a++) CH[1 + a] = BO[a], CH[4 + a] = BN[a]; memset(FV, 0, 72 * (size_t)nc); uw_par_for(SBJ, fits_, nullptr); vedge *A = xm(sizeof *A * (size_t)nc); int64_t m = 0; fitsum(nc, lam, A, &m, nullptr);
@@ -601,7 +602,8 @@ int cmd_loop(int argc, char **argv)
         free(POLD), POLD = was; bool *ch = xm((size_t)nc); int64_t n = 0, nn = 0, big = 0; const int64_t nw = allz <= 372 ? 1 : (allz - 372 + 307) / 308 + 1; free(hit), hit = xm((size_t)nw); for (int64_t i = 0; i < nc; i++) { PNUM[i] -= off; if (PNUM[i] == was[i]) continue; ch[i] = true, n++, nn += NOFP[i], big += NOFP[i] > 1000; for (int64_t k = 0; k < nw; k++) if (ZH[i] >= (float)(o0 + 616 * k - 80) && ZL[i] <= (float)(o0 + 616 * k + 744 + 80)) hit[k] = true; }
         f = uw_new(q, "wb"); fwrite(PNUM, 4, (size_t)nc, f), uw_end(f, q); int64_t hw = 0; for (int64_t k = 0; k < nw; k++) hw += hit[k]; if (hw * 2 > nw && !getenv("UW_CHANGES")) free(hit), hit = nullptr;   /* (UW_CHANGES: the changes alone all the same, for the test) */
         printf("uw loop: round %d: pieces changed %lld, nodes %lld, over 1000 nodes %lld; gathered %.1f s, field %.1f s, its word %.1f s, numbers %.1f s; %.1f s in all\n", r, (long long)n, (long long)nn, (long long)big, t1 - t0, t2 - t1, t3 - t2, sec_() - t3, sec_() - t0), fflush(stdout);
-        if (hit) CHG = ch; else free(ch); if (!n || r == rounds) { snprintf(p, sizeof p, "%s.f32", argv[5]); f = uw_new(p, "wb"); fwrite(CH, 8, 8, f); for (int64_t z = 0; z < BN[0]; z++) fwrite(x + z * BN[1] * BN[2], 4, (size_t)(BN[1] * BN[2]), f); uw_end(f, p); break; }
+        was_[r] = state(PNUM, nc); int back = r - 1; while (back >= 0 && was_[back] != was_[r]) back--; if (n && back >= 0) printf("uw loop: round %d's numbers are those of round %d again: it goes round between %d states and does not settle; stopped\n", r, back, r - back), fflush(stdout);
+        if (hit) CHG = ch; else free(ch); if (!n || back >= 0 || r == rounds) { snprintf(p, sizeof p, "%s.f32", argv[5]); f = uw_new(p, "wb"); fwrite(CH, 8, 8, f); for (int64_t z = 0; z < BN[0]; z++) fwrite(x + z * BN[1] * BN[2], 4, (size_t)(BN[1] * BN[2]), f); uw_end(f, p); break; }
     }
     snprintf(p, sizeof p, "%s.n", argv[5]); f = uw_new(p, "wb"); fwrite(PNUM, 4, (size_t)nc, f), uw_end(f, p); return 0;
 }
