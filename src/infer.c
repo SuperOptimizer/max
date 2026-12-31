@@ -1,8 +1,8 @@
 /* infer: a scan in, its 3D ink out, on the scan's own grid.
 
-     infer CKPT VOLUME OUT --um UM [--box z,y,x,d,h,w] [--p P (256)] [--t T (192)] [--workers W (8)] [--floor F (0)] [--list FILE] [--net24 W/D/U[/N,W]] [--out 9.6|4.8|2.4] [--fine ZARR/0] [--holes 1] [--raw DIR] [--blend D [--mean p|l] [--windows mid|FILE]] [--at FILE] [--edge 1] [--turn 0|1|2]
+     infer CKPT VOLUME OUT --um UM [--box z,y,x,d,h,w] [--p P (256)] [--t T (192)] [--workers W (8)] [--floor F (0)] [--list FILE] [--net24 W/D/U[/N,W]] [--out 9.6|4.8|2.4] [--fine ZARR/0] [--q 2] [--holes 1] [--raw DIR] [--blend D [--mean p|l] [--windows mid|FILE]] [--at FILE] [--edge 1] [--turn 0|1|2]
 
-   OUT is a zarr (v2, u8, zstd) of VOLUME's shape: round(255 p(ink)); 0 where the scan is 0. Its chunks are T^3 voxels, and each comes from ONE
+   OUT is a zarr (u8) of VOLUME's shape: round(255 p(ink)); 0 where the scan is 0. --q Q: how it lies on disk (src/inkzarr.h): in volcomp at quality Q, 2 without it: 6 to 10 times smaller than plain. --q 0, or T no multiple of 128: v2, zstd, without loss. Its chunks are T^3 voxels, and each comes from ONE
    crop of P^3 at 9.6 um centred on it (at the volume's ends moved inwards, as in training: a crop half outside is nothing the net has seen), of
    which the outer part is thrown away; the footprint that a crop reads is (P - 1) 9.6 um + 1 scan voxel a side (P 256: < 2.5 mm).
    --edge 1: T up to the whole window, so windows lie side by side and nothing is thrown away: the fewest windows, and seams.
@@ -19,6 +19,7 @@
    The weights are the checkpoint's running average.
    --net24 W/D/U: a checkpoint of the 2.4 um net with these levels (as train's option); the crop at 9.6 um is brought to 2.4 um on the card. --out: the grid it answers on (first24: 2.4); what is written is
    the mean probability of a cell of 9.6 um.
+   --pool max: the largest probability of the 4^3 small cells instead of the mean (ink one voxel thin keeps its strength; so does noise). --cells 4.8: OUT on a grid twice as fine as VOLUME's, 2^3 small cells each: for --fine scans with T = P, no --blend.
    --fine ZARR/0: VOLUME is level 2 of this scan, whose voxels are of 2.4 um: the crop is read from it as it is. The greys' mean and deviation are still those of the 9.6 um crop.
    --holes 1: as the trainer's: single zeros of the scan are dark papyrus or air (the output there stays 0).
    --raw DIR: every window's whole answer besides, its outer part too: DIR/z.y.x.u8, P^3 cells, 128 + 16 logits (0: no scan), and a line of DIR/windows.tsv: the chunk, the window's corner in scan voxels, the greys' mean and
@@ -30,6 +31,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <zstd.h>
+#include "inkzarr.h"
 #include "net24.h"
 #include "nt_data.h"
 #include "crop.h"
@@ -58,12 +60,22 @@ static void clocks(int64_t n, double t)   /* after n windows and t seconds; MU h
     const double k = 1e3 / (double)n;
     fprintf(stderr, "infer: %lld crops, %.0f ms each; card: waits %.0f, net %.0f; a loader: scan %.0f, fine scan %.0f, waits %.0f, writes %.0f\n", (long long)n, t * k, TM[0] * k, TM[1] * k, TM[2] * k, TM[3] * k, TM[4] * k, TM[5] * k);
 }
+static iz FORM; static double Q = 2;   /* how OUT lies on disk */
+static void place(const int64_t c[3], char *path, size_t n)   /* chunk c's file, and the directories to it */
+{
+    const char *s = FORM.vc ? "c/" : "";
+    snprintf(path, n, "%s/%s%lld", OUT, s, (long long)c[0]), mkdir(path, 0777);
+    snprintf(path, n, "%s/%s%lld/%lld", OUT, s, (long long)c[0], (long long)c[1]), mkdir(path, 0777);
+    iz_path(&FORM, OUT, c[0], c[1], c[2], path, n);
+}
 static void put(const char *path, const uint8_t *u)
 {
     const double t = now();
-    const size_t n = (size_t)(T * T * T), cap = ZSTD_compressBound(n);
-    void *z = malloc(cap);
-    const size_t k = ZSTD_compress(z, cap, u, n, 3);
+    const size_t n = (size_t)(T * T * T) * (N24_48 ? 8 : 1), cap = ZSTD_compressBound(n);
+    size_t k = 0;
+    void *z = FORM.vc ? iz_pack(u, FORM.t, (float)Q, &k) : malloc(cap);
+    if (!z) die("cannot pack", path);
+    if (!FORM.vc) k = ZSTD_compress(z, cap, u, n, 3);
     char tmp[1200];
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
     FILE *f = ZSTD_isError(k) ? nullptr : fopen(tmp, "wb");
@@ -203,7 +215,7 @@ static void lay(void)   /* the windows' places, the chunks that are missing, the
         char path[1100];
         struct stat sb;
         for (int a = 0; a < 3; a++) if (c[a] < c0[a] || c[a] >= c1[a]) die("--blend: a chunk of --list outside --box", nullptr);
-        snprintf(path, sizeof path, "%s/%lld/%lld/%lld", OUT, (long long)c[0], (long long)c[1], (long long)c[2]);
+        iz_path(&FORM, OUT, c[0], c[1], c[2], path, sizeof path);
         if (*at(c[0], c[1], c[2]) >= 0 || !stat(path, &sb)) continue;
         chunk *k = &CK[NCK];
         *k = (chunk){.c = {c[0], c[1], c[2]}}, pthread_mutex_init(&k->mu, nullptr), *at(c[0], c[1], c[2]) = (int32_t)NCK++;
@@ -232,9 +244,7 @@ static void whole(chunk *k, uint8_t *scan, uint8_t *u)   /* every window over ch
 {
     char path[1100];
     int64_t any = 0;
-    snprintf(path, sizeof path, "%s/%lld", OUT, (long long)k->c[0]), mkdir(path, 0777);
-    snprintf(path, sizeof path, "%s/%lld/%lld", OUT, (long long)k->c[0], (long long)k->c[1]), mkdir(path, 0777);
-    snprintf(path, sizeof path, "%s/%lld/%lld/%lld", OUT, (long long)k->c[0], (long long)k->c[1], (long long)k->c[2]);
+    place(k->c, path, sizeof path);
     if (nt_arr_read(A, (int64_t[]){k->c[0] * T, k->c[1] * T, k->c[2] * T, T, T, T}, NT_D_U8, scan)) die(nt_data_error(), path);
     memset(u, 0, (size_t)(T * T * T));
     for (int64_t z = 0, q = 0; z < T; z++) for (int64_t y = 0; y < T; y++) for (int64_t x = 0; x < T; x++, q++) {
@@ -331,7 +341,7 @@ static void *worker(void *v)
 {
     job *j = v;
     const int64_t V = T * T * T;
-    uint8_t *scan = malloc((size_t)V), *u = malloc((size_t)V);
+    uint8_t *scan = malloc((size_t)V), *u = malloc((size_t)V * (N24_48 ? 8 : 1));
     for (;;) {
         pthread_mutex_lock(&MU);
         const int64_t i = NEXT < NC ? NEXT++ : -1;
@@ -346,14 +356,12 @@ static void *worker(void *v)
             snprintf(path, sizeof path, "window %lld", (long long)i), take(j, PL[i], path, hist, &mu, &sd), ask(j), raw((int64_t[]){i, 0, 0}, j, PL[i], mu, sd, hist);
             continue;
         }
-        snprintf(path, sizeof path, "%s/%lld", OUT, (long long)c[0]), mkdir(path, 0777);
-        snprintf(path, sizeof path, "%s/%lld/%lld", OUT, (long long)c[0], (long long)c[1]), mkdir(path, 0777);
-        snprintf(path, sizeof path, "%s/%lld/%lld/%lld", OUT, (long long)c[0], (long long)c[1], (long long)c[2]);
+        place(c, path, sizeof path);
         if (!stat(path, &sb)) continue;
         int64_t any = 0;
         if (nt_arr_read(A, (int64_t[]){c[0] * T, c[1] * T, c[2] * T, T, T, T}, NT_D_U8, scan)) die(nt_data_error(), path);
         for (int64_t k = 0; k < V; k++) any |= scan[k];
-        memset(u, 0, (size_t)V);
+        memset(u, 0, (size_t)V * (N24_48 ? 8 : 1));
         if (any) {
             double o[3], mu, sd;
             int64_t hist[256];
@@ -366,6 +374,15 @@ static void *worker(void *v)
             take(j, o, path, hist, &mu, &sd);
             ask(j);
             if (RAW) raw(c, j, o, mu, sd, hist);
+            if (N24_48) {   /* as they are: S is 1 */
+                int64_t d[3]; for (int a = 0; a < 3; a++) d[a] = c[a] * T - (int64_t)o[a];
+                for (int64_t z = 0, q = 0; z < T; z++) for (int64_t y = 0; y < T; y++) for (int64_t x = 0; x < T; x++, q++) {
+                    if (!scan[q] || z + d[0] >= P || y + d[1] >= P || x + d[2] >= P) continue;
+                    for (int b = 0; b < 8; b++) { const uint8_t v = (uint8_t)(255 / (1 + expf(-j->lg[(((int64_t)b * P + z + d[0]) * P + y + d[1]) * P + x + d[2]])) + .5f); u[((2 * z + (b >> 2)) * 2 * T + 2 * y + (b >> 1 & 1)) * 2 * T + 2 * x + (b & 1)] = v < FLOOR ? 0 : v; }
+                }
+                put(path, u);
+                continue;
+            }
             /* back onto the scan's grid: the logits, trilinear */
             int64_t g[3][512];
             float w[3][512];
@@ -427,6 +444,9 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--windows")) WF = v;
         else if (!strcmp(a, "--at")) af = v;
         else if (!strcmp(a, "--edge")) EDGE = atoi(v);
+        else if (!strcmp(a, "--q")) { Q = atof(v); if (!(Q == 0 || (Q >= 1 && Q <= 255))) die("--q 0 (plain) or 1 to 255, not", v); }
+        else if (!strcmp(a, "--pool")) { if (strcmp(v, "max") && strcmp(v, "mean")) die("--pool mean or max, not", v); N24_MAX = !strcmp(v, "max"); }
+        else if (!strcmp(a, "--cells")) { if (strcmp(v, "4.8") && strcmp(v, "9.6")) die("--cells 9.6 or 4.8, not", v); N24_48 = !strcmp(v, "4.8"); }
         else if (!strcmp(a, "--turn")) { TURN = atoi(v); if (TURN < 0 || TURN > 2) die("--turn: 0, 1 or 2", v); }
         else if (!strcmp(a, "--mean")) { if (strcmp(v, "p") && strcmp(v, "l")) die("--mean: p or l", v); LOGIT = *v == 'l'; }
         else if (!strcmp(a, "--floor")) FLOOR = atoi(v);
@@ -490,12 +510,20 @@ int main(int argc, char **argv)
     char p[1100];
     FILE *f;
     if (!af) {
-        mkdir(OUT, 0777), snprintf(p, sizeof p, "%s/.zarray", OUT);
+        for (int k = 0; k < 3; k++) FORM.n[k] = N[k] << N24_48;
+        FORM.t = T << N24_48, FORM.sep = '/', FORM.vc = Q > 0 && FORM.t % IZ_C == 0;
+        iz old;
+        mkdir(OUT, 0777);
+        if (iz_open(OUT, &old) != 1 && (old.vc != FORM.vc || old.t != FORM.t || old.n[0] != FORM.n[0])) die("holds a volume of another form (--q, --t, --cells):", OUT);
+        if (FORM.vc) { snprintf(p, sizeof p, "%s/c", OUT), mkdir(p, 0777); if (iz_make(OUT, FORM.n, FORM.t, (float)Q)) die("cannot write into", OUT); }
+        else {
+        snprintf(p, sizeof p, "%s/.zarray", OUT);
         if (!(f = fopen(p, "w"))) die("cannot write", p);
         fprintf(f, "{\"zarr_format\":2,\"shape\":[%lld,%lld,%lld],\"chunks\":[%lld,%lld,%lld],\"dtype\":\"|u1\",\"compressor\":{\"id\":\"zstd\",\"level\":3},"
-                "\"fill_value\":0,\"order\":\"C\",\"filters\":null,\"dimension_separator\":\"/\"}\n", (long long)N[0], (long long)N[1], (long long)N[2],
-                (long long)T, (long long)T, (long long)T);
+                "\"fill_value\":0,\"order\":\"C\",\"filters\":null,\"dimension_separator\":\"/\"}\n", (long long)N[0] << N24_48, (long long)N[1] << N24_48, (long long)N[2] << N24_48,
+                (long long)T << N24_48, (long long)T << N24_48, (long long)T << N24_48);
         fclose(f);
+        }
     }
     if (D) {
         snprintf(p, sizeof p, "%s/.zattrs", OUT);
@@ -504,6 +532,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "infer: %lld windows every %lld voxels over %lld chunks\n", (long long)NWL, (long long)D, (long long)NCK);
     }
     const int64_t sh[5] = {1, 1, P, P, P};
+    if (N24_48 && (!FI || D || T != P || fabs(S - 1) > 1e-6)) die("--cells 4.8 needs --fine, --t as --p, no --blend and a scan of 9.6 um", nullptr);
+    if (N24_48 && N24.out != 2) die("--cells 4.8 needs --out 2.4", nullptr);
     if (N24.w[1]) read24();
     setenv("NWC_ACT", "bf16", 0), setenv("NWC_STORE_BF16", "0.1", 0);   /* (the default, unless the environment says: docs/ink-train.md, "Number formats") */
     if (!getenv("MAX_RAW")) PR.name = "ema";   /* (MAX_RAW=1: the last step's weights) */
@@ -516,7 +546,7 @@ int main(int argc, char **argv)
     J = calloc((size_t)W, sizeof *J), LEFT = W;
     for (int i = 0; i < W; i++) {
         /* page-locked: the card takes the window (1 GB with --fine) from here without a copy by one thread between; nt_host_alloc falls back to malloc */
-        J[i].ct = nt_host_alloc((size_t)(P * P * P)), J[i].fi = FI ? nt_host_alloc((size_t)(64 * P * P * P)) : nullptr, J[i].lg = nt_host_alloc(sizeof(float) * (size_t)(P * P * P));
+        J[i].ct = nt_host_alloc((size_t)(P * P * P)), J[i].fi = FI ? nt_host_alloc((size_t)(64 * P * P * P)) : nullptr, J[i].lg = nt_host_alloc(sizeof(float) * (size_t)(P * P * P) * (N24_48 ? 8 : 1));
         pthread_t t;
         pthread_create(&t, nullptr, D ? blender : worker, &J[i]), pthread_detach(t);
     }

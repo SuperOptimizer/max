@@ -173,10 +173,13 @@ static nt ink_net24(nt x, const net24_cfg *c)
     return cv(an(h), c->out == 2 ? 8 : 1, 3, 1);   /* [1][8][(P / 2)^3] (nt_pixel_unshuffle's order) or [1][1][(P / 2)^3] */
 }
 /* the ink of an answer at 4.8 or 2.4 um on the 9.6 um grid: the mean probability of a cell, as a logit */
+static int N24_MAX, N24_48;   /* infer --pool max: a cell's largest small one instead; --cells 4.8: the cells of 4.8 um, eight channels on the 9.6 um grid (nt_pixel_unshuffle's order) */
 static nt pool24(nt y, const net24_cfg *c)
 {
     if (!c->out) return y;
-    nt p = nt_mean(nt_pixel_unshuffle(nt_mean(nt_sigmoid(y), 2u, 1), (int[]){2, 2, 2}), 2u, 1);
+    nt p = nt_sigmoid(y);
+    p = nt_pixel_unshuffle(N24_MAX ? nt_amax(p, 2u, 1) : nt_mean(p, 2u, 1), (int[]){2, 2, 2});
+    if (!N24_48) p = N24_MAX ? nt_amax(p, 2u, 1) : nt_mean(p, 2u, 1);
     p = nt_min(nt_max(p, nt_const(1e-6)), nt_const(1 - 1e-6));
     return nt_sub(nt_log(p), nt_log(nt_sub(nt_const(1), p)));
 }
