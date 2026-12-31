@@ -480,17 +480,20 @@ int main(int argc, char **argv)
     if (tm) steps = 12, save = every = 1 << 30;
     else {
         char q[1200]; snprintf(q, sizeof q, "%s/train.tsv", argv[3]), lf = fopen(q, "a"), snprintf(q, sizeof q, "%s/val.tsv", argv[3]), vf = fopen(q, "a"); if (!lf || !vf) die("cannot write into", argv[3]);
-        LD.cap = (uint64_t)workers + 2, LD.head = LD.next = (uint64_t)s0, LD.c = calloc(LD.cap, sizeof *LD.c); for (uint64_t i = 0; i < LD.cap; i++) crop_alloc(&LD.c[i]);
+        LD.cap = (uint64_t)workers + 3, LD.head = LD.next = (uint64_t)s0, LD.c = calloc(LD.cap, sizeof *LD.c); for (uint64_t i = 0; i < LD.cap; i++) crop_alloc(&LD.c[i]);
         int any = 0; for (int i = 0; i < NV; i++) any |= V[i].nh > 0; if (!any) valn = 0;
         vc = calloc((size_t)valn + 1, sizeof *vc); for (int i = 0; i < valn; i++) crop_alloc(&vc[i]), crop_make((uint64_t)i, 1, &vc[i]);
         for (int i = 0; i < workers; i++) { pthread_t t; pthread_create(&t, nullptr, worker, nullptr), pthread_detach(t); }
         if (valn) printf("%lld val places ready, %.0f s\n", (long long)valn, now() - T0), fflush(stdout);
     }
-    double sum = 0, sn = 0;
-    for (int64_t s = s0; s < steps; s++) {
+    double sum = 0, sn = 0, last = 0;
+    /* a step is only sent off (nt_step_end_async): the one before it has landed by then and is written down while this one computes and the next cube goes up. The first step, one before a save or a score, and the last are waited for, so nothing is saved that was not looked at */
+    struct { int64_t s; crop *c; float loss, gn, pt[7]; int sc; double a, b; } fl[2];
+    for (int64_t s = s0, up = 0; s < steps; s++) {
         const double a = now(); crop *c = &z0;
-        if (!tm) { pthread_mutex_lock(&LD.mu); c = &LD.c[LD.head % LD.cap]; while (!c->ready) pthread_cond_wait(&LD.cv, &LD.mu); pthread_mutex_unlock(&LD.mu); }
-        const double b = now(); float loss, gn, pt[7]; const int sc = !tm && s % 25 == 0;
+        if (!tm) { pthread_mutex_lock(&LD.mu); c = &LD.c[(uint64_t)s % LD.cap]; while (!c->ready) pthread_cond_wait(&LD.cv, &LD.mu); pthread_mutex_unlock(&LD.mu); }
+        auto f = &fl[s & 1]; f->s = s, f->c = c, f->sc = !tm && s % 25 == 0, f->a = a, f->b = now();
+        const int stop = s + 1 == steps || (minutes > 0 && now() - T0 > 60 * minutes), rest = s == s0 || stop || (s + 1) % save == 0 || (valn && (s + 1) % every == 0);
         o.lr = lr * (s < warm ? (double)(s + 1) / (double)warm : .01 + .99 * .5 * (1 + cos(M_PI * (double)(s - warm) / fmax((double)(steps - warm), 1))));
         o.adam_lr = alr * o.lr / lr;
         const float da = (float)(1 - fmin(ema, (double)(s + 1) / (double)(s + 100)));
@@ -501,15 +504,18 @@ int main(int argc, char **argv)
         nt G = nt_sqrt(n2), k = nt_min(nt_const(1), nt_div(nt_const(10), nt_adds(G, 1e-12))); for (int i = 0; i < PR.n; i++) g[i] = nt_mul(g[i], k);
         nt_opt_step(&o, g);
         nt dw = nt_input(NT_F32, 0, nullptr, &da); for (int i = 0; i < PR.n; i++) nt_assign(av[i], nt_add(av[i], nt_mul(nt_sub(PR.p[i], av[i]), dw)));
-        nt_out(L, &loss), nt_out(G, &gn); for (int i = 0; i < 7; i++) nt_out(pr[i], &pt[i]); if (sc) nt_out(y, U);
-        nt_step_end();
-        const double e = now(); if (!isfinite(loss) || !isfinite(gn)) die("loss or gradient not finite", nullptr);
-        if (tm) { printf("step %lld loss %.4f, %.0f ms\n", (long long)s + 1, (double)loss, (e - b) * 1e3), fflush(stdout); continue; }
-        fprintf(lf, "%lld\t%.4f\t%.0f\t%.0f\t%.3g\t%s\t%lld\t%lld\t%lld", (long long)s + 1, (double)loss, (e - b) * 1e3, (b - a) * 1e3, (double)gn, V[c->scr].name, (long long)c->o[0], (long long)c->o[1], (long long)c->o[2]); for (int i = 0; i < 7; i++) fprintf(lf, "\t%.4f", (double)pt[i]);
-        if (sc) { tally t = {0}; judge(c, U, &t), say(lf, &t); } fputc('\n', lf);
-        sum += loss, sn++; if ((s + 1) % 50 == 0) fflush(lf), printf("step %lld loss %.4f, %.0f ms, waited %.0f\n", (long long)s + 1, sum / sn, (e - b) * 1e3, (b - a) * 1e3), fflush(stdout), sum = sn = 0;
-        pthread_mutex_lock(&LD.mu), c->ready = 0, LD.head++, pthread_cond_broadcast(&LD.cv), pthread_mutex_unlock(&LD.mu);
-        const int stop = s + 1 == steps || (minutes > 0 && now() - T0 > 60 * minutes);
+        nt_out(L, &f->loss), nt_out(G, &f->gn); for (int i = 0; i < 7; i++) nt_out(pr[i], &f->pt[i]); if (f->sc) nt_out(y, U);
+        if (rest) nt_step_end(); else nt_step_end_async();
+        for (int k = up ? 0 : 1; k < 1 + rest; k++) {   /* what has landed: the step before if it was only sent off, then this one if it was waited for */
+            f = &fl[(s + k + 1) & 1], c = f->c; const long long n = f->s + 1;
+            const double e = now(), ms = (e - fmax(f->b, last)) * 1e3, wait = (f->b - f->a) * 1e3; last = e; if (!isfinite(f->loss) || !isfinite(f->gn)) die("loss or gradient not finite", nullptr);
+            if (tm) { printf("step %lld loss %.4f, %.0f ms\n", n, (double)f->loss, ms), fflush(stdout); continue; }
+            fprintf(lf, "%lld\t%.4f\t%.0f\t%.0f\t%.3g\t%s\t%lld\t%lld\t%lld", n, (double)f->loss, ms, wait, (double)f->gn, V[c->scr].name, (long long)c->o[0], (long long)c->o[1], (long long)c->o[2]); for (int i = 0; i < 7; i++) fprintf(lf, "\t%.4f", (double)f->pt[i]);
+            if (f->sc) { tally t = {0}; judge(c, U, &t), say(lf, &t); } fputc('\n', lf);
+            sum += f->loss, sn++; if (n % 50 == 0) fflush(lf), printf("step %lld loss %.4f, %.0f ms, waited %.0f\n", n, sum / sn, ms, wait), fflush(stdout), sum = sn = 0;
+            pthread_mutex_lock(&LD.mu), c->ready = 0, LD.head++, pthread_cond_broadcast(&LD.cv), pthread_mutex_unlock(&LD.mu);
+        }
+        if (up = !rest, tm) continue;
         if ((s + 1) % save == 0 || stop) if (nt_save_opt(tmp, &o) || rename(tmp, p)) die("cannot write", p);
         if (valn && ((s + 1) % every == 0 || stop)) {
             tally t = {0}, *tv = calloc((size_t)NV, sizeof *tv); nt *q = PR.p; PR.p = av;
