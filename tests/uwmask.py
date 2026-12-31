@@ -25,4 +25,14 @@ open(D + "/slabs.tsv", "w").write("slab z\ns0 0\ns1 616\n"); F = lambda v: {f: o
 for ah in "01":
     v = D + "/m-dense"; [os.remove(v + ".d/" + f) for f in (os.listdir(v + ".d") if os.path.isdir(v + ".d") else [])]; uw("dense", D + "/s", D + "/t.n", v, "--org", "0,0,0", "--dim", f"744,{NY},{NX}", "--all", D, "--ahead", ah, "--umb", D + "/umb.txt", "--rise", "10", "--mask", D + "/mask32", "--hold", "32")
     same = F(v) == F(D + "/m-held"); print("uw dense --ahead", ah, ": the same bytes" if same else ": OTHER BYTES"); bad += not same
+# the marks: +128 beyond the outermost read cell of its direction (720 a plane, the middle of five neighbours), +8 besides on papyrus; uw beyond sets the same ones in a volume that is there
+import zstandard; s = (NZ // 2, NY // 2, NX // 2); L = np.loadtxt(D + "/umb.txt"); pap = np.random.default_rng(3).random((s[0], s[1] + 9, s[2] - 5)) < .3; open(D + "/slabs.tsv", "w").write("".join(f"{q}\t{v}\n" for q, v in (("folder", "z\ty\tx\tnz\tny\tnx"), *((f"slab{i}", f"{616 * i}\t-10\t4\t744\t{2 * pap.shape[1]}\t{2 * pap.shape[2]}") for i in (0, 1)))))
+for i in (0, 1): os.makedirs(D + f"/slab{i}", exist_ok=True); q = np.zeros((308, *pap.shape[1:]), bool); v = pap[308 * i:308 * i + 308]; q[:len(v)] = v; open(D + f"/slab{i}/pap.zst", "wb").write(zstandard.compress(np.packbits(q, axis=2).tobytes()))
+def marks(v, say):
+    uw("unpack", v, v, "--org", "0,0,0", "--dim", f"{NZ},{NY},{NX}"); k = np.fromfile(v + ".k.u8", "u1").reshape(s); w = np.fromfile(v + ".w.i32", "i4").reshape(s); wrong = n = 0; on = np.zeros(s, bool); on[:, :s[1], 2:min(s[2], pap.shape[2] + 2)] = pap[:, 5:5 + s[1], :s[2] - 2]; on[616:] = False   # (the last 64 planes of the last slab have no papyrus of their own)
+    for z in range(0, s[0], 7):
+        cy, cx = (np.interp(2 * z + .5, L[:, 0], L[:, j]) - .5 for j in (1, 2)); y, x = np.mgrid[:s[1], :s[2]] * 2.; r = (y - cy) ** 2 + (x - cx) ** 2; d = ((np.arctan2(y - cy, x - cx) / 2 / np.pi + .5) * 720).astype(int).clip(0, 719); read = k[z] & 7 == 1; top = np.zeros(720); np.maximum.at(top, d[read], r[read])
+        far = np.median([np.roll(top, j) for j in range(-2, 3)], 0)[d]; m = (k[z] != 5) & ~read & (r > far); wrong += int((m != (k[z] & 128 > 0)).sum()) + int(((k[z] & 8 > 0) != (m & on[z] if say == "with papyrus" else 0 * m)).sum()); n += int(m.sum())
+    print("marks", say, ": cells beyond", n, "marked otherwise", wrong); return wrong > n * 1e-3 or not n
+v = D + "/m-dense"; bad += marks(v, "without papyrus"); f = F(v); print(uw("beyond", v, D + "/umb.txt", "-")); bad += F(v) != f; uw("beyond", v, D + "/umb.txt", D); bad += marks(v, "with papyrus"); uw("beyond", v, D + "/umb.txt", "-"); print("set twice and taken off again: the same bytes", F(v) == f); bad += F(v) != f
 print("uwmask:", "FAIL" if bad else "ok"); sys.exit(int(bad))

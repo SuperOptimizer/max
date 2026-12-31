@@ -357,7 +357,7 @@ int cmd_keep(int argc, char **argv), cmd_unkeep(int argc, char **argv), cmd_soun
 int cmd_trace(int argc, char **argv);  /* uwtrace.c */
 int cmd_tdown(int argc, char **argv);  /* uwtdown.c */
 int cmd_vote(int argc, char **argv);  /* uwvote.c */
-int cmd_fill(int argc, char **argv), cmd_coarse(int argc, char **argv), cmd_fit(int argc, char **argv), cmd_pack(int argc, char **argv), cmd_unpack(int argc, char **argv), cmd_at(int argc, char **argv), cmd_slab(int argc, char **argv), cmd_loop(int argc, char **argv), cmd_line(int argc, char **argv);   /* uwfield.c, uwdense.c, uwline.c */
+int cmd_fill(int argc, char **argv), cmd_coarse(int argc, char **argv), cmd_fit(int argc, char **argv), cmd_pack(int argc, char **argv), cmd_unpack(int argc, char **argv), cmd_at(int argc, char **argv), cmd_beyond(int argc, char **argv), cmd_slab(int argc, char **argv), cmd_loop(int argc, char **argv), cmd_line(int argc, char **argv);   /* uwfield.c, uwdense.c, uwline.c */
 int cmd_unvote(int argc, char **argv), cmd_quick(int argc, char **argv), cmd_pair(int argc, char **argv), cmd_strip(int argc, char **argv), cmd_paint(int argc, char **argv);   /* uwvol.c */
 /* uw slab and uw loop are watched: nothing done for UW_WATCH seconds (180): it says where it stands and ends with 75, so that a run overnight goes on with another try */
 _Atomic int64_t uw_beat; const char *_Atomic uw_at; void uw_watch(void); static int WATCH;
@@ -396,6 +396,7 @@ int main(int argc, char **argv)
     if (argc >= 2 && !strcmp(argv[1], "quick")) return cmd_quick(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "paint")) return cmd_paint(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "at")) return cmd_at(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "beyond")) return cmd_beyond(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "pack")) return cmd_pack(argc, argv);
     if (argc >= 2 && (!strcmp(argv[1], "slab") || !strcmp(argv[1], "dense"))) return cmd_slab(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "loop")) return cmd_loop(argc, argv);
