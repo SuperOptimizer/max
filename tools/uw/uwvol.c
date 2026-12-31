@@ -7,12 +7,15 @@
    Over a jump nothing is carried: each unbroken piece of strip, inside tiles of 64 x 64 nodes, goes into the solve as one more node with a number of its own, tied to the next tiles' by every pair of neighbours (weight 1): where turns are
    pressed a few neighbours lie on the next sheet, and a piece carried on over the whole strip took one number for several turns.
    Every node called trusted (weight 4) or likely (1), and claimed by no second place, votes for the patch it lies in, the more the nearer its phase is to a sheet's middle. The solve may overrule it. --leave: boxes (z0 z1 y0 y1 x0 x1 after three columns, flat-slips.tsv) whose nodes say nothing.
-   uw quick GRAPH NUMBERS: uw solve's sum made small in seconds, not the least there is: every node goes where half the weight of its links lies on each side, then what agrees is joined and moves as one, level by level.
+   uw quick GRAPH NUMBERS (a link of weight under 0 is a rule: number b - number a is k or more): uw solve's sum made small in seconds, not the least there is: every node goes where half the weight of its links lies on each side, then what agrees is joined and moves as one, level by level.
    With VOTES `-` the strip alone: OUT.nodes, its nodes in the slab with their pieces, for uw pair; no net's word but the strip's own.
-   uw pair NODES - OUT --org --dim --umb [--sense]
-   the graph of the pieces: ties along the strip, and from every node outwards the next sheet of strip, a turn on (OUT.g, for uw quick)
+   uw pair NODES - OUT --org --dim --umb [--sense] [--rule 2] [--cut N] [--slabs DIR]
+   the graph of the pieces: ties along the strip, and from every node outwards the next sheet of strip: a turn on or more (a rule, --rule its weight), most likely one (OUT.g, for uw quick).
+   --slabs DIR: published slabs of v3's votes (DIR/slabs.tsv, DIR/slabNN/dphi.zst), --org so that the windows begin where they do: how many turns lie between is counted by their phase, not guessed.
+   --cut N: no tie crosses every Nth column of tiles; OUT.held has them, for uw quick .. --held OUT.held: how well the rest foretells the strip
    uw pair NODES NUMBERS OUT --org --dim --umb [--sense]
    OUT.w.i32 as uw paint's: between a sheet and the next one out, where they are one turn apart, the winding rises evenly by one; for uw fill.
+   with --blocks 32 instead OUT.blk, for a whole scroll in one: on blocks of so many voxels the winding and its slopes; for uw coarse.
    uw paint VOTES NUMBERS OUT --org Z,Y,X --dim NZ,NY,NX --umb UMB [--sense -1] [--pap FILE]
    the dense winding: OUT.w.i32 on cells of 2 voxels, turns x 65536: number + phase + SENSE a / 2 pi, one value that runs on over the cut; INT32_MIN: none. Whole + SENSE a / 2 pi is a sheet's middle.
    --pap: a bit a cell, papyrus (compact.py's): how much of it has a value. */
@@ -83,7 +86,7 @@ static inline int patch(int64_t z, int64_t y, int64_t x) { const int64_t i = (z 
 
 static const char *js(const char *h, const char *key) { char q[40]; snprintf(q, sizeof q, "\"%s\":", key); const char *p = strstr(h, q); if (!p) die("the map's first line has no", key); return p + strlen(q); }
 static uint8_t *unz(FILE *f, int64_t n, size_t want) { void *b = xm((size_t)n); if (fread(b, 1, (size_t)n, f) != (size_t)n) die("the map is short", ""); uint8_t *o = xm(want); const size_t r = ZSTD_decompress(o, want, b, (size_t)n); if (ZSTD_isError(r) || r != want) die("the map does not unpack", ""); free(b); return o; }
-static int cmpe(const void *a, const void *b) { const vedge *x = a, *y = b; return x->a != y->a ? (x->a < y->a ? -1 : 1) : x->b != y->b ? (x->b < y->b ? -1 : 1) : (x->k > y->k) - (x->k < y->k); }
+static int cmpe(const void *a, const void *b) { const vedge *x = a, *y = b; return x->a != y->a ? (x->a < y->a ? -1 : 1) : x->b != y->b ? (x->b < y->b ? -1 : 1) : x->k != y->k ? (x->k > y->k) - (x->k < y->k) : (x->w < 0) - (y->w < 0); }
 static int heavy(const void *a, const void *b) { const vedge *x = a, *y = b; return x->w != y->w ? (x->w > y->w ? -1 : 1) : cmpe(a, b); }
 static int down(const void *a, const void *b) { const int64_t x = *(const int64_t *)a, y = *(const int64_t *)b; return (x < y) - (x > y); }
 static int *PA, *MM;   /* union-find with whole steps: MM[i] = value of i less its root's, once top(i) was asked */
@@ -121,7 +124,7 @@ int cmd_strip(int argc, char **argv)
     enum { NEAR = 16, TILE = 64 }; typedef struct { int a, b, k; } step; step *J = nullptr; int64_t nj = 0, cj = 0;
     const int64_t NN_ = H * W; if (NN_ > INT32_MAX) die("a strip of over 2^31 nodes", "");
     PA = xm(4 * (size_t)NN_), MM = xm(4 * (size_t)NN_); float *th = xm(4 * (size_t)H), *lt = xm(4 * (size_t)H); double (*pt)[3] = xm(24 * (size_t)H), (*lp)[3] = xm(24 * (size_t)H); bool *ok = xm((size_t)H), *was = xm((size_t)H);
-    snode *K = nullptr; int64_t nk = 0, ck = 0; typedef struct { int n, t; int16_t m; uint8_t w; } said; said *S = nullptr; int64_t ns = 0, cs = 0, in = 0, none = 0, nodes = 0, odd = 0, cutn = 0; int32_t *row = xm((size_t)(H * 12));
+    enum { KB = 1 << 20 }; snode *K = alone ? xm(sizeof *K * KB) : nullptr; int64_t nk = 0; char np[900]; snprintf(np, sizeof np, "%s.nodes", argv[5]); FILE *no = alone ? fopen(np, "wb+") : nullptr; if (alone && !no) die("cannot write", np); if (alone) fwrite((int64_t[4]){0}, 8, 4, no); typedef struct { int n, t; int16_t m; uint8_t w; } said; said *S = nullptr; int64_t ns = 0, cs = 0, in = 0, none = 0, nodes = 0, odd = 0, cutn = 0; int32_t *row = xm((size_t)(H * 12));
     for (int64_t i = 0; i < NN_; i++) PA[i] = (int)i;
     for (int b = 0; b < nb; b++) {
         const int64_t w = W - b * B < B ? W - b * B : B, n = H * w * 3; uint8_t *r = unz(f, zl[b], (size_t)(4 * n)); memset(row, 0, (size_t)(H * 12));
@@ -139,7 +142,7 @@ int cmd_strip(int argc, char **argv)
                 int64_t v[3]; bool here = true; for (int d = 0; d < 3; d++) v[d] = (int64_t)floor((pt[i][d] + .5 - (double)O[d]) / 2), here = here && v[d] >= 0 && v[d] < D[d];
                 for (int l = 0; l < nl && here; l++) here = !(pt[i][0] >= L[l][0] && pt[i][0] < L[l][1] && pt[i][1] >= L[l][2] && pt[i][1] < L[l][3] && pt[i][2] >= L[l][4] && pt[i][2] < L[l][5]);
                 if (!here) continue;
-                in++; if (alone) { if (nk == ck) { ck = ck ? 2 * ck : 1 << 22; if (!(K = realloc(K, sizeof *K * (size_t)ck))) die("no memory", ""); } K[nk++] = (snode){{(float)pt[i][0], (float)pt[i][1], (float)pt[i][2]}, th[i], me, 0, (int)cc, (int)i}; continue; } const int t = patch(v[0], v[1], v[2]); if (t < 0) { none++; continue; }
+                in++; if (alone) { if (nk && nk % KB == 0 && fwrite(K, sizeof *K, KB, no) != KB) die("disk full?", np); K[nk++ % KB] = (snode){{(float)pt[i][0], (float)pt[i][1], (float)pt[i][2]}, th[i], me, 0, (int)cc, (int)i}; continue; } const int t = patch(v[0], v[1], v[2]); if (t < 0) { none++; continue; }
                 const float ph = fabsf((float)PH[(v[0] * D[1] + v[1]) * D[2] + v[2]] / 254), we = (g > 2 ? 4.f : 1.f) * fmaxf(1 - 2 * ph, 0); if (we < .05f) continue;
                 if (ns == cs) { cs = cs ? 2 * cs : 1 << 22; if (!(S = realloc(S, sizeof *S * (size_t)cs))) die("no memory", ""); }
                 S[ns++] = (said){me, t, 0, (uint8_t)(we * 60)};
@@ -150,11 +153,16 @@ int cmd_strip(int argc, char **argv)
     }
     fclose(f); if (!ns && !nk) die("the strip says nothing of this slab", "");
     if (alone) {
-        int *id = xm(4 * (size_t)NN_), nc = 0; for (int64_t i = 0; i < nk; i++) { const int me = K[i].comp, q = top(me); if (!id[q]) id[q] = ++nc; K[i].comp = id[q] - 1, K[i].m = SN * MM[me]; }
+        const size_t rest = nk % KB || !nk ? (size_t)(nk % KB) : KB; if (fwrite(K, sizeof *K, rest, no) != rest) die("disk full?", np);
+        int *id = xm(4 * (size_t)NN_), nc = 0; for (int64_t at_ = 0; at_ < nk; at_ += KB) {   /* the pieces are whole only now */
+            const size_t n = (size_t)(nk - at_ < KB ? nk - at_ : KB); const int64_t o = 32 + at_ * (int64_t)sizeof *K; fseeko(no, o, SEEK_SET); if (fread(K, sizeof *K, n, no) != n) die("cannot read back", np);
+            for (size_t i = 0; i < n; i++) { const int me = K[i].comp, q = top(me); if (!id[q]) id[q] = ++nc; K[i].comp = id[q] - 1, K[i].m = SN * MM[me]; }
+            fseeko(no, o, SEEK_SET); if (fwrite(K, sizeof *K, n, no) != n) die("disk full?", np);
+        }
         vedge *E = xm(sizeof *E * (size_t)(nj + 1)); int64_t ne = 0, m = 0; for (int64_t i = 0; i < nj; i++) { const int a = top(J[i].a), b = top(J[i].b); if (a != b && id[a] && id[b]) E[ne++] = (vedge){id[a] - 1, id[b] - 1, SN * (MM[J[i].a] + J[i].k - MM[J[i].b]), 1}; }
         qsort(E, (size_t)ne, sizeof *E, cmpe); for (int64_t i = 0; i < ne; i++) if (m && E[m - 1].a == E[i].a && E[m - 1].b == E[i].b && E[m - 1].k == E[i].k) E[m - 1].w += E[i].w; else E[m++] = E[i];
-        char p[900]; snprintf(p, sizeof p, "%s.nodes", argv[5]); FILE *o = uw_new(p, "wb"); const int64_t h4[4] = {nk, nc, m, H}; fwrite(h4, 8, 4, o), fwrite(K, sizeof *K, (size_t)nk, o), fwrite(E, sizeof *E, (size_t)m, o), uw_end(o, p);
-        printf("strip alone: %lld x %lld nodes; ties that do not close %.6f a node; in the slab %lld nodes in %d pieces, %lld ties between pieces: %s\n", (long long)H, (long long)W, (double)odd / (double)nodes, (long long)nk, nc, (long long)m, p); return 0;
+        const int64_t h4[4] = {nk, nc, m, H}; fseeko(no, 32 + nk * (int64_t)sizeof *K, SEEK_SET); fwrite(E, sizeof *E, (size_t)m, no); fseeko(no, 0, SEEK_SET); fwrite(h4, 8, 4, no); if (fclose(no)) die("disk full?", np);
+        printf("strip alone: %lld x %lld nodes; ties that do not close %.6f a node; in the slab %lld nodes in %d pieces, %lld ties between pieces: %s\n", (long long)H, (long long)W, (double)odd / (double)nodes, (long long)nk, nc, (long long)m, np); return 0;
     }
     /* the pieces that speak here, as nodes after the vote's */
     int *id = xm(4 * (size_t)NN_), nc = 0; int64_t *size = nullptr; vedge *E = xm(sizeof *E * (size_t)(ns + nj)); size_t gs; char *g = whole(argv[4], ".g", 0, &gs); long long gn, gl2; int k = 0; if (sscanf(g, "uwv1 %lld %lld%n", &gn, &gl2, &k) != 2) die("not a graph:", argv[4]);
@@ -200,8 +208,33 @@ int cmd_paint(int argc, char **argv)
     uw_end(OF, p); printf("%s: %.4f of all cells have a winding", p, (double)CNT[2] / (double)(D[0] * D[1] * D[2])); if (CNT[0]) printf("; %.4f of the papyrus (planes 0 to %lld)", (double)CNT[1] / (double)CNT[0], (long long)PR - 1); printf("\n"); return 0;
 }
 /* ---- uw pair: a winding from a strip alone ---- */
+/* v3's phase of a published slab (dphi.zst), as a witness: turns counted along a way from sheet to sheet. The slab after the one in use is unpacked beside the work */
+typedef struct { int8_t *p; int64_t o[3], n[3]; char f[900]; } ground;
+static ground GR, GN; static pthread_t GT; 
+static void *unpack_(void *v)
+{
+    ground *g = v; const int64_t M = g->n[0] * g->n[1] * g->n[2]; g->p = xm((size_t)M); size_t s; char *z = whole(g->f, "", 0, &s); ZSTD_DStream *d = ZSTD_createDStream(); ZSTD_inBuffer I = {z, s, 0}; ZSTD_outBuffer T = {g->p, (size_t)M, 0}; size_t r = 1;
+    while (I.pos < s && T.pos < T.size) { r = ZSTD_decompressStream(d, &T, &I); if (ZSTD_isError(r)) die("does not unpack:", g->f); } if (T.pos != (size_t)M) die("another size than its slab:", g->f); ZSTD_freeDStream(d), free(z);
+    for (int64_t i = 0; i < M; i += g->n[2]) { int8_t a = 0; for (int64_t x = 0; x < g->n[2]; x++) a = (int8_t)(a + g->p[i + x]), g->p[i + x] = a; } return nullptr;
+}
+static bool slabat(const char *dir, int64_t z, ground *g)   /* DIR/slabs.tsv: folder, first voxel, size; the slab that begins at z */
+{
+    char p[900], l[512], a[256]; snprintf(p, sizeof p, "%s/slabs.tsv", dir); FILE *f = fopen(p, "r"); if (!f) die("cannot read", p); long long v[6]; bool ok = false;
+    while (!ok && fgets(l, sizeof l, f)) if (sscanf(l, "%255s %lld %lld %lld %lld %lld %lld", a, v, v + 1, v + 2, v + 3, v + 4, v + 5) == 7 && v[0] == z) { ok = true; for (int k = 0; k < 3; k++) g->o[k] = v[k], g->n[k] = v[3 + k] / 2; snprintf(g->f, sizeof g->f, "%s/%s/dphi.zst", dir, a); }
+    fclose(f); return ok;
+}
+/* turns between two points, outwards; how far every step is from a clear one (0 good, 1 none) in *bad */
+static double turns_(const float a[3], const float b[3], float *bad)
+{
+    const float L = sqrtf((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]) + (b[2] - a[2]) * (b[2] - a[2])); const int n = (int)ceilf(L); double t = 0; int none = 0, odd = 0, last = 0; bool had = false;
+    for (int i = 0; i <= n; i++) {
+        int64_t v[3]; bool in = true; for (int k = 0; k < 3; k++) { v[k] = (int64_t)floorf((a[k] + (b[k] - a[k]) * (float)i / (float)n + .5f - (float)GR.o[k]) / 2); in = in && v[k] >= 0 && v[k] < GR.n[k]; } const int h = in ? GR.p[(v[0] * GR.n[1] + v[1]) * GR.n[2] + v[2]] : 0;
+        if (!h) { none++; continue; } if (had) { int d = h - last; if (d > 127) d -= 254; if (d < -127) d += 254; t += d / 254.; odd += abs(d) > 76; } else t += h / 254.; had = true, last = h;   /* (from the first point's own place, taken as its sheet's middle) */
+    }
+    *bad = !had ? 1 : (float)(none > 3 ? none - 3 : 0) / (float)(n + 1) + .5f * (float)odd; return had ? t - last / 254. : 0;
+}
 enum { SUB = 5, FAR = 48, TIEW = 50 };   /* points a node's square has a side (1.6 voxels apart); how far the next sheet is looked for, voxels; what a tie along the strip weighs: they are hardly ever wrong, and the next sheet found is not the next one where that has a hole */
-static snode *PN; static int64_t PK, PH_, (*PCOL); static int *OWN_, *PNUM; static _Atomic int32_t *PW; static vedge *PE; static double PSG; static int PMAXC; static _Atomic int64_t PC_[8];
+static snode *PN; static int64_t PK, PH_, (*PCOL); static int *OWN_, *PNUM; static _Atomic int32_t *PW; static vedge *PE; static double PSG; static float CORE[2], RULEW = 2; static int *CTILE; static int PMAXC; static _Atomic int64_t PC_[8];
 static const snode *pat(int64_t c, int64_t r) { if (c > PMAXC) return nullptr; int64_t a = PCOL[c], b = PCOL[c + 1]; while (a < b) { const int64_t m = (a + b) / 2; if (PN[m].r < r) a = m + 1; else b = m; } return a < PCOL[c + 1] && PN[a].r == r ? PN + a : nullptr; }
 typedef struct { const snode *q[4]; float n[3]; bool ok; } quad;
 static quad square(int64_t i)
@@ -244,9 +277,23 @@ static const snode *nextout(const quad *Q, const float p[3], double w, float *di
 }
 static void link_(int64_t b, void *v)
 {
-    (void)v; for (int64_t i = b * 4096; i < (b + 1) * 4096 && i < PK; i++) { const quad Q = square(i); if (!Q.ok) continue; float p[3], d; double wo; const snode *k = spot(&Q, SUB * SUB / 2, p); const double w = windat(k, p); const snode *n = nextout(&Q, p, w, &d, &wo); if (n && n->comp != k->comp) PE[i] = (vedge){k->comp, n->comp, (int)lrint(1 - (wo - w)), d < 24 ? .5f : .15f}; }
+    (void)v; for (int64_t i = b * 4096; i < (b + 1) * 4096 && i < PK; i++) { if (PN[i].p[0] < CORE[0] || PN[i].p[0] >= CORE[1]) continue; const quad Q = square(i); if (!Q.ok) continue; float p[3], d; double wo; const snode *k = spot(&Q, SUB * SUB / 2, p); const double w = windat(k, p); const snode *n = nextout(&Q, p, w, &d, &wo); if (n) CTILE[n->comp] = n->c / 64, CTILE[k->comp] = k->c / 64; if (n && n->comp != k->comp && d >= 5) { const int kk = (int)lrint(1 - (wo - w)); PE[2 * i] = (vedge){k->comp, n->comp, kk, -RULEW}, PE[2 * i + 1] = (vedge){k->comp, n->comp, kk, d < 24 ? .5f : .1f};
+        if (GR.p) { float bad; const float x[3] = {p[0] + d * Q.n[0], p[1] + d * Q.n[1], p[2] + d * Q.n[2]}; const int t = (int)lrint(turns_(p, x, &bad)); if (bad < .2f && t > 0 && t < 8) { atomic_fetch_add(&PC_[t == 1 ? 2 : 3], 1); PE[2 * i + 1] = (vedge){k->comp, n->comp, kk + t - 1, 1}; } else atomic_fetch_add(&PC_[4], 1); } } }   /* (nearer than half a sheet: the same sheet laid twice) */
 }
 static void put(int64_t c, double w) { const int32_t x = (int32_t)lrint(65536 * w); int32_t o = atomic_load_explicit(PW + c, memory_order_relaxed); while ((o == INT32_MIN || x < o) && !atomic_compare_exchange_weak(PW + c, &o, x)); }
+/* the coarse picture: every point that has a next sheet says what the winding is at its block's middle and how it slopes there; six sums a block: weight, value, its square, slope up / outwards / round */
+static double *BK; static int BV; static int64_t BN[3], BO[3]; static pthread_mutex_t BM[256];
+static void block_(int64_t b, void *v)
+{
+    (void)v; for (int64_t i = b * 4096; i < (b + 1) * 4096 && i < PK; i++) {
+        if (PN[i].p[0] < CORE[0] || PN[i].p[0] >= CORE[1]) continue; const quad Q = square(i); if (!Q.ok) continue; float p[3], d; double wo; const snode *k = spot(&Q, SUB * SUB / 2, p); const double w = windat(k, p); const snode *q = nextout(&Q, p, w, &d, &wo); if (!q) continue; const double st = wo - w; if (st < .5 || st > 6.5) continue;
+        double cy, cx; mid(p[0], &cy, &cx); const double y = p[1] - cy, x = p[2] - cx, r2 = y * y + x * x + 1, ta[3] = {0, SN * x / r2 / (2 * M_PI), -SN * y / r2 / (2 * M_PI)}, tn = ta[1] * Q.n[1] + ta[2] * Q.n[2]; double g[3], c[3]; int64_t o = 0; bool in = true;
+        for (int a = 0; a < 3; a++) g[a] = (st / d - tn) * Q.n[a] + ta[a];   /* a turn in d along the normal, and along the sheet the angle's own rise */
+        /* at half the way to the next sheet, where the slope was measured */
+        double e[3], dv = 0; for (int a = 0; a < 3; a++) { e[a] = p[a] + .5 * d * Q.n[a]; const int64_t m = (int64_t)floor((e[a] + .5 - (double)BO[a]) / BV); in = in && m >= 0 && m < BN[a]; o = o * BN[a] + m; c[a] = (double)(BO[a] + m * BV) + .5 * BV - .5; dv += g[a] * (c[a] - e[a]); } if (!in) continue;
+        const double val = w + .5 * st + dv, l = sqrt(r2), u = d < 24 ? 1 : .5; pthread_mutex_lock(&BM[o & 255]); double *B = BK + 6 * o; B[0] += u, B[1] += u * val, B[2] += u * val * val, B[3] += u * g[0], B[4] += u * (g[1] * y + g[2] * x) / l, B[5] += u * (g[2] * y - g[1] * x) / l; pthread_mutex_unlock(&BM[o & 255]);
+    }
+}
 static void lay_(int64_t b, void *v)
 {
     (void)v; int64_t n[5] = {0};
@@ -257,60 +304,108 @@ static void lay_(int64_t b, void *v)
     } }
     for (int k = 0; k < 5; k++) atomic_fetch_add(&PC_[2 + k], n[k]);
 }
+static char NF[900]; static int CUT; static const char *SLABS; static int64_t PALL;
+/* the nodes of the window that O and D name, with 16 voxels round it, out of the file, in its order: columns, then rows */
+static void pick(void)
+{
+    enum { B = 1 << 20 }; static snode *b; static int64_t cap; if (!b) b = xm(sizeof *b * B); FILE *f = fopen(NF, "rb"); if (!f) die("cannot read", NF); fseeko(f, 32, SEEK_SET); const float lo = (float)O[0] - 16, hi = (float)(O[0] + 2 * D[0]) + 16; PK = 0;
+    for (int64_t left = PALL; left > 0;) { const size_t n = left < B ? (size_t)left : B; if (fread(b, sizeof *b, n, f) != n) die("short:", NF); left -= (int64_t)n; for (size_t i = 0; i < n; i++) if (b[i].p[0] >= lo && b[i].p[0] < hi) { if (PK == cap) { cap = cap ? 2 * cap : 1 << 22; if (!(PN = realloc(PN, sizeof *PN * (size_t)cap))) die("no memory", ""); } PN[PK++] = b[i]; } }
+    fclose(f); free(PCOL), PCOL = nullptr, PMAXC = -1; if (!PK) return; if (PK >= INT32_MAX / (SUB * SUB)) die("too many nodes in one window", "");
+    PMAXC = PN[PK - 1].c; PCOL = xm(8 * (size_t)(PMAXC + 3)); for (int64_t i = 0; i < PK; i++) PCOL[PN[i].c + 1]++; for (int c = 0; c <= PMAXC; c++) PCOL[c + 1] += PCOL[c]; PCOL[PMAXC + 2] = PCOL[PMAXC + 1];
+}
+/* which side is out: one answer for the whole strip, so that folds are no riddle */
+static void out_(void)
+{
+    PSG = 1; double out = 0, all = 0; for (int64_t i = 0; i < PK; i += 97) { const quad Q = square(i); if (!Q.ok) continue; double cy, cx; mid(PN[i].p[0], &cy, &cx); const double a = PN[i].p[1] - cy, b = PN[i].p[2] - cx, l = sqrt(a * a + b * b) + 1e-9, e = (Q.n[1] * a + Q.n[2] * b) / l; out += e > 0, all++; }
+    if (out < all / 2) PSG = -1, out = all - out; printf("uw pair: %lld nodes to begin with, %.4f of them face outwards\n", (long long)PK, out / all);
+}
 int cmd_pair(int argc, char **argv);
 int cmd_pair(int argc, char **argv)
 {
     if (argc < 5) return fprintf(stderr, "usage: the head of uwvol.c\n"), 2;
-    for (int i = 5; i + 1 < argc; i += 2) if (!strcmp(argv[i], "--org")) three(argv[i + 1], O); else if (!strcmp(argv[i], "--dim")) three(argv[i + 1], D); else if (!strcmp(argv[i], "--sense")) SN = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--umb")) umb(argv[i + 1]); else die("what is", argv[i]);
+    for (int i = 5; i + 1 < argc; i += 2) if (!strcmp(argv[i], "--org")) three(argv[i + 1], O); else if (!strcmp(argv[i], "--dim")) three(argv[i + 1], D); else if (!strcmp(argv[i], "--sense")) SN = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--umb")) umb(argv[i + 1]); else if (!strcmp(argv[i], "--cut")) CUT = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--rule")) RULEW = strtof(argv[i + 1], nullptr); else if (!strcmp(argv[i], "--blocks")) BV = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--slabs")) SLABS = argv[i + 1]; else die("what is", argv[i]);
     if (D[0] < 2 || !nu) die("--org, --dim and --umb are needed", ""); for (int a = 0; a < 3; a++) D[a] /= 2;
-    char *g = whole(argv[2], ".nodes", 0, nullptr); const int64_t *h = (int64_t *)g, nc = h[1], ne = h[2]; PK = h[0], PH_ = h[3], PN = (snode *)(g + 32); const vedge *T = (vedge *)(PN + PK);
-    if (PK >= INT32_MAX / (SUB * SUB)) die("too many nodes for one slab", ""); PMAXC = PN[PK - 1].c; PCOL = xm(8 * (size_t)(PMAXC + 3)); for (int64_t i = 0; i < PK; i++) PCOL[PN[i].c + 1]++; for (int c = 0; c <= PMAXC; c++) PCOL[c + 1] += PCOL[c]; PCOL[PMAXC + 2] = PCOL[PMAXC + 1];
-    /* which side is out: one answer for the whole strip, so that folds are no riddle */
-    PSG = 1; double out = 0, all = 0; for (int64_t i = 0; i < PK; i += 97) { const quad Q = square(i); if (!Q.ok) continue; double cy, cx; mid(PN[i].p[0], &cy, &cx); const double a = PN[i].p[1] - cy, b = PN[i].p[2] - cx, l = sqrt(a * a + b * b) + 1e-9, e = (Q.n[1] * a + Q.n[2] * b) / l; out += e > 0, all++; } if (out < all / 2) PSG = -1, out = all - out;
-    const size_t M = (size_t)(D[0] * D[1] * D[2]); OWN_ = xm(4 * M); const bool two = strcmp(argv[3], "-"); size_t s; if (two) { PNUM = whole(argv[3], "", 0, &s); if ((int64_t)(s / 4) != nc) die("not this strip's numbers:", argv[3]); }
-    uw_par_for((PK + 4095) / 4096, own_, nullptr); printf("uw pair: %lld nodes, %.4f with a whole square; %.4f of them face outwards\n", (long long)PK, (double)PC_[0] / (double)PC_[1], out / all); char p[900];
+    snprintf(NF, sizeof NF, "%s.nodes", argv[2]); FILE *nf = fopen(NF, "rb"); int64_t h[4]; if (!nf || fread(h, 8, 4, nf) != 4) die("cannot read", NF); const int64_t nc = h[1], ne = h[2]; PALL = h[0], PH_ = h[3];
+    vedge *T = xm(sizeof *T * (size_t)(ne + 1)); fseeko(nf, 32 + PALL * (int64_t)sizeof(snode), SEEK_SET); if (fread(T, sizeof *T, (size_t)ne, nf) != (size_t)ne) die("short:", NF); fclose(nf);
+    const bool two = strcmp(argv[3], "-"); size_t s; if (two) { PNUM = whole(argv[3], "", 0, &s); if ((int64_t)(s / 4) != nc) die("not this strip's numbers:", argv[3]); }
+    CTILE = xm(4 * (size_t)nc + 4); memset(CTILE, 255, 4 * (size_t)nc); const int64_t allz = D[0], o0 = O[0]; if ((!two || BV) && D[0] > 372) D[0] = 372;   /* one solve of a whole scroll: its links are looked for in windows of 744 voxels, 64 of them shared with the next on each side */
+    pick(); out_();
+    const size_t M = (size_t)(D[0] * D[1] * D[2]); OWN_ = xm(4 * M); char p[900];
+    if (two && BV) {
+        int64_t nb = 1; for (int a = 0; a < 3; a++) BO[a] = O[a], BN[a] = (2 * (a ? D[a] : allz) + BV - 1) / BV, nb *= BN[a]; BK = xm(48 * (size_t)nb); for (int i = 0; i < 256; i++) pthread_mutex_init(BM + i, nullptr);
+        for (int64_t z = 0;; z += 372 - 64) {
+            O[0] = o0 + 2 * z; if (z) { memset(OWN_, 0, 4 * M); pick(); }
+            if (PK) { CORE[0] = z ? (float)O[0] + 64 : -1e9f, CORE[1] = z + 372 < allz ? (float)(O[0] + 744 - 64) : 1e9f; uw_par_for((PK + 4095) / 4096, own_, nullptr), uw_par_for((PK + 4095) / 4096, block_, nullptr); }
+            if (z + 372 >= allz) break;
+        }
+        snprintf(p, sizeof p, "%s.blk", argv[4]); FILE *o = uw_new(p, "wb"); const int64_t h8[8] = {BV, BO[0], BO[1], BO[2], BN[0], BN[1], BN[2], 0}; fwrite(h8, 8, 8, o); int64_t has = 0;
+        for (int64_t i = 0; i < nb; i++) { const double *B = BK + 6 * i; float q[6] = {0}; if (B[0] > 0) { const double m = B[1] / B[0]; q[0] = (float)B[0], q[1] = (float)m, q[2] = (float)sqrt(fmax(B[2] / B[0] - m * m, 0)); for (int k = 3; k < 6; k++) q[k] = (float)(BV * B[k] / B[0]); has++; } fwrite(q, 4, 6, o); }
+        uw_end(o, p); printf("uw pair: %lld x %lld x %lld blocks of %d voxels, %.4f with a reading: %s\n", (long long)BN[0], (long long)BN[1], (long long)BN[2], BV, (double)has / (double)nb, p); return 0;
+    }
     if (!two) {
-        PE = xm(sizeof *PE * (size_t)(PK + ne)); uw_par_for((PK + 4095) / 4096, link_, nullptr); int64_t n = 0, m = 0; for (int64_t i = 0; i < PK; i++) if (PE[i].w > 0) { vedge e = PE[i]; PE[n++] = e.a < e.b ? e : (vedge){e.b, e.a, -e.k, e.w}; }
-        const int64_t across = n; for (int64_t i = 0; i < ne; i++) { const vedge e = T[i]; const float w = e.w * TIEW; PE[n++] = e.a < e.b ? (vedge){e.a, e.b, e.k, w} : (vedge){e.b, e.a, -e.k, w}; }
-        qsort(PE, (size_t)n, sizeof *PE, cmpe); for (int64_t i = 0; i < n; i++) if (m && PE[m - 1].a == PE[i].a && PE[m - 1].b == PE[i].b && PE[m - 1].k == PE[i].k) PE[m - 1].w += PE[i].w; else PE[m++] = PE[i];
-        vedge *V = xm(sizeof *V * (size_t)m); memcpy(V, PE, sizeof *V * (size_t)m), qsort(V, (size_t)m, sizeof *V, heavy); PA = xm(4 * (size_t)nc), MM = xm(4 * (size_t)nc); for (int64_t i = 0; i < nc; i++) PA[i] = (int)i; for (int64_t i = 0; i < m; i++) tie(V[i].a, V[i].b, V[i].k);
+        int64_t n = 0, m = 0, across = 0, cap = 1 << 22; vedge *Q = xm(sizeof *Q * (size_t)cap);
+        for (int64_t z = 0;; z += 372 - 64) {   /* (cells) */
+            O[0] = o0 + 2 * z; if (z) { memset(OWN_, 0, 4 * M); pick(); }
+            if (SLABS) {
+                static bool on; if (on) { pthread_join(GT, nullptr); free(GR.p), GR = GN, GN.p = nullptr, on = false; if (GR.o[0] != O[0]) free(GR.p), GR.p = nullptr; } if (!GR.p && slabat(SLABS, O[0], &GR)) unpack_(&GR);
+                if (slabat(SLABS, O[0] + 2 * (372 - 64), &GN)) on = !pthread_create(&GT, nullptr, unpack_, &GN);
+            }
+            if (PK) {
+                CORE[0] = z ? (float)O[0] + 64 : -1e9f, CORE[1] = z + 372 < allz ? (float)(O[0] + 744 - 64) : 1e9f; PE = xm(sizeof *PE * (size_t)(2 * PK)); uw_par_for((PK + 4095) / 4096, own_, nullptr), uw_par_for((PK + 4095) / 4096, link_, nullptr);
+                int64_t k = 0, u = 0; for (int64_t i = 0; i < 2 * PK; i++) if (PE[i].w != 0) { const vedge e = PE[i]; PE[k++] = e.a < e.b || e.w < 0 ? e : (vedge){e.b, e.a, -e.k, e.w}; }
+                across += k / 2; qsort(PE, (size_t)k, sizeof *PE, cmpe); for (int64_t i = 0; i < k; i++) if (u && PE[u - 1].a == PE[i].a && PE[u - 1].b == PE[i].b && PE[u - 1].k == PE[i].k && (PE[u - 1].w < 0) == (PE[i].w < 0)) PE[u - 1].w += PE[i].w; else PE[u++] = PE[i];
+                if (n + u + ne > cap) { cap = 2 * (n + u + ne); if (!(Q = realloc(Q, sizeof *Q * (size_t)cap))) die("no memory", ""); } memcpy(Q + n, PE, sizeof *Q * (size_t)u), n += u, free(PE);
+            }
+            if (allz > 372) printf("uw pair: from %lld: %lld nodes, %lld links so far\n", (long long)O[0], (long long)PK, (long long)n), fflush(stdout);
+            if (z + 372 >= allz) break;
+        }
+        PE = Q; if (SLABS) printf("uw pair: the phase counts one turn to the next sheet on %.4f, more on %.4f, is unclear on %.4f\n", (double)PC_[2] / (double)(PC_[2] + PC_[3] + PC_[4]), (double)PC_[3] / (double)(PC_[2] + PC_[3] + PC_[4]), (double)PC_[4] / (double)(PC_[2] + PC_[3] + PC_[4]));
+        FILE *hf = nullptr; int64_t nh = 0; if (CUT) { snprintf(p, sizeof p, "%s.held", argv[4]); hf = uw_new(p, "wb"); }
+        for (int64_t i = 0; i < ne; i++) { const vedge e = T[i]; if (CUT) { const int ca = CTILE[e.a], cb = CTILE[e.b]; if (ca != cb && ca >= 0 && cb >= 0 && (ca > cb ? ca : cb) % CUT == 0) { fwrite(&e, sizeof e, 1, hf), nh++; continue; } } const float w = e.w * TIEW; PE[n++] = e.a < e.b ? (vedge){e.a, e.b, e.k, w} : (vedge){e.b, e.a, -e.k, w}; }
+        if (CUT) uw_end(hf, p), printf("uw pair: %lld ties along the strip kept back, all that cross every %dth column of tiles: %s\n", (long long)nh, CUT, p);
+        qsort(PE, (size_t)n, sizeof *PE, cmpe); for (int64_t i = 0; i < n; i++) if (m && PE[m - 1].a == PE[i].a && PE[m - 1].b == PE[i].b && PE[m - 1].k == PE[i].k && (PE[m - 1].w < 0) == (PE[i].w < 0)) PE[m - 1].w += PE[i].w; else PE[m++] = PE[i];
+        vedge *V = xm(sizeof *V * (size_t)m); memcpy(V, PE, sizeof *V * (size_t)m), qsort(V, (size_t)m, sizeof *V, heavy); PA = xm(4 * (size_t)nc), MM = xm(4 * (size_t)nc); for (int64_t i = 0; i < nc; i++) PA[i] = (int)i; for (int64_t i = 0; i < m; i++) if (V[i].w > 0) tie(V[i].a, V[i].b, V[i].k);
         int *num = xm(4 * (size_t)nc), *cn = xm(4 * (size_t)nc), best = 0; for (int64_t i = 0; i < nc; i++) cn[top((int)i)]++, num[i] = MM[i]; for (int i = 1; i < nc; i++) if (cn[i] > cn[best]) best = i;
         snprintf(p, sizeof p, "%s.g", argv[4]); FILE *o = uw_new(p, "wb"); fprintf(o, "uwv1 %lld %lld\n", (long long)nc, (long long)m), fwrite(num, 4, (size_t)nc, o), fwrite(PE, sizeof *PE, (size_t)m, o), uw_end(o, p);
         printf("uw pair: %lld nodes see the next sheet outwards; %lld links between %lld pieces, %lld of them in one body: %s\n", (long long)across, (long long)m, (long long)nc, (long long)cn[best], p); return 0;
     }
     PW = xm(4 * M); for (size_t i = 0; i < M; i++) PW[i] = INT32_MIN;
-    uw_par_for((PK + 4095) / 4096, lay_, nullptr); int64_t has = 0; for (size_t i = 0; i < M; i++) has += PW[i] != INT32_MIN;
+    uw_par_for((PK + 4095) / 4096, own_, nullptr), uw_par_for((PK + 4095) / 4096, lay_, nullptr); int64_t has = 0; for (size_t i = 0; i < M; i++) has += PW[i] != INT32_MIN;
     const double n = (double)PC_[2]; printf("uw pair: outwards of a point the next sheet is one turn on %.4f, more %.4f (a sheet between is missing), less %.4f, none in reach %.4f; %.4f of all cells have a winding\n", (double)PC_[6] / n, (double)PC_[4] / n, (double)PC_[5] / n, (double)PC_[3] / n, (double)has / (double)M);
     snprintf(p, sizeof p, "%s.w.i32", argv[4]); FILE *o = uw_new(p, "wb"); for (size_t i = 0; i < M; i += (size_t)(D[1] * D[2])) fwrite((const void *)(PW + i), 4, (size_t)(D[1] * D[2]), o); uw_end(o, p); return 0;
 }
 /* ---- uw quick ---- */
-typedef struct { int64_t n, m; vedge *e; int64_t *at; int *to, *k; float *w; int *c, *up; } qlev;   /* up: a node's node one level up */
+typedef struct { int64_t n, m; vedge *e; int64_t *at; int *to, *k; float *w; uint8_t *side; int *c, *up; } qlev;   /* up: a node's node one level up */
 static qlev *QL; static int QR_; static int *QN; static _Atomic int64_t QM;
-typedef struct { int v; float w; } qv;
+typedef struct { int v; float d; } qv;   /* where a node's cost bends, and by how much its slope grows there */
+/* what a link costs that asks for k and has d: both ways, or (w < 0: at least k) only what is missing */
+static inline double lcost(float w, int k, int d) { return w >= 0 ? (double)w * abs(d - k) : d < k ? -(double)w * (k - d) : 0; }
 static int byv(const void *a, const void *b) { const qv *x = a, *y = b; return (x->v > y->v) - (x->v < y->v); }
 static void qnode(int64_t blk, void *v)
 {
     (void)v; const qlev *l = QL; const int64_t B = 4096, e = (blk + 1) * B < l->n ? (blk + 1) * B : l->n; int64_t moved = 0; qv *q = nullptr; int64_t cap = 0;
     for (int64_t i = blk * B; i < e; i++) {
         QN[i] = l->c[i]; const int64_t d = l->at[i + 1] - l->at[i]; uint64_t h = (uint64_t)i * 0x9e3779b97f4a7c15ull + (uint64_t)QR_ * 0xbf58476d1ce4e5b9ull; h ^= h >> 29, h *= 0x94d049bb133111ebull; if (!d || h >> 63) continue;   /* half of the nodes a round, by lot: neighbours seldom jump at once, and the answer does not hang on the threads */
-        double off = 0, all = 0; for (int64_t j = l->at[i]; j < l->at[i + 1]; j++) { all += l->w[j]; if (l->c[l->to[j]] - l->k[j] != l->c[i]) off += l->w[j]; } if (2 * off <= all) continue;   /* met by half: the median already */
+        /* a link seen from its other end carries at = 2 (this node must not lie over the place) instead of 1 (not under it), 0: both ways */
+        double all = 0, was = 0; for (int64_t j = l->at[i]; j < l->at[i + 1]; j++) { const int e = l->c[l->to[j]] - l->k[j] - l->c[i]; all += l->w[j]; if (l->side[j] == 0 ? e != 0 : l->side[j] == 1 ? e > 0 : e < 0) was += (double)l->w[j] * abs(e); } if (was <= 0) continue;
         if (d > cap) { free(q); cap = 2 * d; q = xm(sizeof *q * (size_t)cap); }
-        for (int64_t j = 0; j < d; j++) q[j] = (qv){l->c[l->to[l->at[i] + j]] - l->k[l->at[i] + j], l->w[l->at[i] + j]};
-        qsort(q, (size_t)d, sizeof *q, byv); double s = 0; int64_t j = 0; while (j < d - 1 && 2 * (s + q[j].w) < all) s += q[j++].w;
-        double was = 0, now = 0; for (int64_t a = 0; a < d; a++) was += q[a].w * abs(q[a].v - l->c[i]), now += q[a].w * abs(q[a].v - q[j].v); if (now < was - 1e-6 * all) QN[i] = q[j].v, moved++;
+        double sl = 0; for (int64_t j = 0; j < d; j++) { const int64_t x = l->at[i] + j; const float w = l->w[x]; q[j] = (qv){l->c[l->to[x]] - l->k[x], l->side[x] ? w : 2 * w}; if (l->side[x] != 2) sl -= w; }
+        qsort(q, (size_t)d, sizeof *q, byv); int64_t j = 0; for (; j < d; j++) { sl += q[j].d; if (sl >= -1e-9 * all) break; } if (j == d) j = d - 1;
+        int to = q[j].v; if (sl <= 1e-9 * all && l->c[i] > to) { int hi = l->c[i]; for (int64_t x = j + 1; x < d; x++) if (q[x].v > to) { hi = q[x].v; break; } to = l->c[i] < hi ? l->c[i] : hi; }   /* a flat floor: the nearest place on it */
+        double now = 0; for (int64_t x = l->at[i]; x < l->at[i + 1]; x++) { const int e = l->c[l->to[x]] - l->k[x] - to; if (l->side[x] == 0 ? e != 0 : l->side[x] == 1 ? e > 0 : e < 0) now += (double)l->w[x] * abs(e); } if (to != l->c[i] && now < was - 1e-6 * all) QN[i] = to, moved++;
     }
     free(q); atomic_fetch_add(&QM, moved);
 }
 static void qlinks(qlev *l)
 {
-    l->at = xm(8 * (size_t)(l->n + 2)), l->to = xm(8 * (size_t)l->m + 8), l->k = xm(8 * (size_t)l->m + 8), l->w = xm(8 * (size_t)l->m + 8);
+    l->at = xm(8 * (size_t)(l->n + 2)), l->to = xm(8 * (size_t)l->m + 8), l->k = xm(8 * (size_t)l->m + 8), l->w = xm(8 * (size_t)l->m + 8), l->side = xm(2 * (size_t)l->m + 2);
     for (int64_t i = 0; i < l->m; i++) l->at[l->e[i].a + 1]++, l->at[l->e[i].b + 1]++;
     for (int64_t i = 0; i < l->n; i++) l->at[i + 1] += l->at[i];
     int64_t *p = xm(8 * (size_t)l->n + 8); memcpy(p, l->at, 8 * (size_t)l->n);
-    for (int64_t i = 0; i < l->m; i++) { const vedge *e = l->e + i; int64_t j = p[e->a]++; l->to[j] = e->b, l->k[j] = e->k, l->w[j] = e->w; j = p[e->b]++; l->to[j] = e->a, l->k[j] = -e->k, l->w[j] = e->w; }   /* (number of i = number of to - k) */
+    for (int64_t i = 0; i < l->m; i++) { const vedge *e = l->e + i; int64_t j = p[e->a]++; l->to[j] = e->b, l->k[j] = e->k, l->w[j] = fabsf(e->w), l->side[j] = e->w < 0 ? 2 : 0; j = p[e->b]++; l->to[j] = e->a, l->k[j] = -e->k, l->w[j] = fabsf(e->w), l->side[j] = e->w < 0 ? 1 : 0; }   /* (number of i = number of to - k) */
     free(p);
 }
-static double qcost(const qlev *l) { double s = 0; for (int64_t i = 0; i < l->m; i++) s += (double)l->e[i].w * abs(l->c[l->e[i].b] - l->c[l->e[i].a] - l->e[i].k); return s; }
+static double qcost(const qlev *l) { double s = 0; for (int64_t i = 0; i < l->m; i++) s += lcost(l->e[i].w, l->e[i].k, l->c[l->e[i].b] - l->c[l->e[i].a]); return s; }
 static void qmoves(qlev *l, int rounds)
 {
     QL = l, QN = xm(4 * (size_t)l->n + 4); int quiet = 0;
@@ -325,16 +420,16 @@ static double qcycle(qlev *L, bool any, const char *say, double tot)
     for (int l = 0;; l++) {
         qlev *a = L + l, *b = a + 1; if (!a->at) qlinks(a); qmoves(a, 60); if (l == 23 || a->n < 3) break;
         for (int64_t i = 0; i < a->n; i++) PA[i] = (int)i, MM[i] = 0;
-        int64_t joined = 0; for (int64_t i = 0; i < a->n; i++) { int64_t bj = -1; for (int64_t j = a->at[i]; j < a->at[i + 1]; j++) if (((any && l) || a->c[a->to[j]] - a->k[j] == a->c[i]) && (bj < 0 || a->w[j] > a->w[bj])) bj = j; if (bj >= 0 && top(a->to[bj]) != top((int)i)) tie((int)i, a->to[bj], a->k[bj]), joined++; }
+        int64_t joined = 0; for (int64_t i = 0; i < a->n; i++) { int64_t bj = -1; for (int64_t j = a->at[i]; j < a->at[i + 1]; j++) if ((a->side[j] ? !any && a->c[a->to[j]] - a->k[j] == a->c[i] : (any && l) || a->c[a->to[j]] - a->k[j] == a->c[i]) && (bj < 0 || a->w[j] > a->w[bj])) bj = j; if (bj >= 0 && top(a->to[bj]) != top((int)i)) tie((int)i, a->to[bj], a->k[bj]), joined++; }
         if (!joined || (!any && joined * 50 < a->n)) break;
         memset(b, 0, sizeof *b); a->up = xm(4 * (size_t)a->n); int *id = xm(4 * (size_t)a->n); for (int64_t i = 0; i < a->n; i++) { const int q = top((int)i); if (!id[q]) id[q] = (int)++b->n; a->up[i] = id[q] - 1; } for (int64_t i = 0; i < a->n; i++) { const int q = PA[i]; if (q != i) a->c[i] = a->c[q] + MM[i]; } free(id);
         b->c = xm(4 * (size_t)b->n), b->e = xm(sizeof(vedge) * (size_t)a->m);   /* a group's own number is 0 where it stands: links count from there */
-        for (int64_t i = 0; i < a->m; i++) { const vedge *e = a->e + i; const int p = a->up[e->a], q = a->up[e->b], k = e->k - (a->c[e->b] - a->c[e->a]); if (p != q) b->e[b->m++] = p < q ? (vedge){p, q, k, e->w} : (vedge){q, p, -k, e->w}; }
-        qsort(b->e, (size_t)b->m, sizeof *b->e, cmpe); int64_t u = 0; for (int64_t i = 0; i < b->m; i++) if (u && b->e[u - 1].a == b->e[i].a && b->e[u - 1].b == b->e[i].b && b->e[u - 1].k == b->e[i].k) b->e[u - 1].w += b->e[i].w; else b->e[u++] = b->e[i];
+        for (int64_t i = 0; i < a->m; i++) { const vedge *e = a->e + i; const int p = a->up[e->a], q = a->up[e->b], k = e->k - (a->c[e->b] - a->c[e->a]); if (p != q) b->e[b->m++] = p < q || e->w < 0 ? (vedge){p, q, k, e->w} : (vedge){q, p, -k, e->w}; }
+        qsort(b->e, (size_t)b->m, sizeof *b->e, cmpe); int64_t u = 0; for (int64_t i = 0; i < b->m; i++) if (u && b->e[u - 1].a == b->e[i].a && b->e[u - 1].b == b->e[i].b && b->e[u - 1].k == b->e[i].k && (b->e[u - 1].w < 0) == (b->e[i].w < 0)) b->e[u - 1].w += b->e[i].w; else b->e[u++] = b->e[i];
         b->m = u, nl = l + 2;
     }
     for (int l = nl - 2; l >= 0; l--) { for (int64_t i = 0; i < L[l].n; i++) L[l].c[i] += L[l + 1].c[L[l].up[i]]; qmoves(L + l, 60); }
-    for (int l = 0; l < nl; l++) { free(L[l].up), L[l].up = nullptr; if (l) free(L[l].e), free(L[l].at), free(L[l].to), free(L[l].k), free(L[l].w), free(L[l].c), L[l].at = nullptr; }
+    for (int l = 0; l < nl; l++) { free(L[l].up), L[l].up = nullptr; if (l) free(L[l].e), free(L[l].at), free(L[l].to), free(L[l].k), free(L[l].w), free(L[l].side), free(L[l].c), L[l].at = nullptr; }
     const double c = qcost(L); printf("uw quick: %s, %d levels: off by weight %.4f\n", say, nl, c / tot); return c;
 }
 int cmd_quick(int argc, char **argv);
@@ -343,10 +438,15 @@ int cmd_quick(int argc, char **argv)
     if (argc < 4) return fprintf(stderr, "usage: the head of uwvol.c\n"), 2;
     static qlev L[25]; size_t gs; long long n, m; int h = 0; char *g = whole(argv[2], "", 0, &gs); if (sscanf(g, "uwv1 %lld %lld%n", &n, &m, &h) != 2) die("not a graph:", argv[2]);
     L[0].n = n, L[0].e = xm(sizeof(vedge) * (size_t)m), L[0].c = xm(4 * (size_t)n); memcpy(L[0].c, g + h + 1, 4 * (size_t)n), memcpy(L[0].e, g + h + 1 + 4 * n, sizeof(vedge) * (size_t)m), free(g);
-    for (int64_t i = 0; i < m; i++) if (L[0].e[i].w > 0 && L[0].e[i].a != L[0].e[i].b) L[0].e[L[0].m++] = L[0].e[i];
-    double tot = 0; for (int64_t i = 0; i < L[0].m; i++) tot += L[0].e[i].w; const double c0 = qcost(L); double best = c0; int *keep = xm(4 * (size_t)n); memcpy(keep, L[0].c, 4 * (size_t)n);
+    for (int64_t i = 0; i < m; i++) if (L[0].e[i].w != 0 && L[0].e[i].a != L[0].e[i].b) L[0].e[L[0].m++] = L[0].e[i];
+    double tot = 0; for (int64_t i = 0; i < L[0].m; i++) tot += fabsf(L[0].e[i].w); const double c0 = qcost(L); double best = c0; int *keep = xm(4 * (size_t)n); memcpy(keep, L[0].c, 4 * (size_t)n);
     PA = xm(4 * (size_t)n), MM = xm(4 * (size_t)n);
     for (int r = 0, idle = 0; r < 12 && idle < 2; r++) { const double c = qcycle(L, r & 1, r & 1 ? "joined by most links" : "joined where they agree", tot); if (c < best * .999) idle = 0; else idle++; if (c < best) best = c, memcpy(keep, L[0].c, 4 * (size_t)n); else memcpy(L[0].c, keep, 4 * (size_t)n); }
     printf("uw quick: %lld patches, %lld links, off by weight %.4f -> %.4f\n", n, (long long)L[0].m, c0 / tot, best / tot);
+    double lw = 0, lo = 0; int64_t ln = 0, lb = 0; for (int64_t i = 0; i < L[0].m; i++) if (L[0].e[i].w < 0) { const vedge *e = L[0].e + i; const bool bad = keep[e->b] - keep[e->a] < e->k; ln++, lb += bad, lw -= e->w, lo -= bad ? e->w : 0; } if (ln) printf("uw quick: of %lld rules (at least so far apart) %lld are broken, by weight %.5f\n", (long long)ln, (long long)lb, lo / lw);
+    if (argc > 5 && !strcmp(argv[4], "--held")) {
+        size_t hs; const vedge *H = whole(argv[5], "", 0, &hs); int64_t q[4] = {0}; const int64_t nh = (int64_t)(hs / sizeof *H); double w = 0, ok = 0; for (int64_t i = 0; i < nh; i++) { const int d = abs(keep[H[i].b] - keep[H[i].a] - H[i].k); q[d > 3 ? 3 : d]++, w += H[i].w, ok += d ? 0 : H[i].w; }
+        printf("uw quick: ties kept back: %lld; right %.4f (by length %.4f), a turn off %.4f, two %.4f, more %.4f\n", (long long)nh, (double)q[0] / (double)nh, ok / w, (double)q[1] / (double)nh, (double)q[2] / (double)nh, (double)q[3] / (double)nh);
+    }
     FILE *o = uw_new(argv[3], "wb"); fwrite(keep, 4, (size_t)n, o); uw_end(o, argv[3]); return 0;
 }

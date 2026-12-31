@@ -969,10 +969,10 @@ int cmd_polar(int argc, char **argv)
    about the centre line) is carried through the holes as a membrane, then the field whose steps come nearest to these slopes is laid through what was read, robustly: what cannot be right (a patch a turn off) is overruled by its surroundings.
    At full size the field takes up what was read as it stands, where that lies within half a turn; what is left of the difference fades into the holes. OUT.w.i32: a value in every cell. OUT.k.u8: 1 read, 2 filled, 3 read otherwise (over half a turn away).
    --hide: COUNT balls of R cells of what was read are kept back and foretold: how good the filling is. */
-static int32_t *FW; static uint8_t *FK; static int64_t FD[3]; static double FO[3]; static float *FT_, *FA, *FG[3], *FU, LAM = 1; static int FREE1; static _Atomic int64_t FC[8];
+static int32_t *FW; static uint8_t *FK; static int64_t FD[3]; static double FO[3]; static float *FT_, *FA, *FG[3], *FU, LAM = 1; static int FREE1, FBV = 2 * C; static _Atomic int64_t FC[8];
 static void frame(int64_t z, int64_t y, int64_t x, double e[2])   /* outwards at a block's middle */
 {
-    double cy, cx; axis(FO[0] + (double)(2 * C * z + C) - .5, &cy, &cx); const double a = FO[1] + (double)(2 * C * y + C) - .5 - cy, b = FO[2] + (double)(2 * C * x + C) - .5 - cx, r = sqrt(a * a + b * b) + 1e-9; e[0] = a / r, e[1] = b / r;
+    double cy, cx; axis(FO[0] + FBV * ((double)z + .5) - .5, &cy, &cx); const double a = FO[1] + FBV * ((double)y + .5) - .5 - cy, b = FO[2] + FBV * ((double)x + .5) - .5 - cx, r = sqrt(a * a + b * b) + 1e-9; e[0] = a / r, e[1] = b / r;
 }
 static void fblock_z(int64_t z, void *v)
 {
@@ -1062,6 +1062,42 @@ static void fback_z(int64_t z, void *v)   /* does it grow outwards everywhere? *
     }
     for (int k = 0; k < 4; k++) atomic_fetch_add(&FC[4 + k], n[k]);
 }
+/* slopes carried through the holes, then the field; mean: their sums over what was read, weighed wm in all */
+static void fcore(double t0, const double mean[3], double wm)
+{
+    const size_t nb = 4 * (size_t)NC; float *R = xa(nb), *Pp = xa(nb), *AP = xa(nb);
+    int64_t n[3] = {N[0], N[1], N[2]};
+    for (NG = 0; NG < 12; NG++) {
+        lev *l = G + NG; l->m = n[0] * n[1] * n[2]; const size_t s = 4 * (size_t)l->m; for (int k = 0; k < 3; k++) l->n[k] = n[k], l->w[k] = xa(s);
+        l->u = xa(s), l->di = xa(s), l->x = xa(s), l->b = xa(s), l->r = xa(s); if (n[0] <= 4 && n[1] <= 4 && n[2] <= 4) { NG++; break; }
+        for (int k = 0; k < 3; k++) n[k] = (n[k] + 1) / 2;
+    }
+    double left;
+    for (int k = 0; k < 3; k++) { const float m = (float)(mean[k] / wm); for (int64_t i = 0; i < NC; i++) X[i] = FU[i] > 0 ? FG[k][i] : m; pf(N[0], NC, fsys_z, FG[k]); const int j = fsolve(R, Pp, AP, &left); memcpy(FG[k], X, nb); printf("uw fill: slope %d carried on: %d steps to %.1e; %.1f s\n", k, j, left, now() - t0), fflush(stdout); }
+    pf(N[0], NC, fturn_z, nullptr); { double s = 0, w = 0; for (int64_t i = 0; i < NC; i++) s += FA[i] * FT_[i], w += FA[i]; for (int64_t i = 0; i < NC; i++) X[i] = FA[i] > 0 ? FT_[i] : (float)(s / w); }
+    for (int it = 0; it < IT; it++) {
+        FREE1 = !it, HRD = it >= IT - HARD; pf(N[0], NC, fsys_z, nullptr); double o = 0, e = 0; for (int64_t z = 0; z < N[0]; z++) o += EC[z], e += EN[z];
+        const int j = fsolve(R, Pp, AP, &left); printf("uw fill: round %d%s: before it %.3f %% of the readings over half a turn away; %d steps to %.1e; %.1f s\n", it, HRD ? " (hard)" : "", 100 * o / e, j, left, now() - t0), fflush(stdout);
+    }
+    for (int k = 0; k < NG; k++) { for (int q = 0; q < 3; q++) free(G[k].w[q]); free(G[k].u), free(G[k].di), free(G[k].x), free(G[k].b), free(G[k].r); }
+    free(R), free(Pp), free(AP);
+}
+int cmd_coarse(int argc, char **argv);
+/* uw coarse A.blk OUT --umb FILE [--smooth 1] [--rounds 5] [--hard 2] [--cg 30]: a whole scroll's winding on blocks (uw pair --blocks), holes made whole; OUT.f32 with A's 64 bytes before it: turns at the blocks' middles */
+int cmd_coarse(int argc, char **argv)
+{
+    const char *um = nullptr; IT = 6, HARD = 2, NCG = 40;
+    for (int i = 4; i + 1 < argc; i += 2) { const char *k = argv[i], *v = argv[i + 1]; if (!strcmp(k, "--umb")) um = v; else if (!strcmp(k, "--smooth")) LAM = (float)atof(v); else if (!strcmp(k, "--rounds")) IT = atoi(v); else if (!strcmp(k, "--hard")) HARD = atoi(v); else if (!strcmp(k, "--cg")) NCG = atoi(v); else return fprintf(stderr, "uw coarse: what is %s\n", k), 2; }
+    FILE *f; if (argc < 4 || !um || !(f = fopen(um, "r"))) return fprintf(stderr, "usage: uw coarse A.blk OUT --umb FILE ... (uwfield.c)\n"), 2;
+    UM = xa(24 * 100000); while (NU < 100000 && fscanf(f, "%lf %lf %lf", UM[NU], UM[NU] + 1, UM[NU] + 2) == 3) NU++; fclose(f); const double t0 = now(); int64_t h[8]; if (!(f = fopen(argv[2], "rb")) || fread(h, 8, 8, f) != 8) return fprintf(stderr, "uw coarse: cannot read %s\n", argv[2]), 1;
+    FBV = (int)h[0]; for (int k = 0; k < 3; k++) FO[k] = (double)h[1 + k], N[k] = h[4 + k]; NC = N[0] * N[1] * N[2]; const size_t nb = 4 * (size_t)NC; FT_ = xa(nb), FA = xa(nb), FU = xa(nb), X = xa(nb), RH = xa(nb); for (int k = 0; k < 3; k++) FG[k] = xa(nb); SZ = xa(8 * (size_t)N[0]), EC = xa(8 * (size_t)N[0]), EN = xa(8 * (size_t)N[0]);
+    double mean[3] = {0}, wm = 0, torn = 0, all = 0; const float full = (float)(FBV * FBV) / 64.f * (float)FBV / 14.f; float *q = xa(24 * (size_t)N[2]);   /* what a block full of sheets 14 voxels apart holds */
+    for (int64_t i = 0; i < NC; i += N[2]) { if (fread(q, 24, (size_t)N[2], f) != (size_t)N[2]) return fprintf(stderr, "uw coarse: %s is short\n", argv[2]), 1; for (int64_t x = 0; x < N[2]; x++) { const float *b = q + 6 * x; if (b[0] <= 0) continue; const int64_t j = i + x; const float w = fminf(b[0] / full, 1), sure = 1 / (1 + 16 * b[2] * b[2]); all += w, torn += w * (b[2] > .5f); FT_[j] = b[1], FA[j] = w * sure, FU[j] = w * .5f; for (int k = 0; k < 3; k++) FG[k][j] = b[3 + k], mean[k] += FU[j] * b[3 + k]; wm += FU[j]; } }
+    fclose(f), free(q); printf("uw coarse: %lld x %lld x %lld blocks of %d voxels; in %.4f of the reading a block does not agree with itself (over half a turn)\n", (long long)N[0], (long long)N[1], (long long)N[2], FBV, torn / all), fflush(stdout);
+    fcore(t0, mean, wm); double off[4] = {0}; for (int64_t i = 0; i < NC; i++) if (FA[i] > 0) { const float d = fabsf(X[i] - FT_[i]); off[0] += FA[i], off[1] += FA[i] * (d > .1f), off[2] += FA[i] * (d > .25f), off[3] += FA[i] * (d > .5f); }
+    char p[900]; snprintf(p, sizeof p, "%s.f32", argv[3]); f = uw_new(p, "wb"); fwrite(h, 8, 8, f); for (int64_t z = 0; z < N[0]; z++) fwrite(X + z * N[1] * N[2], 4, (size_t)(N[1] * N[2]), f); uw_end(f, p);
+    printf("uw coarse: %s: the reading over .1 turn away on %.4f, .25 on %.4f, .5 on %.4f; %.1f s in all\n", p, off[1] / off[0], off[2] / off[0], off[3] / off[0], now() - t0); return 0;
+}
 int cmd_fill(int argc, char **argv);
 int cmd_fill(int argc, char **argv)
 {
@@ -1089,23 +1125,10 @@ int cmd_fill(int argc, char **argv)
     BALL(*t = *w) BALL(*w = INT32_MIN)
     for (int k = 0; k < 3; k++) N[k] = (FD[k] + C - 1) / C;
     NC = N[0] * N[1] * N[2]; const size_t nb = 4 * (size_t)NC; FT_ = xa(nb), FA = xa(nb), FU = xa(nb), X = xa(nb), RH = xa(nb); for (int k = 0; k < 3; k++) FG[k] = xa(nb);
-    float *R = xa(nb), *Pp = xa(nb), *AP = xa(nb); SZ = xa(8 * (size_t)N[0]), EC = xa(8 * (size_t)N[0]), EN = xa(8 * (size_t)N[0]);
+    SZ = xa(8 * (size_t)N[0]), EC = xa(8 * (size_t)N[0]), EN = xa(8 * (size_t)N[0]);
     pf(N[0], NC, fblock_z, nullptr); int64_t has = 0; double mean[3] = {0}, wm = 0; for (int64_t i = 0; i < NC; i++) { has += FA[i] > 0, wm += FU[i]; for (int k = 0; k < 3; k++) mean[k] += (double)FU[i] * FG[k][i]; }
     printf("uw fill: %lld x %lld x %lld blocks of 8 voxels, %.4f with a reading; a block outwards %.3f turns, round %.3f, up %.3f; %.1f s\n", (long long)N[0], (long long)N[1], (long long)N[2], (double)has / (double)NC, mean[1] / wm, mean[2] / wm, mean[0] / wm, now() - t0), fflush(stdout);
-    int64_t n[3] = {N[0], N[1], N[2]};
-    for (NG = 0; NG < 12; NG++) {
-        lev *l = G + NG; l->m = n[0] * n[1] * n[2]; const size_t s = 4 * (size_t)l->m; for (int k = 0; k < 3; k++) l->n[k] = n[k], l->w[k] = xa(s);
-        l->u = xa(s), l->di = xa(s), l->x = xa(s), l->b = xa(s), l->r = xa(s); if (n[0] <= 4 && n[1] <= 4 && n[2] <= 4) { NG++; break; }
-        for (int k = 0; k < 3; k++) n[k] = (n[k] + 1) / 2;
-    }
-    double left;
-    for (int k = 0; k < 3; k++) { const float m = (float)(mean[k] / wm); for (int64_t i = 0; i < NC; i++) X[i] = FU[i] > 0 ? FG[k][i] : m; pf(N[0], NC, fsys_z, FG[k]); const int j = fsolve(R, Pp, AP, &left); memcpy(FG[k], X, nb); printf("uw fill: slope %d carried on: %d steps to %.1e; %.1f s\n", k, j, left, now() - t0), fflush(stdout); }
-    pf(N[0], NC, fturn_z, nullptr); { double s = 0, w = 0; for (int64_t i = 0; i < NC; i++) s += FA[i] * FT_[i], w += FA[i]; for (int64_t i = 0; i < NC; i++) X[i] = FA[i] > 0 ? FT_[i] : (float)(s / w); }
-    for (int it = 0; it < IT; it++) {
-        FREE1 = !it, HRD = it >= IT - HARD; pf(N[0], NC, fsys_z, nullptr); double o = 0, e = 0; for (int64_t z = 0; z < N[0]; z++) o += EC[z], e += EN[z];
-        const int j = fsolve(R, Pp, AP, &left); printf("uw fill: round %d%s: before it %.3f %% of the readings over half a turn away; %d steps to %.1e; %.1f s\n", it, HRD ? " (hard)" : "", 100 * o / e, j, left, now() - t0), fflush(stdout);
-    }
-    for (int k = 0; k < NG; k++) { for (int q = 0; q < 3; q++) free(G[k].w[q]); free(G[k].u), free(G[k].di), free(G[k].x), free(G[k].b), free(G[k].r); }
+    fcore(t0, mean, wm);
     pf(FD[0], M, frest_z, nullptr); for (int s = 0; s < 16; s++) { int col = s & 1; pf(FD[0], M, ffade_z, &col); } pf(FD[0], M, fsum_z, nullptr); pf(FD[0], M, fback_z, nullptr);
     printf("uw fill: of all cells %.4f read, %.4f filled, %.5f read otherwise; falls outwards: %.5f of the read, %.5f of the filled; %.1f s\n", (double)FC[1] / (double)M, (double)FC[2] / (double)M, (double)FC[3] / (double)M, (double)FC[5] / (double)(FC[4] + 1), (double)FC[7] / (double)(FC[6] + 1), now() - t0);
     if (hn) {

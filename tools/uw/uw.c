@@ -354,7 +354,7 @@ int cmd_keep(int argc, char **argv), cmd_unkeep(int argc, char **argv), cmd_soun
 int cmd_trace(int argc, char **argv);  /* uwtrace.c */
 int cmd_tdown(int argc, char **argv);  /* uwtdown.c */
 int cmd_vote(int argc, char **argv);  /* uwvote.c */
-int cmd_fill(int argc, char **argv);   /* uwfield.c */
+int cmd_fill(int argc, char **argv), cmd_coarse(int argc, char **argv);   /* uwfield.c */
 int cmd_unvote(int argc, char **argv), cmd_quick(int argc, char **argv), cmd_pair(int argc, char **argv), cmd_strip(int argc, char **argv), cmd_paint(int argc, char **argv);   /* uwvol.c */
 int main(int argc, char **argv)
 {
@@ -385,6 +385,7 @@ int main(int argc, char **argv)
     if (argc >= 2 && !strcmp(argv[1], "pair")) return cmd_pair(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "quick")) return cmd_quick(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "paint")) return cmd_paint(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "coarse")) return cmd_coarse(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "fill")) return cmd_fill(argc, argv);
     if (argc >= 2 && (!strcmp(argv[1], "box") || !strcmp(argv[1], "dump"))) return cmd_box(argc, argv);   /* (dump: volwarp's name for it, for tools/unroll with VOLWARP=uw) */
     if (argc >= 2 && !strcmp(argv[1], "score")) return cmd_score(argc, argv);
