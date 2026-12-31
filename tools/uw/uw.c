@@ -354,6 +354,8 @@ int cmd_keep(int argc, char **argv), cmd_unkeep(int argc, char **argv), cmd_soun
 int cmd_trace(int argc, char **argv);  /* uwtrace.c */
 int cmd_tdown(int argc, char **argv);  /* uwtdown.c */
 int cmd_vote(int argc, char **argv);  /* uwvote.c */
+int cmd_fill(int argc, char **argv);   /* uwfield.c */
+int cmd_unvote(int argc, char **argv), cmd_quick(int argc, char **argv), cmd_strip(int argc, char **argv), cmd_paint(int argc, char **argv);   /* uwvol.c */
 int main(int argc, char **argv)
 {
     if (argc >= 2 && !strcmp(argv[1], "sync")) return cmd_sync(argc, argv);
@@ -378,6 +380,11 @@ int main(int argc, char **argv)
     if (argc >= 2 && !strcmp(argv[1], "trace")) return cmd_trace(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "tdown")) return cmd_tdown(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "vote")) return cmd_vote(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "unvote")) return cmd_unvote(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "strip")) return cmd_strip(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "quick")) return cmd_quick(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "paint")) return cmd_paint(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "fill")) return cmd_fill(argc, argv);
     if (argc >= 2 && (!strcmp(argv[1], "box") || !strcmp(argv[1], "dump"))) return cmd_box(argc, argv);   /* (dump: volwarp's name for it, for tools/unroll with VOLWARP=uw) */
     if (argc >= 2 && !strcmp(argv[1], "score")) return cmd_score(argc, argv);
     fprintf(stderr, "usage: uw box|score|sync|field|polar|sheets|wraps|wrapdist|flat|ink|layers|judge|trace|tdown ... (see uw.c, uwsync.c, uwwraps.c, uwdist.c, uwflat.c, uwjudge.c, uwtrace.c, uwtdown.c)\n");
