@@ -1,0 +1,504 @@
+/* wind96: a winding net of our own from random weights, taught by dense winding volumes (tools/uw: uw dense, uw slab), at the scans' own 8 to 10 um. A large cube of the scan in, one number a cell of 4 voxels out:
+   how many turns out it lies. Nothing else is asked: papyrus is what is bright, and the written face of a wrap is where its papyrus begins, seen from the scroll's middle.
+
+     wind96 train LIST OUT --net W0,..W5/D0,..D5/U0,..U4 [--p 512] [--steps 20000] [--lr 1e-3] [--warmup 300] [--seed 1] [--workers 6] [--save 1000] [--every 500 (a score on the val places)] [--valn 12] [--from CKPT] [--ema .999]
+                   [--scale .15] [--grey .2] [--fillw .3] [--far 1] [--minutes 0] [--batch 1]
+     wind96 dry LIST OUT N [the same]        no net: the first N crops, their figures, and OUT/crop-K.{u8,f32,w8}
+     wind96 time --net .. --p 1024           memory and ms a step on made numbers
+     LIST: a line a scroll: NAME SCAN VOLUME LINE SENSE PAPYRUS WEIGHT [HOLD]: the scan's level as a zarr, the volume without .d, the centre line (z y x in voxels), +1 or -1, the grey from which a voxel is papyrus, its share of the crops, a file
+           of boxes z0 y0 x0 z1 y1 x1 in voxels: no crop for training touches one; the val crops lie in them
+
+   The volume says W, turns x 256, on cells of 2 voxels: smooth everywhere, rising outwards; a sheet is where W - SENSE angle / 2 pi is whole. The net's answer U is asked for F = W - T, T the angle from the crop's own middle
+   times SENSE: so the sheets of one crop are the whole numbers of U, but for one shift a crop, which is not asked. The middle line is told to the net: how far off it is, and T. Only a crop with the line in it has a cut (opposite its middle), where nothing is asked.
+   The count over a long way is not a conv net's strength, so it does not count: it says how fast U rises (three numbers a cell of 8 voxels), and the U that fits these best everywhere is solved for in one go (least squares, by cosines: twelve products of matrices);
+   a last layer adds what is finer. Loss: that U less F, less its mean, and its differences 2, 6, 16 and 48 cells apart, on papyrus alone: sqrt(r^2 + .05^2) - .05.
+   Not asked: cells that fall outwards (+32) and their neighbours, beyond the outermost read cell (+128), overruled, outside, film. A crop: mirrored and y, x swapped at random, each axis stretched by up to --scale, greys by --grey. */
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <zstd.h>
+#include "net24.h"
+#include "nt_data.h"
+
+enum { S = 64, MAXV = 64, MAXL = 1024, NTAB = 4 };
+static _Noreturn void die(const char *m, const char *a) { fflush(stdout), fprintf(stderr, "wind96: %s %s\n", m, a ? a : ""); exit(1); }
+static void *xm(size_t n) { void *p = malloc(n ? n : 1); if (!p) die("out of memory", nullptr); return p; }
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
+static uint64_t rn(uint64_t *s) { uint64_t z = *s += 0x9e3779b97f4a7c15ull; z = (z ^ z >> 30) * 0xbf58476d1ce4e5b9ull; z = (z ^ z >> 27) * 0x94d049bb133111ebull; return z ^ z >> 31; }
+static double ru(uint64_t *s) { return (double)(rn(s) >> 11) * 0x1p-53; }
+
+/* ---- the scrolls ---- */
+typedef struct { int64_t z, nz, ny, nx, oy, ox, cy, cx; int64_t *end; char path[600]; } layer;
+typedef struct { int32_t c[3]; int64_t n; } spot;   /* a chunk of 128 voxels: its corner; the sum of asked cells up to and with it */
+typedef struct { char name[64]; nt_arr *ct; int64_t dim[3]; layer *L; int nl; double (*ln)[3]; int nln, sense, thr; double w; int64_t hold[64][6]; int nh; spot *s; int64_t ns; } scroll;
+static scroll V[MAXV]; static int NV;
+static double WS;
+static int64_t P = 512; static double SCALE = .15, GREY = .2, FILLW = .3, FAR = 1; static uint64_t SEED = 1;
+static FILE *rb(const char *p) { FILE *f = fopen(p, "rb"); if (!f) die("cannot read", p); return f; }
+static void centre(const scroll *v, double z, double *cy, double *cx)
+{
+    int i = 0, j = v->nln - 1;
+    while (j - i > 1) { const int m = (i + j) / 2; if (v->ln[m][0] <= z) i = m; else j = m; }
+    const double a = v->ln[i][0], b = v->ln[j][0], t = b > a ? fmin(fmax((z - a) / (b - a), 0), 1) : 0;
+    *cy = v->ln[i][1] + t * (v->ln[j][1] - v->ln[i][1]), *cx = v->ln[i][2] + t * (v->ln[j][2] - v->ln[i][2]);
+}
+static int asked(uint8_t k) { const int q = k & 7; return (k & (32 | 128)) || q == 3 || q == 5 || q == 6 || q == 0 ? 0 : q == 2 ? 1 : 2; }   /* 2: read or by v3's phase, 1 filled */
+/* one chunk of a layer: W x 256 and kinds; 0: wholly outside */
+static int chunk(const layer *l, FILE *f, int64_t c, int32_t *w, uint8_t *k)
+{
+    static _Thread_local ZSTD_DCtx *zd; static _Thread_local uint8_t *in, *b; static _Thread_local size_t cap;
+    enum { M = S * S * S };
+    if (!zd) zd = ZSTD_createDCtx(), b = xm(3 * M + 4);
+    const int64_t a = c ? l->end[c - 1] : 0, n = l->end[c] - a;
+    if (!n) return 0;
+    if ((size_t)n > cap) free(in), in = xm(cap = (size_t)n);
+    if (fseeko(f, 64 + 8 * l->cy * l->cx + a, SEEK_SET) || fread(in, 1, (size_t)n, f) != (size_t)n) die("cannot read a chunk of", l->path);
+    if (ZSTD_decompressDCtx(zd, b, 3 * M + 4, in, (size_t)n) != 3 * M + 4) die("a chunk is damaged in", l->path);
+    memcpy(k, b + 4 + 2 * M, M);
+    if (!w) return 1;
+    int32_t e; memcpy(&e, b, 4);
+    for (int64_t o = 0; o < M; o++) {
+        const int32_t d = (int16_t)(b[4 + o] | b[4 + M + o] << 8);
+        w[o] = d + (o % S ? w[o - 1] : o / S % S ? w[o - S] : o ? w[o - S * S] : e);
+    }
+    return 1;
+}
+static struct { scroll *v; _Atomic int64_t next; int64_t n; int32_t (*at)[3]; int32_t *cnt; } IX;
+static void *index_(void *)
+{
+    uint8_t *k = xm(S * S * S);
+    int cur = -1; FILE *f = nullptr;
+    for (int64_t i; (i = atomic_fetch_add(&IX.next, 1)) < IX.n;) {
+        const layer *l = &IX.v->L[IX.at[i][0]];
+        if (cur != IX.at[i][0]) { if (f) fclose(f); f = rb(l->path), cur = IX.at[i][0]; }
+        int32_t n = 0;
+        if (chunk(l, f, (int64_t)IX.at[i][1] * l->cx + IX.at[i][2], nullptr, k)) for (int o = 0; o < S * S * S; o++) n += asked(k[o]);
+        IX.cnt[i] = n;
+    }
+    if (f) fclose(f);
+    return free(k), nullptr;
+}
+static void open_scroll(scroll *v, char *line)
+{
+    char ct[600], wv[600], ln[600], hold[600] = "-", p[700], s[400];
+    if (sscanf(line, "%63s %599s %599s %599s %d %d %lf %599s", v->name, ct, wv, ln, &v->sense, &v->thr, &v->w, hold) < 7) die("LIST: NAME SCAN VOLUME LINE SENSE PAPYRUS WEIGHT [HOLD], not", line);
+    if (!(v->ct = nt_arr_open(ct))) die(nt_data_error(), ct);
+    nt_arr_cache(v->ct, 0), nt_arr_shape(v->ct, v->dim);
+    FILE *f = rb(ln);
+    v->ln = xm(sizeof *v->ln * 100000);
+    while (fgets(s, sizeof s, f)) if (sscanf(s, "%lf %lf %lf", &v->ln[v->nln][0], &v->ln[v->nln][1], &v->ln[v->nln][2]) == 3) v->nln++;
+    fclose(f);
+    if (strcmp(hold, "-")) {
+        f = rb(hold);
+        long long h[6];
+        while (fgets(s, sizeof s, f)) if (sscanf(s, "%lld %lld %lld %lld %lld %lld", h, h + 1, h + 2, h + 3, h + 4, h + 5) == 6) { if (v->nh == 64) die("over 64 boxes in", hold); for (int i = 0; i < 6; i++) v->hold[v->nh][i] = h[i]; v->nh++; }
+        fclose(f);
+    }
+    v->L = xm(sizeof *v->L * MAXL);
+    int64_t n = 0;
+    for (int64_t z = 0; z < 60000 && v->nl < MAXL; z++) {   /* (the layers are named by their first plane) */
+        layer *l = &v->L[v->nl];
+        snprintf(l->path, sizeof l->path, "%s.d/z%05lld", wv, (long long)z);
+        struct stat sb;
+        if (stat(l->path, &sb)) continue;
+        int64_t h[8]; f = rb(l->path);
+        if (fread(h, 8, 8, f) != 8 || h[4] != S || h[5] != 256) die("not a winding volume:", l->path);
+        l->z = h[0], l->nz = h[1], l->ny = h[2], l->nx = h[3], l->oy = h[6], l->ox = h[7], l->cy = (l->ny + S - 1) / S, l->cx = (l->nx + S - 1) / S, l->end = xm(8 * (size_t)(l->cy * l->cx));
+        if (fread(l->end, 8, (size_t)(l->cy * l->cx), f) != (size_t)(l->cy * l->cx)) die("cut short:", l->path);
+        fclose(f), v->nl++, n += l->cy * l->cx;
+    }
+    if (!v->nl) die("no layers of", wv);
+    /* where there is something to ask: counted once, kept beside the volume */
+    IX.v = v, IX.next = 0, IX.n = 0, IX.at = xm(sizeof *IX.at * (size_t)n), IX.cnt = xm(4 * (size_t)n);
+    for (int i = 0; i < v->nl; i++) for (int64_t y = 0; y < v->L[i].cy; y++) for (int64_t x = 0; x < v->L[i].cx; x++) IX.at[IX.n][0] = i, IX.at[IX.n][1] = (int32_t)y, IX.at[IX.n++][2] = (int32_t)x;
+    snprintf(p, sizeof p, "%s.d/asked.i32", wv);
+    f = fopen(p, "rb");
+    if (!f || fread(IX.cnt, 4, (size_t)n, f) != (size_t)n) {
+        pthread_t t[16];
+        for (int i = 0; i < 16; i++) pthread_create(&t[i], nullptr, index_, nullptr);
+        for (int i = 0; i < 16; i++) pthread_join(t[i], nullptr);
+        if (f) fclose(f);
+        if (!(f = fopen(p, "wb")) || fwrite(IX.cnt, 4, (size_t)n, f) != (size_t)n) die("cannot write", p);
+    }
+    fclose(f);
+    v->s = xm(sizeof *v->s * (size_t)n);
+    int64_t sum = 0;
+    for (int64_t i = 0; i < n; i++) if (IX.cnt[i] > 2 * S * S * S / 20) {
+        const layer *l = &v->L[IX.at[i][0]];
+        v->s[v->ns] = (spot){{(int32_t)(2 * l->z), (int32_t)(l->oy + 128 * IX.at[i][1]), (int32_t)(l->ox + 128 * IX.at[i][2])}, sum += IX.cnt[i]}, v->ns++;
+    }
+    printf("%s: scan %lld %lld %lld, %d layers, %lld chunks with something to ask of %lld, %d points of the middle line, %d boxes kept back\n", v->name, (long long)v->dim[0], (long long)v->dim[1], (long long)v->dim[2], v->nl, (long long)v->ns, (long long)n, v->nln, v->nh);
+    free(IX.at), free(IX.cnt), WS += v->w;
+}
+
+/* ---- a crop ---- */
+typedef struct { uint8_t *ct, *w; float *f; float mu, g; float *ax[3][2]; int ready, scr; int64_t o[3]; double sc[3], r0; int64_t in; } crop;   /* ax: what the axes add up to: how far from the middle line, along the crop's own middle and across it, in mm */
+static void crop_alloc(crop *c)
+{
+    const int64_t Q = P / 4;
+    c->ct = xm((size_t)(P * P * P)), c->w = xm((size_t)(Q * Q * Q)), c->f = xm(4 * (size_t)(Q * Q * Q)), c->ready = 0;
+    for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) c->ax[i][k] = xm(4 * (size_t)Q);
+}
+/* the labels of the cells lo .. lo + n (cells of 2 voxels), W less base, x 256; k: 5 where there are none */
+static void labels(const scroll *v, const int64_t lo[3], const int64_t n[3], int32_t *W, uint8_t *K)
+{
+    static _Thread_local int32_t *w; static _Thread_local uint8_t *k;
+    if (!w) w = xm(4 * S * S * S), k = xm(S * S * S);
+    memset(K, 5, (size_t)(n[0] * n[1] * n[2]));
+    for (int i = 0; i < v->nl; i++) {
+        const layer *l = &v->L[i];
+        const int64_t oy = l->oy / 2, ox = l->ox / 2;
+        if (l->z >= lo[0] + n[0] || l->z + l->nz <= lo[0]) continue;
+        FILE *f = nullptr;
+        for (int64_t cy = 0; cy < l->cy; cy++) for (int64_t cx = 0; cx < l->cx; cx++) {
+            const int64_t y0 = oy + cy * S, x0 = ox + cx * S;
+            if (y0 >= lo[1] + n[1] || y0 + S <= lo[1] || x0 >= lo[2] + n[2] || x0 + S <= lo[2]) continue;
+            if (!f) f = rb(l->path);
+            if (!chunk(l, f, cy * l->cx + cx, w, k)) continue;
+            const int64_t a = x0 > lo[2] ? x0 : lo[2], b = x0 + S < lo[2] + n[2] ? x0 + S : lo[2] + n[2];
+            for (int64_t z = l->z > lo[0] ? l->z : lo[0]; z < l->z + l->nz && z < lo[0] + n[0]; z++) for (int64_t y = y0 > lo[1] ? y0 : lo[1]; y < y0 + S && y < lo[1] + n[1] && y < oy + l->ny; y++) {
+                const int64_t s = ((z - l->z) * S + y - y0) * S + a - x0, d = ((z - lo[0]) * n[1] + y - lo[1]) * n[2] + a - lo[2];
+                memcpy(W + d, w + s, 4 * (size_t)(b - a)), memcpy(K + d, k + s, (size_t)(b - a));
+            }
+        }
+        if (f) fclose(f);
+    }
+}
+static int touches(const scroll *v, const int64_t b[6], int inside)   /* does the box touch a held one (inside: lie in one) */
+{
+    for (int i = 0; i < v->nh; i++) {
+        const int64_t *h = v->hold[i];
+        if (inside ? b[0] >= h[0] && b[1] >= h[1] && b[2] >= h[2] && b[3] <= h[3] && b[4] <= h[4] && b[5] <= h[5] : b[0] < h[3] && b[3] > h[0] && b[1] < h[4] && b[4] > h[1] && b[2] < h[5] && b[5] > h[2]) return 1;
+    }
+    return 0;
+}
+static void crop_make(uint64_t i, int val, crop *c)
+{
+    const int64_t Q = P / 4;
+    static _Thread_local uint8_t *raw, *K; static _Thread_local int32_t *W; static _Thread_local uint16_t *pl; static _Thread_local size_t cr, cl;
+    uint64_t r = (SEED * 2 + (uint64_t)val) * 0x9e3779b97f4a7c15ull ^ (i + 1) * 0xd1342543de82ef95ull;
+    for (int t = 0;; t++) {
+        if (t == 4000) die("no place for a crop: too much is kept back, or --p is too large", nullptr);
+        double u = ru(&r) * WS; int s = 0;
+        while (s < NV - 1 && (u -= V[s].w) >= 0) s++;
+        const scroll *v = &V[s];
+        if (val && !v->nh) continue;
+        double sc[3], ctr[3]; const double one = 1 + SCALE, all = val ? 1 : pow(one, 2 * ru(&r) - 1);   /* source voxels a voxel of the crop */
+        for (int k = 0; k < 3; k++) sc[k] = val || SCALE <= 0 ? 1 : all * pow(1 + SCALE / 3, 2 * ru(&r) - 1);
+        const int fl = val ? 0 : (int)(rn(&r) & 15);   /* mirrors of z, y, x; 8: y and x swapped */
+        const double pick = ru(&r) * (double)v->s[v->ns - 1].n;
+        int64_t a = 0, b = v->ns - 1;
+        while (a < b) { const int64_t m = (a + b) / 2; if ((double)v->s[m].n > pick) b = m; else a = m + 1; }
+        for (int k = 0; k < 3; k++) ctr[k] = v->s[a].c[k] + 128 * ru(&r);
+        int64_t lo[3], n[3], box[6]; double o[3];
+        if (val) for (int k = 0; k < 3; k++) for (int h = 0; h < v->nh; h++) if (ctr[k] >= (double)v->hold[h][k] && ctr[k] < (double)v->hold[h][3 + k]) ctr[k] = fmin(fmax(ctr[k], (double)(v->hold[h][k] + P / 2)), (double)(v->hold[h][3 + k] - P / 2));   /* (brought in from the box's rim) */
+        for (int k = 0; k < 3; k++) o[k] = floor(ctr[k] - .5 * sc[k] * (double)P), lo[k] = (int64_t)o[k], n[k] = (int64_t)ceil(sc[k] * (double)(P - 1)) + 2, box[k] = lo[k], box[3 + k] = lo[k] + n[k];
+        if (touches(v, box, val) != val) continue;
+        const size_t N = (size_t)(n[0] * n[1] * n[2]);
+        if (N > cr) free(raw), raw = xm(cr = N);
+        if (nt_arr_read(v->ct, (int64_t[]){lo[0], lo[1], lo[2], n[0], n[1], n[2]}, NT_D_U8, raw)) { fprintf(stderr, "PASSED OVER: %s %lld %lld %lld: %s\n", v->name, (long long)lo[0], (long long)lo[1], (long long)lo[2], nt_data_error()); continue; }
+        /* the greys, a line at a time: 8 bits of weight along z and y, then x */
+        if (!pl) pl = xm(2 * 8192);
+        static _Thread_local int32_t *xi, *xw; if (!xi) xi = xm(4 * 8192), xw = xm(4 * 8192);
+        const int sw = fl >> 3 & 1, sy = sw ? 2 : 1, sx = sw ? 1 : 2;   /* the source axis that the crop's y and x run along */
+        int same = 1; for (int k = 0; k < 3; k++) same &= sc[k] == 1;
+        int64_t hist[256] = {0};
+        for (int64_t x = 0; x < P; x++) { const double q = sc[sx] * (double)(fl >> sx & 1 ? P - 1 - x : x); xi[x] = (int32_t)q, xw[x] = (int32_t)((q - floor(q)) * 256); }
+        for (int64_t z = 0; z < P; z++) {
+            const double qz = sc[0] * (double)(fl & 1 ? P - 1 - z : z); const int64_t z0 = (int64_t)qz; const int wz = (int)((qz - floor(qz)) * 256);
+            for (int64_t y = 0; y < P; y++) {
+                const double qy = sc[sy] * (double)(fl >> sy & 1 ? P - 1 - y : y); const int64_t y0 = (int64_t)qy; const int wy = (int)((qy - floor(qy)) * 256);
+                uint8_t *d = c->ct + (z * P + y) * P;
+                const int64_t m = n[sx], st = sw ? n[2] : 1, dy = sw ? 1 : n[2], dz = n[1] * n[2]; const uint8_t *e = raw + z0 * dz + y0 * dy;
+                if (same) { for (int64_t x = 0; x < P; x++) d[x] = e[xi[x] * st]; }
+                else {
+                    const uint32_t w00 = (uint32_t)((256 - wz) * (256 - wy)), w01 = (uint32_t)((256 - wz) * wy), w10 = (uint32_t)(wz * (256 - wy)), w11 = (uint32_t)(wz * wy);
+                    if (st == 1) for (int64_t x = 0; x < m; x++) pl[x] = (uint16_t)((e[x] * w00 + e[x + dy] * w01 + e[x + dz] * w10 + e[x + dy + dz] * w11) >> 8);
+                    else for (int64_t x = 0; x < m; x++) pl[x] = (uint16_t)((e[x * st] * w00 + e[x * st + dy] * w01 + e[x * st + dz] * w10 + e[x * st + dy + dz] * w11) >> 8);
+                    for (int64_t x = 0; x < P; x++) d[x] = (uint8_t)((pl[xi[x]] * (uint32_t)(256 - xw[x]) + pl[xi[x] + 1] * (uint32_t)xw[x] + 32768) >> 16);
+                }
+                if (!((y ^ z) & 7)) for (int64_t x = 0; x < P; x += 3) hist[d[x]]++;
+            }
+        }
+        double sn = 0, sm = 0, sq = 0; for (int g = 1; g < 256; g++) sn += (double)hist[g], sm += (double)hist[g] * g, sq += (double)hist[g] * g * g;
+        if (sn < 1000) continue;
+        sm /= sn, sq = sqrt(fmax(sq / sn - sm * sm, 1));
+        c->g = (float)((val ? 1 : exp(GREY * (2 * ru(&r) - 1))) / sq), c->mu = (float)(sm + (val ? 0 : GREY * sq * (2 * ru(&r) - 1)));
+        /* the labels */
+        int64_t cl0[3], cn[3];
+        for (int k = 0; k < 3; k++) cl0[k] = lo[k] / 2 - (lo[k] % 2 < 0) - 2, cn[k] = n[k] / 2 + 6;
+        const size_t M = (size_t)(cn[0] * cn[1] * cn[2]);
+        if (M > cl) free(W), free(K), W = xm(4 * M), K = xm(M), cl = M;
+        labels(v, cl0, cn, W, K);
+        double cy, cx; const double mz = o[0] + .5 * sc[0] * (double)(P - 1), my = o[1] + .5 * sc[1] * (double)(P - 1), mx = o[2] + .5 * sc[2] * (double)(P - 1);
+        centre(v, mz, &cy, &cx);
+        const double t0 = atan2(my - cy, mx - cx), co = cos(t0), si = sin(t0); c->r0 = hypot(my - cy, mx - cx);
+        /* along (a) and across (b) the way from the line to the crop's middle; b so turned that T = atan2(b, a) rises with W: a = ax[0][0][z] + ax[1][0][y] + ax[2][0][x] */
+        double *zy = xm(16 * (size_t)Q), *zx = zy + Q; double *py = xm(24 * (size_t)Q), *px = py + Q, *pz = px + Q;
+        #define AT(k, i, on) (o[k] + sc[k] * (on ? (double)(P - 1) - (4. * (double)(i) + 1.5) : 4. * (double)(i) + 1.5))
+        for (int64_t j = 0; j < Q; j++) pz[j] = AT(0, j, fl & 1), py[j] = AT(sy, j, fl >> sy & 1), px[j] = AT(sx, j, fl >> sx & 1), centre(v, pz[j], &zy[j], &zx[j]);
+        const double um = .0095;   /* (mm a voxel, near enough: a scale) */
+        for (int64_t j = 0; j < Q; j++) {
+            c->ax[0][0][j] = (float)(um * (-zy[j] * si - zx[j] * co)), c->ax[0][1][j] = (float)(um * v->sense * (-zy[j] * co + zx[j] * si));
+            c->ax[1][0][j] = (float)(um * py[j] * (sw ? co : si)), c->ax[1][1][j] = (float)(um * v->sense * py[j] * (sw ? -si : co));
+            c->ax[2][0][j] = (float)(um * px[j] * (sw ? si : co)), c->ax[2][1][j] = (float)(um * v->sense * px[j] * (sw ? co : -si));
+        }
+        int64_t in = 0; double base = NAN;
+        uint8_t *bad = calloc((size_t)(Q * Q * Q), 1);
+        for (int64_t z = 0; z < Q; z++) for (int64_t y = 0; y < Q; y++) for (int64_t x = 0; x < Q; x++) {
+            const int64_t q = (z * Q + y) * Q + x; const double p3[3] = {pz[z], sw ? px[x] : py[y], sw ? py[y] : px[x]};
+            int64_t j[3]; double fr[3];
+            for (int k = 0; k < 3; k++) { const double e = (p3[k] - .5) * .5; j[k] = (int64_t)floor(e), fr[k] = e - floor(e), j[k] -= cl0[k]; }
+            c->w[q] = 0, c->f[q] = 0;
+            int no = 0, yes = 0, full = 0, red = 0; double s_ = 0;
+            for (int k = 0; k < 8; k++) {
+                const size_t e = (size_t)(((j[0] + (k >> 2)) * cn[1] + j[1] + (k >> 1 & 1)) * cn[2] + j[2] + (k & 1)); const int a_ = asked(K[e]), kk = K[e] & 7;
+                no |= kk == 5 || kk == 6 || kk == 0, red |= (K[e] & 32) > 0, yes += a_ > 0, full += a_ > 1;
+                if (kk != 5) s_ += (k >> 2 ? fr[0] : 1 - fr[0]) * (k >> 1 & 1 ? fr[1] : 1 - fr[1]) * (k & 1 ? fr[2] : 1 - fr[2]) * W[e];
+            }
+            bad[q] = (uint8_t)red;
+            if (no || yes < 6) continue;
+            int pap = 0;
+            for (int k = 0; k < 4; k++) for (int l = 0; l < 4; l++) { const uint8_t *d = c->ct + ((4 * z + k) * P + 4 * y + l) * P + 4 * x; for (int m = 0; m < 4; m++) pap += d[m] >= v->thr; }
+            if (pap < 24) continue;
+            const double A = (double)c->ax[0][0][z] + (double)c->ax[1][0][y] + (double)c->ax[2][0][x], B = (double)c->ax[0][1][z] + (double)c->ax[1][1][y] + (double)c->ax[2][1][x], T = atan2(B, A) / (2 * M_PI);
+            if (fabs(T) > .47) continue;
+            const double F = s_ / 256 - T - v->sense * t0 / (2 * M_PI);
+            if (isnan(base)) base = rint(F);
+            c->f[q] = (float)(F - base), c->w[q] = full > 4 ? 100 : (uint8_t)(100 * FILLW), in++;
+        }
+        for (int64_t z = 0; z < Q; z++) for (int64_t y = 0; y < Q; y++) for (int64_t x = 0; x < Q; x++) if (bad[(z * Q + y) * Q + x])   /* the neighbours of cells that fall outwards */
+            for (int64_t e = z ? z - 1 : 0; e <= z + 1 && e < Q; e++) for (int64_t g = y ? y - 1 : 0; g <= y + 1 && g < Q; g++) for (int64_t h = x ? x - 1 : 0; h <= x + 1 && h < Q; h++) in -= c->w[(e * Q + g) * Q + h] > 0, c->w[(e * Q + g) * Q + h] = 0;
+        free(bad), free(zy), free(py);
+        if (in < Q * Q * Q / 50) continue;
+        c->scr = s, c->in = in; for (int k = 0; k < 3; k++) c->o[k] = lo[k], c->sc[k] = sc[k];
+        return;
+    }
+}
+static struct { crop *c; uint64_t cap, head, next; pthread_mutex_t mu; pthread_cond_t cv; } LD = {.mu = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER};
+static void *worker(void *)
+{
+    for (;;) {
+        pthread_mutex_lock(&LD.mu);
+        while (LD.next >= LD.head + LD.cap) pthread_cond_wait(&LD.cv, &LD.mu);
+        const uint64_t i = LD.next++;
+        pthread_mutex_unlock(&LD.mu);
+        crop *c = &LD.c[i % LD.cap];
+        crop_make(i, 0, c);
+        pthread_mutex_lock(&LD.mu), c->ready = 1, pthread_cond_broadcast(&LD.cv), pthread_mutex_unlock(&LD.mu);
+    }
+}
+
+/* ---- the net ---- */
+static int CW[6], CD[6], CU[6];
+static int net_parse(const char *s)
+{
+    int *const d[3] = {CW, CD, CU};
+    for (int k = 0; k < 3; k++, s++) {
+        for (int i = 0; i < 6 && *s && *s != '/'; i++) { char *e; d[k][i] = (int)strtol(s, &e, 10); if (e == s) return -1; s = e + (*e == ','); }
+        if (k == 2) return *s ? -1 : 0;
+        if (*s != '/') return -1;
+    }
+    return 0;
+}
+static nt sum3(const nt a[3], int64_t n) { return nt_add(nt_add(nt_reshape(a[0], 5, (int64_t[]){1, 1, n, 1, 1}), nt_reshape(a[1], 5, (int64_t[]){1, 1, 1, n, 1})), nt_reshape(a[2], 5, (int64_t[]){1, 1, 1, 1, n})); }
+/* what the net is told of the middle line, on cells of n a side: the direction (along the crop's own middle, across it), how far (3 cm: 1), the angle (turns x 4); T: the angle alone */
+static nt polar(nt ax[3][2], int64_t n, nt *T)
+{
+    const int64_t Q = nt_dim(ax[0][0], 0), k = Q / n;
+    nt a[3], b[3];
+    for (int i = 0; i < 3; i++) a[i] = k > 1 ? nt_mean(nt_reshape(ax[i][0], 2, (int64_t[]){n, k}), 2u, 0) : ax[i][0], b[i] = k > 1 ? nt_mean(nt_reshape(ax[i][1], 2, (int64_t[]){n, k}), 2u, 0) : ax[i][1];
+    nt A = sum3(a, n), B = sum3(b, n), R = nt_sqrt(nt_adds(nt_add(nt_square(A), nt_square(B)), 1e-3)), t = nt_muls(nt_atan2(B, A), 1 / (2 * M_PI));
+    if (T) *T = t;
+    return nt_concat(4, (nt[]){nt_div(A, R), nt_div(B, R), nt_muls(R, 1. / 30), nt_muls(t, 4)}, 1);
+}
+/* the U on n^3 cells whose steps to the next cell are, by least squares, g [1][3][n^3] (z, y, x); its mean is 0 */
+static nt solve(nt g)
+{
+    static float *C, *M, *L; static int64_t at;
+    const int64_t n = nt_dim(g, 2), c3[3] = {n, n, n}, z2[2] = {n, n * n}, x2[2] = {n * n, n};
+    if (at != n) {   /* cosines; D^T (the steps' transpose) before them; one over the sum of their eigenvalues */
+        C = xm(4 * (size_t)(n * n)), M = xm(4 * (size_t)(n * n)), L = xm(4 * (size_t)(n * n * n)), at = n;
+        for (int64_t k = 0; k < n; k++) for (int64_t i = 0; i < n; i++) C[k * n + i] = (float)(sqrt((k ? 2. : 1.) / (double)n) * cos(M_PI * (double)k * ((double)i + .5) / (double)n));
+        for (int64_t k = 0; k < n; k++) for (int64_t i = 0; i < n; i++) M[k * n + i] = i + 1 < n ? C[k * n + i + 1] - C[k * n + i] : 0;
+        #define EV(k) (2 - 2 * cos(M_PI * (double)(k) / (double)n))
+        for (int64_t z = 0; z < n; z++) for (int64_t y = 0; y < n; y++) for (int64_t x = 0; x < n; x++) L[(z * n + y) * n + x] = z + y + x ? (float)(1 / (EV(z) + EV(y) + EV(x))) : 0;
+    }
+    nt c = nt_input_ref(NT_F32, 2, (int64_t[]){n, n}, C), m = nt_input_ref(NT_F32, 2, (int64_t[]){n, n}, M), l = nt_input_ref(NT_F32, 3, c3, L), h = nullptr;
+    g = nt_reshape(nt_cast(g, NT_F32), 4, (int64_t[]){3, n, n, n});
+    for (int k = 0; k < 3; k++) {
+        nt v = nt_reshape(nt_slice(g, (int64_t[]){k, 0, 0, 0}, (int64_t[]){k + 1, n, n, n}), 2, z2);
+        v = nt_reshape(nt_matmul_f32(k == 0 ? m : c, v), 3, c3), v = nt_matmul_f32(k == 1 ? m : c, v);
+        v = nt_matmul_f32(nt_reshape(v, 2, x2), nt_transpose(k == 2 ? m : c, 0, 1)), h = h ? nt_add(h, v) : v;
+    }
+    nt t = nt_transpose(c, 0, 1);
+    h = nt_reshape(nt_mul(nt_reshape(h, 3, c3), l), 2, z2), h = nt_reshape(nt_matmul_f32(t, h), 3, c3), h = nt_matmul_f32(t, h);
+    return nt_reshape(nt_matmul_f32(nt_reshape(h, 2, x2), c), 5, (int64_t[]){1, 1, n, n, n});
+}
+static nt U_COARSE;
+/* x [1][1][P^3], greys at mean 0 and deviation 1, 0 where nothing was scanned -> U [1][1][(P / 4)^3], the turns less T */
+static nt wind_net(nt x, nt ax[3][2])
+{
+    static const int r2[3] = {2, 2, 2};
+    PR.k = 0, N24_MAC = 0;
+    nt f = nt_cast(nt_gt(nt_abs(x), nt_const(0)), NT_F32);
+    for (int l = 0; l < 6; l++) N24_MASK[l] = f = nt_cast(nt_gt(nt_mean(nt_pixel_unshuffle(f, r2), 2u, 1), nt_const(0)), NT_F32);
+    N24_MASK[6] = nullptr;
+    nt e[6] = {}, g3 = nullptr, h = CW[0] ? cv(nt_pixel_unshuffle(x, r2), CW[0], 3, 1) : cv(nt_pixel_unshuffle(x, (int[]){4, 4, 4}), CW[1], 3, 1);
+    for (int l = !CW[0]; l < 6; l++) {
+        if (l > !CW[0]) h = cv(an(h), CW[l], l == 1 ? 4 : 2, 2);
+        if (l) h = nt_add(h, cv(polar(ax, nt_dim(h, 2), nullptr), CW[l], 1, 1));
+        for (int k = 0; k < CD[l]; k++) h = rb24(h);
+        e[l] = h;
+    }
+    for (int l = 4; l >= 1; l--) {
+        h = cv(an(h), 8 * CW[l], 1, 1), h = cv(an(nt_concat(2, (nt[]){nt_pixel_shuffle(h, r2), e[l]}, 1)), CW[l], 1, 1);
+        for (int k = 0; k < CU[l]; k++) h = rb24(h);
+        if (l == 2) g3 = cv(an(h), 3, 3, 1);
+    }
+    const int64_t Q = nt_dim(h, 2);
+    U_COARSE = solve(g3);
+    nt a = an(h); const int64_t c = nt_dim(a, 1);
+    nt fine = nt_conv(a, par(5, (int64_t[]){1, c, 3, 3, 3}, 0), (int[]){1, 1, 1}, (int[]){1, 1, 1}, nullptr, 1);   /* (it begins at nothing) */
+    return nt_add(nt_upsample_linear(U_COARSE, (int64_t[]){Q, Q, Q}, 0), nt_cast(fine, NT_F32));
+}
+static nt rob(nt r) { return nt_adds(nt_sqrt(nt_adds(nt_square(r), .0025)), -.05); }
+static const int GAP[] = {2, 6, 16, 48};
+static nt loss_of(nt U, nt F, nt w, nt *parts)
+{
+    const int64_t Q = nt_dim(F, 0); nt r = nt_sub(nt_reshape(U, 3, (int64_t[]){Q, Q, Q}), F), sw = nt_adds(nt_sum_all(w), 1);
+    nt m = nt_div(nt_sum_all(nt_mul(r, w)), sw), L = nt_muls(nt_div(nt_sum_all(nt_mul(rob(nt_sub(r, m)), w)), sw), FAR);
+    parts[0] = L;
+    for (int i = 0; i < 4; i++) {
+        nt s = nullptr, n = nullptr; const int64_t d = GAP[i]; if (2 * d > Q) { parts[1 + i] = nt_const(0); continue; }
+        for (int k = 0; k < 3; k++) {
+            int64_t a0[3] = {0, 0, 0}, a1[3] = {Q, Q, Q}, b0[3] = {0, 0, 0}, b1[3] = {Q, Q, Q}; a0[k] = d, b1[k] = Q - d;
+            nt ww = nt_mul(nt_slice(w, a0, a1), nt_slice(w, b0, b1)), t = nt_sum_all(nt_mul(rob(nt_sub(nt_slice(r, a0, a1), nt_slice(r, b0, b1))), ww)), q = nt_sum_all(ww);
+            s = s ? nt_add(s, t) : t, n = n ? nt_add(n, q) : q;
+        }
+        parts[1 + i] = nt_div(s, nt_adds(n, 1)), L = nt_add(L, parts[1 + i]);
+    }
+    return L;
+}
+static nt feed(const crop *c, nt ax[3][2])
+{
+    const int64_t Q = P / 4;
+    for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) ax[i][k] = nt_input_ref(NT_F32, 1, &Q, c->ax[i][k]);
+    nt u = nt_cast(nt_input_ref(NT_U8, 5, (int64_t[]){1, 1, P, P, P}, c->ct), NT_F32);
+    return nt_where(nt_gt(u, nt_const(0)), nt_mul(nt_sub(u, nt_input(NT_F32, 0, nullptr, &c->mu)), nt_input(NT_F32, 0, nullptr, &c->g)), nt_const(0));
+}
+/* the answer against the labels: of pairs of asked cells d cells apart along an axis, the share over half a turn off (and over a quarter), d of 4 (.15 mm), 16 (.6), 64 (2.4 mm); then of cells the share over half a turn from the crop's middle value; then how much of the turns asked for it keeps */
+typedef struct { double n[3], q[3], h[3], cn, ch, xx, xy; } tally;
+static int fcmp(const void *a, const void *b) { const float x = *(const float *)a, y = *(const float *)b; return (x > y) - (x < y); }
+static void judge(const crop *c, const float *U, tally *t)
+{
+    static const int D[3] = {4, 16, 64}; const int64_t Q = P / 4; float *r = xm(4 * (size_t)(c->in + 1)); int64_t n = 0;
+    for (int64_t i = 0; i < Q * Q * Q; i++) if (c->w[i] == 100 && n <= c->in) r[n++] = U[i] - c->f[i];
+    if (!n) { free(r); return; }
+    qsort(r, (size_t)n, 4, fcmp); const float m = r[n / 2]; free(r);
+    const int64_t st[3] = {Q * Q, Q, 1};
+    for (int64_t z = 0; z < Q; z++) for (int64_t y = 0; y < Q; y++) for (int64_t x = 0; x < Q; x++) {
+        const int64_t i = (z * Q + y) * Q + x, p[3] = {z, y, x}; if (c->w[i] != 100) continue;
+        t->cn++, t->ch += fabsf(U[i] - c->f[i] - m) > .5f;
+        for (int k = 0; k < 3; k++) for (int d = 0; d < 3; d++) if (p[k] + D[d] < Q) { const int64_t j = i + D[d] * st[k]; if (c->w[j] != 100) continue; const float a = U[j] - U[i], b = c->f[j] - c->f[i], e = fabsf(a - b); t->n[d]++, t->q[d] += e > .25f, t->h[d] += e > .5f; if (d == 1) t->xx += (double)b * b, t->xy += (double)a * b; }
+    }
+}
+static void say(FILE *f, const tally *t)
+{
+    for (int d = 0; d < 3; d++) fprintf(f, "\t%.2f\t%.2f", 100 * t->h[d] / fmax(t->n[d], 1), 100 * t->q[d] / fmax(t->n[d], 1));
+    fprintf(f, "\t%.2f\t%.3f", 100 * t->ch / fmax(t->cn, 1), t->xy / fmax(t->xx, 1e-9));
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 3) return fprintf(stderr, "usage: the head of src/wind96.c\n"), 2;
+    const int dry = !strcmp(argv[1], "dry"), tm = !strcmp(argv[1], "time"); int a0 = tm ? 2 : dry ? 5 : 4;
+    const char *net = "8,24,40,64,80,96/1,1,2,2,2,2/0,1,1,1,1", *from = nullptr; int64_t steps = 20000, warm = 300, save = 1000, every = 500, valn = 12, workers = 6; double lr = 1e-3, ema = .999, minutes = 0;
+    for (int i = a0; i + 1 < argc; i += 2) {
+        const char *k = argv[i], *v = argv[i + 1];
+        if (!strcmp(k, "--net")) net = v; else if (!strcmp(k, "--p")) P = atoll(v); else if (!strcmp(k, "--steps")) steps = atoll(v); else if (!strcmp(k, "--lr")) lr = atof(v); else if (!strcmp(k, "--warmup")) warm = atoll(v);
+        else if (!strcmp(k, "--seed")) SEED = (uint64_t)atoll(v); else if (!strcmp(k, "--workers")) workers = atoll(v); else if (!strcmp(k, "--save")) save = atoll(v); else if (!strcmp(k, "--every")) every = atoll(v); else if (!strcmp(k, "--valn")) valn = atoll(v);
+        else if (!strcmp(k, "--from")) from = v; else if (!strcmp(k, "--ema")) ema = atof(v); else if (!strcmp(k, "--scale")) SCALE = atof(v); else if (!strcmp(k, "--grey")) GREY = atof(v); else if (!strcmp(k, "--fillw")) FILLW = atof(v); else if (!strcmp(k, "--far")) FAR = atof(v); else if (!strcmp(k, "--minutes")) minutes = atof(v);
+        else die("what is", k);
+    }
+    if (net_parse(net)) die("--net W0,..W5/D0,..D5/U0,..U4, not", net);
+    if (P % 64 || P < 128) die("--p: a multiple of 64", nullptr);
+    const int64_t Q = P / 4, NQ = Q * Q * Q; const double T0 = now(); char p[1200], tmp[1300];
+    if (!tm) {
+        FILE *f = rb(argv[2]); char s[4000]; mkdir(argv[3], 0777);
+        while (fgets(s, sizeof s, f)) if (*s != '#' && *s > ' ') { if (NV == MAXV) die("too many scrolls", nullptr); open_scroll(&V[NV++], s); }
+        fclose(f); if (!NV) die("nothing in", argv[2]);
+        fflush(stdout);
+    }
+    if (dry) {
+        crop c; crop_alloc(&c); const int N = atoi(argv[4]);
+        for (int i = 0; i < N; i++) {
+            const double t = now(); crop_make((uint64_t)i, 0, &c); double lo = 1e9, hi = -1e9; int64_t fr[10] = {0}, up = 0, all = 0;
+            for (int64_t q = 0; q < NQ; q++) if (c.w[q]) { const double u = c.f[q]; lo = fmin(lo, u), hi = fmax(hi, u), fr[(int)((u - floor(u)) * 10) % 10]++; }
+            for (int64_t q = 0; q + 1 < NQ; q++) if (c.w[q] && c.w[q + 1] && (q + 1) % Q) all++, up += fabsf(c.f[q + 1] - c.f[q]) > 1;
+            printf("%d %s at %lld %lld %lld, stretch %.3f %.3f %.3f, %.0f mm from the middle, asked %.3f of the cells, turns %.1f to %.1f, steps over 1 turn %.5f; parts of a turn", i, V[c.scr].name, (long long)c.o[0], (long long)c.o[1], (long long)c.o[2], c.sc[0], c.sc[1], c.sc[2], c.r0 * .0095, (double)c.in / (double)NQ, lo, hi, (double)up / fmax((double)all, 1));
+            for (int k = 0; k < 10; k++) printf(" %.3f", (double)fr[k] / fmax((double)c.in, 1)); printf("; %.0f ms\n", (now() - t) * 1e3), fflush(stdout);
+            if (i < 8) { const void *d[3] = {c.ct, c.f, c.w}; const size_t n[3] = {(size_t)(P * P * P), 4 * (size_t)NQ, (size_t)NQ}; for (int k = 0; k < 3; k++) { snprintf(p, sizeof p, "%s/crop-%d.%s", argv[3], i, (const char *[]){"u8", "f32", "w8"}[k]); FILE *f = fopen(p, "wb"); if (!f || fwrite(d[k], 1, n[k], f) != n[k] || fclose(f)) die("cannot write", p); } }
+        }
+        return 0;
+    }
+    PR.name = "wind", PR.seed = SEED << 20;
+    crop z0; crop_alloc(&z0); memset(z0.ct, 0, (size_t)(P * P * P)), memset(z0.f, 0, 4 * (size_t)NQ), memset(z0.w, 0, (size_t)NQ), z0.mu = 0, z0.g = 1;
+    for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) for (int64_t j = 0; j < Q; j++) z0.ax[i][k][j] = (float)(j + 1);
+    if (tm) { uint64_t r = 1; for (int64_t i = 0; i < P * P * P; i += 8) { const uint64_t q = rn(&r) | 0x0101010101010101ull; memcpy(z0.ct + i, &q, 8); } for (int64_t i = 0; i < NQ; i++) z0.w[i] = rn(&r) % 3 ? 100 : 0, z0.f[i] = (float)(i % Q) * .1f; z0.mu = 128, z0.g = 1.f / 74; }
+    nt ax[3][2]; float dum;
+    nt_step_begin(); { nt q = wind_net(feed(&z0, ax), ax); nt_out(nt_sum_all(q), &dum); } nt_step_end();
+    int64_t np = 0; nt *av = xm(sizeof *av * (size_t)PR.n), *g = xm(sizeof *g * (size_t)PR.n);
+    for (int i = 0; i < PR.n; i++) { char nm[32]; int64_t d[8]; for (int k = 0; k < nt_rank(PR.p[i]); k++) d[k] = nt_dim(PR.p[i], k); snprintf(nm, sizeof nm, "ema.%d", PR.id[i]), av[i] = nt_state(nm, nt_rank(PR.p[i]), d), np += nt_numel(PR.p[i]); }
+    nt_opt o = {0}; nt_opt_init(&o, NT_ADAMW, PR.n, PR.p); o.wd = .01;
+    int64_t s0 = 0; struct stat sb; snprintf(p, sizeof p, "%s/last.nwc", tm ? "." : argv[3]), snprintf(tmp, sizeof tmp, "%s.tmp", p);
+    if (!tm && !stat(p, &sb)) { if (nt_load_opt(p, &o)) die("cannot load", p); s0 = (int64_t)o.t; }
+    else if (from) { if (nt_load(from)) die("cannot load", from); nt_step_begin(); for (int i = 0; i < PR.n; i++) nt_assign(PR.p[i], av[i]); nt_step_end(); }
+    fprintf(stderr, "wind96: %.2f M parameters from %s, cubes of %lld^3, %.0f G multiply-adds forward, from step %lld\n", (double)np * 1e-6, from ? from : "random numbers", (long long)P, N24_MAC * 1e-9, (long long)s0), formats("wind96", from || s0);
+    FILE *lf = nullptr, *vf = nullptr; crop *vc = nullptr; float *U = xm(4 * (size_t)NQ);
+    if (tm) steps = 12, save = every = 1 << 30;
+    else {
+        char q[1200]; snprintf(q, sizeof q, "%s/train.tsv", argv[3]), lf = fopen(q, "a"), snprintf(q, sizeof q, "%s/val.tsv", argv[3]), vf = fopen(q, "a"); if (!lf || !vf) die("cannot write into", argv[3]);
+        LD.cap = (uint64_t)workers + 2, LD.head = LD.next = (uint64_t)s0, LD.c = calloc(LD.cap, sizeof *LD.c); for (uint64_t i = 0; i < LD.cap; i++) crop_alloc(&LD.c[i]);
+        int any = 0; for (int i = 0; i < NV; i++) any |= V[i].nh > 0; if (!any) valn = 0;
+        vc = calloc((size_t)valn + 1, sizeof *vc); for (int i = 0; i < valn; i++) crop_alloc(&vc[i]), crop_make((uint64_t)i, 1, &vc[i]);
+        for (int i = 0; i < workers; i++) { pthread_t t; pthread_create(&t, nullptr, worker, nullptr), pthread_detach(t); }
+        if (valn) printf("%lld val places ready, %.0f s\n", (long long)valn, now() - T0), fflush(stdout);
+    }
+    double sum = 0, sn = 0;
+    for (int64_t s = s0; s < steps; s++) {
+        const double a = now(); crop *c = &z0;
+        if (!tm) { pthread_mutex_lock(&LD.mu); c = &LD.c[LD.head % LD.cap]; while (!c->ready) pthread_cond_wait(&LD.cv, &LD.mu); pthread_mutex_unlock(&LD.mu); }
+        const double b = now(); float loss, gn, pt[5]; const int sc = !tm && s % 25 == 0;
+        o.lr = lr * (s < warm ? (double)(s + 1) / (double)warm : .01 + .99 * .5 * (1 + cos(M_PI * (double)(s - warm) / fmax((double)(steps - warm), 1))));
+        const float da = (float)(1 - fmin(ema, (double)(s + 1) / (double)(s + 100)));
+        nt_step_begin();
+        nt x = feed(c, ax), F = nt_input_ref(NT_F32, 3, (int64_t[]){Q, Q, Q}, c->f), w = nt_muls(nt_cast(nt_input_ref(NT_U8, 3, (int64_t[]){Q, Q, Q}, c->w), NT_F32), .01), y = wind_net(x, ax), pr[5], L = loss_of(y, F, w, pr);
+        nt_grad(L, PR.n, PR.p, g);
+        nt n2 = nullptr; for (int i = 0; i < PR.n; i++) { nt q = nt_sum_all(nt_square(nt_cast(g[i], NT_F32))); n2 = n2 ? nt_add(n2, q) : q; }
+        nt G = nt_sqrt(n2), k = nt_min(nt_const(1), nt_div(nt_const(10), nt_adds(G, 1e-12))); for (int i = 0; i < PR.n; i++) g[i] = nt_mul(g[i], k);
+        nt_opt_step(&o, g);
+        nt dw = nt_input(NT_F32, 0, nullptr, &da); for (int i = 0; i < PR.n; i++) nt_assign(av[i], nt_add(av[i], nt_mul(nt_sub(PR.p[i], av[i]), dw)));
+        nt_out(L, &loss), nt_out(G, &gn); for (int i = 0; i < 5; i++) nt_out(pr[i], &pt[i]); if (sc) nt_out(y, U);
+        nt_step_end();
+        const double e = now(); if (!isfinite(loss) || !isfinite(gn)) die("loss or gradient not finite", nullptr);
+        if (tm) { printf("step %lld loss %.4f, %.0f ms\n", (long long)s + 1, (double)loss, (e - b) * 1e3), fflush(stdout); continue; }
+        fprintf(lf, "%lld\t%.4f\t%.0f\t%.0f\t%.3g\t%s\t%lld\t%lld\t%lld", (long long)s + 1, (double)loss, (e - b) * 1e3, (b - a) * 1e3, (double)gn, V[c->scr].name, (long long)c->o[0], (long long)c->o[1], (long long)c->o[2]); for (int i = 0; i < 5; i++) fprintf(lf, "\t%.4f", (double)pt[i]);
+        if (sc) { tally t = {0}; judge(c, U, &t), say(lf, &t); } fputc('\n', lf);
+        sum += loss, sn++; if ((s + 1) % 50 == 0) fflush(lf), printf("step %lld loss %.4f, %.0f ms, waited %.0f\n", (long long)s + 1, sum / sn, (e - b) * 1e3, (b - a) * 1e3), fflush(stdout), sum = sn = 0;
+        pthread_mutex_lock(&LD.mu), c->ready = 0, LD.head++, pthread_cond_broadcast(&LD.cv), pthread_mutex_unlock(&LD.mu);
+        const int stop = s + 1 == steps || (minutes > 0 && now() - T0 > 60 * minutes);
+        if ((s + 1) % save == 0 || stop) if (nt_save_opt(tmp, &o) || rename(tmp, p)) die("cannot write", p);
+        if (valn && ((s + 1) % every == 0 || stop)) {
+            tally t = {0}; nt *q = PR.p; PR.p = av;
+            for (int i = 0; i < valn; i++) { nt_step_begin(); nt y2 = wind_net(feed(&vc[i], ax), ax); nt_out(y2, U); nt_step_end(); judge(&vc[i], U, &t); }
+            PR.p = q; fprintf(vf, "%lld", (long long)s + 1), say(vf, &t), fputc('\n', vf), fflush(vf);
+            printf("== val at %lld: wrong by over half a turn at .15 mm %.1f %%, .6 mm %.1f, 2.4 mm %.1f; kept %.2f of the turns\n", (long long)s + 1, 100 * t.h[0] / fmax(t.n[0], 1), 100 * t.h[1] / fmax(t.n[1], 1), 100 * t.h[2] / fmax(t.n[2], 1), t.xy / fmax(t.xx, 1e-9)), fflush(stdout);
+        }
+        if (stop) break;
+    }
+    if (lf) fclose(lf), fclose(vf);
+    return 0;
+}
