@@ -3,6 +3,7 @@
      wsm ref CKPT DIR
         the net on DIR/ct.u8 (S^3) against tools/wsmref.py's PyTorch outputs there: max |d| and relative rms of each
      wsm tiles CKPT SRC NZ NY NX OUTDIR [--org Z,Y,X] [--side 192] [--overlap 38] [--shift Z,Y,X] [--batch 1] [--tta LIST] [--rope 0|1] [--grid 16] [--qscale 0] [--minfg .001] [--zt A,B] [--where MASK] [--dry N] [--mag SIDE] [--fine SRC2] [--only FILE] [--pack 0|1] [--sums 0|1]
+               [--wide FILE@BYTES --wdim NZ,NY,NX --worg Z,Y,X]
         side^3 tiles, side - overlap apart, of the box NZ x NY x NX at --org of SRC (a u8 zarr's directory, or a raw u8 file that is the box; FILE@BYTES: the box begins so far into it). Tiles with less papyrus than
         --minfg are skipped, and with --where (a line "mask F NZ NY NX", then bytes: the scan's level F times smaller) those under 1/200 of the mask; tiles whose file is there are kept (a rerun goes on). --shift moves the grid's inner origins (0 .. side - overlap - 1 each).
         --tta: orientations to run, each a number 0..47 (k = 8 perm + flips; flips bit 0 z, 1 y, 2 x; perm 0 zyx 1 zxy 2 yzx 3 yxz 4 xzy 5 xyz), commas and a-b; default 0. The outputs are
@@ -11,6 +12,8 @@
         scan's voxels, and what is written is brought back to the scan: a tile of side SIDE for tools/uw. --fine: SRC2, the same scan at twice the
         resolution, is read in place of the magnified SRC (SIDE half of --side). --only: just the tiles whose idx FILE lists.
         --dry N: N tiles are run and nothing is written (timing).
+        --wide: CKPT is v4's (wsm4net.h), which also sees what lies round a tile, twice as wide: FILE, raw u8, NZ x NY x NX of the same scan at twice the voxel; the box's first voxel lies at Z,Y,X
+        of it (>= 48 of them before and after the box, or black is seen there). With --mag the surroundings are magnified alike. What is written is as v3's, the phase brought within half a turn of a mean of 0.
         A tile's file tNNNNNNN.bin, at half resolution, C order: the phase i16 (turns x 2048), the band u8 (255 x probability), u8 1 where any voxel of the 2^3 is not 0.
         --sums 1: at the end the largest sum every layer's products can reach on these tiles, a bound, beside f16's end (docs/unroll.md, the second rule for number formats)
         --pack 1: the same without loss at a third of the size (src/wsmtile.h); `uw vote` and `wsm fuse` read either, for other tools `wsm unpack` makes them plain.
@@ -173,8 +176,8 @@ typedef struct { int64_t o[3], g[3], idx; int k; } tile;
 typedef struct {
     int st, n;   /* 0 free, 1 read, 2 run; n tiles, 0: the end */
     tile t[MAXB];
-    uint8_t *u, *bd, *fg;
-    float ms[2 * MAXB], cs[2 * MAXB], *ph, sum[2 * W_MSUM];
+    uint8_t *u, *w, *bd, *fg;
+    float ms[2 * MAXB], m2[2 * MAXB], cs[2 * MAXB], *ph, sum[2 * W_MSUM];
 } slot;
 typedef struct {
     pthread_mutex_t mu;
@@ -186,6 +189,8 @@ typedef struct {
     nt_arr *arr, *fine;
     const uint8_t *crop;
     const char *dir;
+    const uint8_t *wide;   /* --wide */
+    int64_t wn[3], wo[3];
     const uint8_t *mk;   /* --where */
     int64_t mf, mn[3];
     double minfg, tread, tprep, tpost;
@@ -238,14 +243,23 @@ static void cut(const run *r, const int64_t *o, int64_t P, uint8_t *d)
             memset(d + (in ? w : 0), 0, (size_t)(in ? P - w : P));
         }
 }
+/* P^3 of the wide box round the tile at o, whose own P^3 voxels are its middle (P / 2)^3; black past its ends */
+static void around(const run *r, const int64_t *o, int64_t P, uint8_t *d)
+{
+    const int64_t *n = r->wn, z0 = r->wo[0] + o[0] / 2 - P / 4, y0 = r->wo[1] + o[1] / 2 - P / 4, x0 = r->wo[2] + o[2] / 2 - P / 4, a = x0 < 0 ? -x0 : 0, b = x0 + P > n[2] ? n[2] - x0 : P;
+    memset(d, 0, (size_t)(P * P * P));
+    for (int64_t z = 0; z < P; z++)
+        for (int64_t y = 0; y < P; y++)
+            if (z0 + z >= 0 && z0 + z < n[0] && y0 + y >= 0 && y0 + y < n[1] && b > a) memcpy(d + (z * P + y) * P + a, r->wide + ((z0 + z) * n[1] + y0 + y) * n[2] + x0 + a, (size_t)(b - a));
+}
 static void *reader(void *v)
 {
     run *r = v;
     const int64_t S = r->S, S3 = S * S * S, P = r->P;   /* (P: what is read; S: what the net sees) */
-    uint8_t *raw = xm((size_t)S3), *own = P == S ? raw : xm((size_t)(P * P * P));
+    uint8_t *raw = xm((size_t)S3), *own = P == S ? raw : xm((size_t)(P * P * P)), *wd = r->wide ? xm((size_t)S3) : nullptr, *wp = P == S || !wd ? wd : xm((size_t)(P * P * P));
     int64_t have = -1;
     double fgs = 0;
-    float ms[2] = {0, 0};
+    float ms[2] = {0, 0}, m2[2] = {0, 0};
     int k = 0, n = 0;
     for (int64_t i = 0; i < r->nt && !(r->dry && r->nrun + n >= r->dry); i++) {
         const tile *t = r->t + i;
@@ -266,8 +280,10 @@ static void *reader(void *v)
             if (P != S && !r->fine) resample_u8(own, P, raw, S);
             have = t->idx, r->tread += now() - t0, t0 = now();
             fgs = stats(raw, S3, ms);
+            if (wd && fgs > r->minfg) { around(r, t->o, P, wp); if (P != S) resample_u8(wp, P, wd, S); stats(wd, S3, m2); }
         }
         if (fgs <= r->minfg) { r->nskip++; continue; }
+        if (wd) orient_u8(wd, s->w + n * S3, S, t->k, 0), s->m2[2 * n] = m2[0], s->m2[2 * n + 1] = m2[1];
         orient_u8(raw, s->u + n * S3, S, t->k, 0);
         s->ms[2 * n] = ms[0], s->ms[2 * n + 1] = ms[1], s->t[n++] = *t;
         r->tprep += now() - t0;
@@ -277,7 +293,8 @@ static void *reader(void *v)
     if (wait_st(r, &r->s[k], 0)) r->s[k].n = 0, set_st(r, &r->s[k], 1);
 out:
     if (own != raw) free(own);
-    free(raw);
+    if (wp != wd) free(wp);
+    free(raw), free(wd);
     return nullptr;
 }
 static float SUM[2 * W_MSUM];   /* (--sums: the largest over the tiles) */
@@ -298,7 +315,8 @@ static void *writer(void *v)
         for (int i = 0; i < 2 * NSUM; i++) SUM[i] = s->sum[i] > SUM[i] || s->sum[i] != s->sum[i] ? s->sum[i] : SUM[i];
         for (int i = 0; i < s->n; i++) {
             const tile *t = s->t + i;
-            const float c = (float)(atan2(s->cs[2 * i + 1], s->cs[2 * i]) / (2 * M_PI));
+            float c = (float)(atan2(s->cs[2 * i + 1], s->cs[2 * i]) / (2 * M_PI));
+            if (r->wide) { double m = 0; for (int64_t j = 0; j < H3; j++) m += s->ph[i * H3 + j]; c += (float)rint(m / (double)H3 - c); }   /* (v4's field has its zero in the wide cube: whole turns off, for the file's +-15.9) */
             orient_f(s->ph + i * H3, ph, H, t->k, 1), orient_u8(s->bd + i * H3, b, H, t->k, 1), orient_u8(s->fg + i * H3, f, H, t->k, 1);
             const float *po = ph;
             const uint8_t *bo = b, *fo = f;
@@ -333,14 +351,21 @@ static void launch(const run *r, slot *s, const char *ckpt)
     const int k2[3] = {2, 2, 2};
     nt_step_begin();
     W_NSUM = 0;
-    nt fg, x = netin(s->u, s->ms, B, S, &fg);
-    const wsm_trunk t = wsm_net(x, 1);
-    const wsm_heads h = wsm_out(&t, fg);
+    nt fg, x = netin(s->u, s->ms, B, S, &fg), ph, band, cs;
+    if (r->wide) {
+        nt f2, x2 = netin(s->w, s->m2, B, S, &f2);
+        const wsm4_heads h = wsm4_net(x, fg, wsm4_coarse(x2, nullptr), (int[]){(int)S / 32, (int)S / 32, (int)S / 32});
+        ph = nt_avg_pool(h.phi, k2, k2, nullptr), band = h.band, cs = h.cs;
+    } else {
+        const wsm_trunk t = wsm_net(x, 1);
+        const wsm_heads h = wsm_out(&t, fg);
+        ph = nt_add(h.p96, h.d96), band = h.band, cs = h.cs;
+    }
     if (W_NSUM) nt_out(nt_concat(2 * W_NSUM, W_SUMV, 0), s->sum), NSUM = W_NSUM;
     if (!loaded && strcmp(ckpt, "-") && wsm_load(ckpt)) exit(1);   /* (-: no weights, timing only) */
     loaded = 1;
-    nt_out(nt_add(h.p96, h.d96), s->ph), nt_out(h.cs, s->cs);
-    nt_out_u8(nt_cast(nt_adds(nt_muls(nt_avg_pool(nt_sigmoid(h.band), k2, k2, nullptr), 255), .5), NT_U8), s->bd);
+    nt_out(ph, s->ph), nt_out(cs, s->cs);
+    nt_out_u8(nt_cast(nt_adds(nt_muls(nt_avg_pool(nt_sigmoid(band), k2, k2, nullptr), 255), .5), NT_U8), s->bd);
     nt_out_u8(nt_gt(nt_avg_pool(fg, k2, k2, nullptr), nt_const(0)), s->fg);
     nt_step_end_async();
 }
@@ -358,7 +383,7 @@ static int cmd_tiles(int argc, char **argv)
     run r = {.S = 192, .B = 1, .n = {atoll(argv[4]), atoll(argv[5]), atoll(argv[6])}, .dir = argv[7], .minfg = .001};
     int64_t ov = 38, sh[3] = {0}, za = 0, zb = 1 << 30;
     int ks[48] = {0}, nk = 1;
-    const char *only = nullptr, *fine = nullptr;
+    const char *only = nullptr, *fine = nullptr, *wide = nullptr;
     for (int i = 8; i + 1 < argc; i += 2) {
         const char *a = argv[i], *v = argv[i + 1];
         long long q[3];
@@ -366,6 +391,9 @@ static int cmd_tiles(int argc, char **argv)
         else if (!strcmp(a, "--mag")) r.P = atoll(v);
         else if (!strcmp(a, "--only")) only = v;
         else if (!strcmp(a, "--fine")) fine = v;
+        else if (!strcmp(a, "--wide")) wide = v;
+        else if (!strcmp(a, "--wdim") && sscanf(v, "%lld,%lld,%lld", q, q + 1, q + 2) == 3) for (int j = 0; j < 3; j++) r.wn[j] = q[j];
+        else if (!strcmp(a, "--worg") && sscanf(v, "%lld,%lld,%lld", q, q + 1, q + 2) == 3) for (int j = 0; j < 3; j++) r.wo[j] = q[j];
         else if (!strcmp(a, "--overlap")) ov = atoll(v);
         else if (!strcmp(a, "--batch")) r.B = atoi(v);
         else if (!strcmp(a, "--rope")) W_ROPE = atoi(v);
@@ -439,6 +467,20 @@ static int cmd_tiles(int argc, char **argv)
         if (2 * P != S || !(r.fine = nt_arr_open(fine))) die("--fine: --mag must be half of --side, and SRC2 a zarr:", fine);
         nt_arr_cache(r.fine, 6ll << 30);
     }
+    void *wmap = nullptr;
+    size_t wmapn = 0;
+    if (wide) {
+        char f0[1200];
+        snprintf(f0, sizeof f0, "%s", wide);
+        char *e = strrchr(f0, '@');
+        const int64_t o = e ? atoll(e + 1) : 0, N = r.wn[0] * r.wn[1] * r.wn[2];
+        if (e) *e = 0;
+        FILE *f = fopen(f0, "rb");
+        if (!f || fstat(fileno(f), &sb) || N <= 0 || sb.st_size < o + N) die("--wide: with --wdim, and as long as that:", wide);
+        if ((wmap = mmap(nullptr, wmapn = (size_t)(o + N), PROT_READ, MAP_SHARED, fileno(f), 0)) == MAP_FAILED) die("cannot map", f0);
+        fclose(f), r.wide = (const uint8_t *)wmap + o;
+        if (P % 4 || fine) die("--wide: the tile a multiple of 4, no --fine", nullptr);
+    }
     static int64_t og[3][4096];
     int no[3];
     for (int a = 0; a < 3; a++) {
@@ -477,7 +519,11 @@ static int cmd_tiles(int argc, char **argv)
     for (int k = 0; k < SLOTS; k++) {
         static slot keep[SLOTS];   /* (a further job of `serve` takes them over; they never shrink) */
         static int64_t had[SLOTS];
+        static int64_t hadw[SLOTS];
         slot *s = &r.s[k];
+        if (wide && hadw[k] < r.B * S3) hadw[k] = r.B * S3, keep[k].w = nt_host_alloc((size_t)(r.B * S3));
+        if (wide) memset(keep[k].w, 0, (size_t)(r.B * S3));
+        s->w = keep[k].w;
         if (had[k] < r.B * S3)
             had[k] = r.B * S3, keep[k].u = nt_host_alloc((size_t)(r.B * S3)), keep[k].ph = nt_host_alloc(4 * (size_t)(r.B * H3)), keep[k].bd = nt_host_alloc((size_t)(r.B * H3)), keep[k].fg = nt_host_alloc((size_t)(r.B * H3));
         s->u = keep[k].u, s->ph = keep[k].ph, s->bd = keep[k].bd, s->fg = keep[k].fg;
@@ -519,6 +565,7 @@ static int cmd_tiles(int argc, char **argv)
     if (r.fine) nt_arr_close(r.fine);
     fflush(stdout);
     if (map) munmap(map, mapn);
+    if (wmap) munmap(wmap, wmapn);
     free(crop), free(r.t), free(want), free((void *)r.mk);
     return 0;
 }
