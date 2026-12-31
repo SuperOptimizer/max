@@ -37,5 +37,11 @@ for f in "HV":
         n = int(round(mm * 1000 / VX / ST)); ok = (L[n:] == L[:-n]) & (fam[L[n:]] == f) & np.isfinite(t[n:]) & np.isfinite(t[:-n]); e = abs(t[n:] - t[:-n])[ok]; w = e > .5; a, b = kk[n:][ok], kk[:-n][ok]; m = ST * VX / 1e6
         if ok.sum() < 100: continue
         s = [f"{x} {w[(a == x) & (b == x)].mean():.4f} ({m * ((a == x) & (b == x)).sum():.1f})" for x in ("read", "phase", "filled") if ((a == x) & (b == x)).sum() > 50]; print(f"{f} {mm:>4} mm: {ok.sum() * m:6.1f} m; {w.mean():.4f}; more than one turn {np.mean(e > 1.5):.4f}; " + ", ".join(s))
+# a line has gone over for good, not only strayed: the middles of its winding over 1 mm on either side of a place lie over .75 turn apart, both sides steady to .25
+n = int(round(1000 / VX / ST)); from numpy.lib.stride_tricks import sliding_window_view as win
+for f in "HV":
+    idx = np.arange(n, len(t) - n, 3); idx = idx[(L[idx - n] == L[idx + n - 1]) & (fam[L[idx]] == f)]; w = win(t, n); a, b = w[idx - n], w[idx]; g = np.isfinite(a).all(1) & np.isfinite(b).all(1); a, b, i2 = a[g], b[g], idx[g]
+    qa, qb = np.percentile(a, [25, 50, 75], axis=1), np.percentile(b, [25, 50, 75], axis=1); firm = (qa[2] - qa[0] < .25) & (qb[2] - qb[0] < .25); step = firm & (abs(qb[1] - qa[1]) > .75); at = i2[step]; new = np.r_[True, (np.diff(at) > n) | (L[at[1:]] != L[at[:-1]])] if len(at) else np.zeros(0, bool); at = at[new]; m = firm.sum() * 3 * ST * VX / 1e4
+    k3 = np.array([max(kk[max(0, i - n // 2):i + n // 2], key=lambda x: ("none", "read", "phase", "filled").index(x)) for i in at]) if len(at) else np.zeros(0, str); print(f"{f}: steps to another sheet for good: {len(at)} in {m / 100:.1f} m that are steady on both sides, {len(at) / max(m, 1e-9):.3f} a cm; of them where all about was read {(k3 == 'read').mean() if len(at) else 0:.2f}")
 h = (fam[L] == "H") & np.isfinite(t); f = t[h] - np.rint(t[h]); print("a level fibre lies off its sheet's middle by, turns: median", round(float(np.median(f)), 3), "; within .1", round(float((abs(f - np.median(f)) < .1).mean()), 3), ".25", round(float((abs(f - np.median(f)) < .25).mean()), 3))
 import shutil; shutil.rmtree(T)
