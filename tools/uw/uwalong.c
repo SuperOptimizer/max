@@ -26,48 +26,53 @@ static inline bool pap(int64_t z, int64_t y, int64_t x)
 }
 static inline int64_t cell(int64_t z, int64_t y, int64_t x) { return (z * A->n[1] + y) * A->n[2] + x; }
 static inline float wrap(float t) { return t - rintf(t); }
-static float angle(float z, float y, float x, float *r) { double cy, cx; A->axis(A->o[0] + 2. * z + .5, &cy, &cx); const float dy = (float)(A->o[1] + 2. * y + .5 - cy), dx = (float)(A->o[2] + 2. * x + .5 - cx); if (r) *r = hypotf(dy, dx) / 2; return atan2f(dy, dx) * (float)(.5 / M_PI); }
+typedef struct { double y, x; } mid; static inline mid mid_(float z) { mid c; A->axis(A->o[0] + 2. * z + .5, &c.y, &c.x); return c; }   /* the centre line at a plane; the angle about it */
+/* (a call of its own, so that it is rounded to a float: fused into the subtraction after it, it moved some values by 1 / 65536 of a turn, and thresholds with them) */
+[[gnu::noinline]] static float turn_(mid c, float y, float x, float *r) { const float dy = (float)(A->o[1] + 2. * y + .5 - c.y), dx = (float)(A->o[2] + 2. * x + .5 - c.x); if (r) *r = hypotf(dy, dx) / 2; return atan2f(dy, dx) * (float)(.5 / M_PI); }
+static float angle(float z, float y, float x, float *r) { return turn_(mid_(z), y, x, r); }
+/* The work is shared out by rows of blocks along x (row: plane of blocks x N[1] + which): a slab has 47 planes of them, too few for many threads. Lists are kept a row and joined in the rows' order, so the bits and ties come out in the same order whoever made them */
 /* first: which blocks hold unread papyrus; those and their neighbours are looked at. k: 254 unread papyrus, 255 read, then the bit's number in its block */
-static void sort_(int64_t bz, void *v)
+static void sort_(int64_t row, void *v)
 {
-    (void)v; for (int64_t by = 0; by < N[1]; by++) for (int64_t bx = 0; bx < N[2]; bx++) {
+    (void)v; const int64_t bz = row / N[1], by = row % N[1]; for (int64_t bx = 0; bx < N[2]; bx++) {
         bool un = false; for (int64_t z = bz * B; z < bz * B + B && z < A->n[0]; z++) for (int64_t y = by * B; y < by * B + B && y < A->n[1]; y++) for (int64_t x = bx * B; x < bx * B + B && x < A->n[2]; x++) { const int64_t i = cell(z, y, x); if (!pap(z, y, x)) { A->k[i] = 0; continue; } const bool rd = A->w[i] != INT32_MIN; A->k[i] = rd ? 255 : 254; un |= !rd; }
         if (un) CNT[(bz * N[1] + by) * N[2] + bx] = 1;
     }
 }
-/* of the read papyrus only what touches unread papyrus matters (the unread bytes stay as they are here, so planes may be done side by side) */
-static void rim_(int64_t bz, void *v)
+/* of the read papyrus only what touches unread papyrus matters (the unread bytes stay as they are here, so rows may be done side by side) */
+static void rim_(int64_t row, void *v)
 {
-    (void)v; const int64_t P = A->n[1] * A->n[2]; for (int64_t z = bz * B; z < bz * B + B && z < A->n[0]; z++) for (int64_t y = 0; y < A->n[1]; y++) for (int64_t x = 0; x < A->n[2]; x++) {
+    (void)v; const int64_t bz = row / N[1], by = row % N[1], P = A->n[1] * A->n[2]; for (int64_t z = bz * B; z < bz * B + B && z < A->n[0]; z++) for (int64_t y = by * B; y < by * B + B && y < A->n[1]; y++) for (int64_t x = 0; x < A->n[2]; x++) {
         uint8_t *k = A->k + cell(z, y, x); if (*k != 255) continue; if (!((x && k[-1] == 254) || (x + 1 < A->n[2] && k[1] == 254) || (y && k[-A->n[2]] == 254) || (y + 1 < A->n[1] && k[A->n[2]] == 254) || (z && k[-P] == 254) || (z + 1 < A->n[0] && k[P] == 254))) *k = 0; }
 }
 static void need_(int64_t bz, void *v) { (void)v; for (int64_t by = 0; by < N[1]; by++) for (int64_t bx = 0; bx < N[2]; bx++) { const int64_t b = (bz * N[1] + by) * N[2] + bx; NEED[b] = CNT[b] || (bz && CNT[b - N[1] * N[2]]) || (bz + 1 < N[0] && CNT[b + N[1] * N[2]]) || (by && CNT[b - N[2]]) || (by + 1 < N[1] && CNT[b + N[2]]) || (bx && CNT[b - 1]) || (bx + 1 < N[2] && CNT[b + 1]); } }
-static bit **BZ; static int64_t *BN;
-static void bits_(int64_t bz, void *v)
+static bit **BZ; static int64_t *BN; typedef struct { int64_t i; int32_t z, y, x; } spot;
+static void bits_(int64_t row, void *v)
 {
-    (void)v; int64_t cap = 1 << 14, n = 0; bit *o = xm(sizeof *o * (size_t)cap); int64_t Q[B3];
-    for (int64_t by = 0; by < N[1]; by++) for (int64_t bx = 0; bx < N[2]; bx++) {
+    (void)v; const int64_t bz = row / N[1], by = row % N[1], st[3] = {A->n[1] * A->n[2], A->n[2], 1}; int64_t cap = 512, n = 0; bit *o = xm(sizeof *o * (size_t)cap); spot Q[B3]; mid cz[B]; for (int k = 0; k < B; k++) cz[k] = mid_((float)(bz * B + k));
+    for (int64_t bx = 0; bx < N[2]; bx++) {
         const int64_t b = (bz * N[1] + by) * N[2] + bx; const int64_t z0 = bz * B, y0 = by * B, x0 = bx * B, z1 = z0 + B < A->n[0] ? z0 + B : A->n[0], y1 = y0 + B < A->n[1] ? y0 + B : A->n[1], x1 = x0 + B < A->n[2] ? x0 + B : A->n[2]; int c = 0; float r; angle((float)z0 + 3.5f, (float)y0 + 3.5f, (float)x0 + 3.5f, &r); const bool go = NEED[b] && r > NEARC;
         if (n + 254 > cap) { cap *= 2; o = realloc(o, sizeof *o * (size_t)cap); if (!o) die("no memory"); }
         if (go) for (int64_t z = z0; z < z1; z++) for (int64_t y = y0; y < y1; y++) for (int64_t x = x0; x < x1; x++) {
-            const int64_t i = cell(z, y, x); const uint8_t t = A->k[i]; if (t < 254 || c == 253) continue; int e = 0, g = 0; Q[e++] = i; c++; A->k[i] = (uint8_t)c; float sz = 0, sy = 0, sx = 0;
+            const int64_t i = cell(z, y, x); const uint8_t t = A->k[i]; if (t < 254 || c == 253) continue; int e = 0, g = 0; Q[e++] = (spot){i, (int32_t)z, (int32_t)y, (int32_t)x}; c++; A->k[i] = (uint8_t)c; float sz = 0, sy = 0, sx = 0;
             while (g < e) {
-                const int64_t j = Q[g++], jx = j % A->n[2], jy = j / A->n[2] % A->n[1], jz = j / A->n[2] / A->n[1]; sz += (float)(jz - z0), sy += (float)(jy - y0), sx += (float)(jx - x0); const int64_t st[3] = {A->n[1] * A->n[2], A->n[2], 1};
-                for (int d = 0; d < 6; d++) { const int a = d / 2, s = d & 1 ? 1 : -1; const int64_t p = (a == 0 ? jz : a == 1 ? jy : jx) + s; if (p < (a == 0 ? z0 : a == 1 ? y0 : x0) || p >= (a == 0 ? z1 : a == 1 ? y1 : x1)) continue; const int64_t m = j + s * st[a]; if (A->k[m] != t || (t == 255 && llabs((int64_t)A->w[m] - A->w[i]) > 65536 / 254 * THIN)) continue; if (t == 254 && A->phase) { const int f = A->phase[m], g0 = A->phase[i]; if (!f != !g0) continue; int d1 = abs(f - g0); if (d1 > 127) d1 = 254 - d1; if (d1 > THIN) continue; } A->k[m] = (uint8_t)c; Q[e++] = m; }
+                const spot s0 = Q[g++]; const int64_t j = s0.i, jz = s0.z, jy = s0.y, jx = s0.x; sz += (float)(jz - z0), sy += (float)(jy - y0), sx += (float)(jx - x0);
+                for (int d = 0; d < 6; d++) { const int a = d / 2, s = d & 1 ? 1 : -1; const int64_t p = (a == 0 ? jz : a == 1 ? jy : jx) + s; if (p < (a == 0 ? z0 : a == 1 ? y0 : x0) || p >= (a == 0 ? z1 : a == 1 ? y1 : x1)) continue; const int64_t m = j + s * st[a]; if (A->k[m] != t || (t == 255 && llabs((int64_t)A->w[m] - A->w[i]) > 65536 / 254 * THIN)) continue; if (t == 254 && A->phase) { const int f = A->phase[m], g0 = A->phase[i]; if (!f != !g0) continue; int d1 = abs(f - g0); if (d1 > 127) d1 = 254 - d1; if (d1 > THIN) continue; } A->k[m] = (uint8_t)c; spot q = {m, s0.z, s0.y, s0.x}; *(a == 0 ? &q.z : a == 1 ? &q.y : &q.x) += s; Q[e++] = q; }
             }
             bit *q = o + n++; *q = (bit){.z = (float)z0 + sz / (float)e, .y = (float)y0 + sy / (float)e, .x = (float)x0 + sx / (float)e, .n = e, .read = t == 255}; q->th = angle(q->z, q->y, q->x, nullptr);
-            { float s = 0; int m = 0; const int p0 = A->phase ? A->phase[i] : 0; if (p0) for (int j = 0; j < e; j++) { const int f = A->phase[Q[j]]; if (f) s += wrap((float)(f - p0) / 254), m++; } q->has = m > 0; q->ph = m ? wrap((float)p0 / 254 + s / (float)m) : 0; }
-            if (q->read) { double s = 0; for (int j = 0; j < e; j++) { const int64_t m = Q[j]; s += A->w[m] / 65536. - A->sense * wrap(angle((float)(m / A->n[2] / A->n[1]), (float)(m / A->n[2] % A->n[1]), (float)(m % A->n[2]), nullptr) - q->th); } q->w = (float)(s / e); if (!q->has) q->ph = wrap(q->w - A->sense * q->th), q->has = true; }
+            { float s = 0; int m = 0; const int p0 = A->phase ? A->phase[i] : 0; if (p0) for (int j = 0; j < e; j++) { const int f = A->phase[Q[j].i]; if (f) s += wrap((float)(f - p0) / 254), m++; } q->has = m > 0; q->ph = m ? wrap((float)p0 / 254 + s / (float)m) : 0; }
+            if (q->read) { double s = 0; for (int j = 0; j < e; j++) { const spot m = Q[j]; s += A->w[m.i] / 65536. - A->sense * wrap(turn_(cz[m.z - z0], (float)m.y, (float)m.x, nullptr) - q->th); } q->w = (float)(s / e); if (!q->has) q->ph = wrap(q->w - A->sense * q->th), q->has = true; }
         }
         for (int64_t z = z0; z < z1; z++) for (int64_t y = y0; y < y1; y++) for (int64_t x = x0; x < x1; x++) { const int64_t i = cell(z, y, x); if (A->k[i] >= 254) A->k[i] = 0; }
         CNT[b] = (uint8_t)c;
     }
-    BZ[bz] = o, BN[bz] = n;
+    if (n < cap) { bit *s = realloc(o, sizeof *o * (size_t)(n ? n : 1)); if (s) o = s; } BZ[row] = o, BN[row] = n;
 }
-static void tie_(int64_t bz, void *v)
+static void join_(int64_t row, void *v) { (void)v; const int64_t at = FIRST[row * N[2]]; if (FIRST[(row + 1) * N[2]] - at != BN[row]) die("the bits do not add up"); memcpy(BT + at, BZ[row], sizeof *BT * (size_t)BN[row]), free(BZ[row]); }
+static void tie_(int64_t row, void *v)
 {
-    (void)v; ties *T = TE + bz; const int64_t st[3] = {A->n[1] * A->n[2], A->n[2], 1}; T->cap = 1 << 16, T->e = xm(sizeof *T->e * (size_t)T->cap); const int64_t bs[3] = {N[1] * N[2], N[2], 1};
-    for (int64_t by = 0; by < N[1]; by++) for (int64_t bx = 0; bx < N[2]; bx++) {
+    (void)v; const int64_t bz = row / N[1], by = row % N[1]; ties *T = TE + row; const int64_t st[3] = {A->n[1] * A->n[2], A->n[2], 1}; T->cap = 1024, T->e = xm(sizeof *T->e * (size_t)T->cap); const int64_t bs[3] = {N[1] * N[2], N[2], 1};
+    for (int64_t bx = 0; bx < N[2]; bx++) {
         const int64_t b = (bz * N[1] + by) * N[2] + bx, z0 = bz * B, y0 = by * B, x0 = bx * B; if (!CNT[b]) continue;
         for (int a = 0; a < 4; a++) {   /* over the three sides outwards, and inside (3) */
             int64_t other = b; if (a < 3) { if ((a == 0 ? bz : a == 1 ? by : bx) + 1 >= N[a] || !CNT[b + bs[a]]) continue; other = b + bs[a]; } const int64_t from = T->n;
@@ -81,9 +86,17 @@ static void tie_(int64_t bz, void *v)
             }
         }
     }
+    if (T->n < T->cap) { tie *s = realloc(T->e, sizeof *s * (size_t)(T->n ? T->n : 1)); if (s) T->e = s; }
 }
 /* the solve: a list of ties for each bit. Read bits stand still: the steps of a round go over the unread ones alone (MU of them, UI: whose they are), and the ties to read bits are in the sum of the weights (DG) */
 typedef struct { int32_t to; float d, a; } arm; typedef struct { int32_t to; float w; } link; static int64_t *P, M, MU, *P2; static arm *G; static link *G2; static int32_t *UI, *IU; static float *X, *R, *Z, *D, *Y, *DG, *BB; static double *SA, *SB; enum { LOT = 4096 };
+/* each bit's arms, in the order of the ties: a row's bits have theirs from the row a plane before, the row before and their own. F null: counted only */
+static int64_t *F; static void arms_(int64_t row, void *v)
+{
+    (void)v; const int64_t lo = FIRST[row * N[2]], hi = FIRST[(row + 1) * N[2]], from[3] = {row >= N[1] ? row - N[1] : -1, row % N[1] ? row - 1 : -1, row}; if (F) for (int64_t i = lo; i < hi; i++) F[i] = P[i];
+    for (int k = 0; k < 3; k++) if (from[k] >= 0 && lo < hi) { const ties *T = TE + from[k]; for (const tie *e = T->e, *end = e + T->n; e < end; e++) { if (e->a >= lo && e->a < hi) { if (F) G[F[e->a]++] = (arm){e->b, e->d, (float)e->area}; else P[e->a + 1]++; } if (e->b >= lo && e->b < hi) { if (F) G[F[e->b]++] = (arm){e->a, -e->d, (float)e->area}; else P[e->b + 1]++; } } }
+}
+static void drop_(int64_t row, void *v) { (void)v; free(TE[row].e); }
 static int ROUND; int uwgpu_ties(int round, long long n, const long long *p, const void *g, const float *dg, const float *r, float *b, int steps, double tol, double *left, double *first);   /* uwgpu.cu */
 static void weigh_(int64_t l, void *v)
 {
@@ -100,30 +113,41 @@ static double all(const double *s, int64_t n) { double t = 0; for (int64_t i = 0
 static float *VAL; static uint8_t *OK; static float *GO[4];   /* area of ties that hold and of broken ones about a bit, carried on a few steps */
 static void torn_(int64_t l, void *v) { (void)v; for (int64_t i = l * LOT; i < (l + 1) * LOT && i < M; i++) for (int64_t e = P[i]; e < P[i + 1]; e++) GO[fabsf(X[G[e].to] - X[i] - G[e].d) > CUT][i] += G[e].a; }
 static void round_(int64_t l, void *v) { (void)v; for (int64_t i = l * LOT; i < (l + 1) * LOT && i < M; i++) { float s = 1, a = GO[0][i], b = GO[1][i]; for (int64_t e = P[i]; e < P[i + 1]; e++) if (!BT[G[e].to].read) a += GO[0][G[e].to], b += GO[1][G[e].to], s++; GO[2][i] = a / s, GO[3][i] = b / s; } }
-static void put_(int64_t bz, void *v)
+static void put_(int64_t row, void *v)
 {
-    int64_t *cnt = v, n = 0; for (int64_t z = bz * B; z < bz * B + B && z < A->n[0]; z++) for (int64_t y = 0; y < A->n[1]; y++) for (int64_t x = 0; x < A->n[2]; x++) {
+    const int64_t bz = row / N[1], by = row % N[1]; int64_t *cnt = v, n = 0; for (int64_t z = bz * B; z < bz * B + B && z < A->n[0]; z++) { const mid c = mid_((float)z); for (int64_t y = by * B; y < by * B + B && y < A->n[1]; y++) for (int64_t x = 0; x < A->n[2]; x++) {
         const int64_t i = cell(z, y, x); const uint8_t l = A->k[i]; if (!l) continue; A->k[i] = 0; const int32_t p = FIRST[(bz * N[1] + y / B) * N[2] + x / B] + l - 1; if (BT[p].read || !OK[p]) continue;
-        const float th = angle((float)z, (float)y, (float)x, nullptr); double w = VAL[p] + A->sense * wrap(th - BT[p].th) + (A->phase && A->phase[i] && BT[p].has ? wrap(A->phase[i] / 254.f - BT[p].ph) : 0); if (A->phase && A->phase[i]) { const double a = A->sense * (double)th + A->phase[i] / 254., k = rint(w - a); if (fabs(w - a - k) < .3) w = k + a; } A->w[i] = (int32_t)lrint(65536 * w), A->k[i] = 7, n++;   /* v3's phase says the fine place, the sheet the turn */
-    }
-    cnt[bz] = n;
+        const float th = turn_(c, (float)y, (float)x, nullptr); double w = VAL[p] + A->sense * wrap(th - BT[p].th) + (A->phase && A->phase[i] && BT[p].has ? wrap(A->phase[i] / 254.f - BT[p].ph) : 0); if (A->phase && A->phase[i]) { const double a = A->sense * (double)th + A->phase[i] / 254., k = rint(w - a); if (fabs(w - a - k) < .3) w = k + a; } A->w[i] = (int32_t)lrint(65536 * w), A->k[i] = 7, n++;   /* v3's phase says the fine place, the sheet the turn */
+    } }
+    cnt[row] = n;
 }
+enum { PARTS = 64 }; static double PS[PARTS][20]; static uint8_t *HAD;
+static void hist_(int64_t j, void *v)   /* v null: the read bits by their own winding; else the unread ones by what was found */
+{
+    double h[20] = {0}; for (int64_t i = M * j / PARTS; i < M * (j + 1) / PARTS; i++) { if (v ? BT[i].read || !HAD[i] : !BT[i].read) continue; const float f = (v ? X[i] : BT[i].w) - A->sense * BT[i].th - BT[i].ph; h[((int)floorf((f - floorf(f)) * 20)) % 20] += BT[i].n; } memcpy(PS[j], h, sizeof h);
+}
+static void pick_(int64_t j, void *v)
+{
+    (void)v; double c[20] = {0}; for (int64_t i = M * j / PARTS; i < M * (j + 1) / PARTS; i++) if (!BT[i].read) { const float w = BT[i].n; int q = 0; if (!HAD[i]) q = 1; else if (GO[1][i] > .15f * (GO[0][i] + GO[1][i])) q = 2; else if (BT[i].has && fabsf(wrap(X[i] - A->sense * BT[i].th - BT[i].ph)) > FIT) q = 3; OK[i] = !q; c[q] += w; } memcpy(PS[j], c, sizeof c);
+}
+static void parts(void (*fn)(int64_t, void *), void *v, double *h, int n) { uw_par_for(PARTS, fn, v); for (int j = 0; j < PARTS; j++) for (int q = 0; q < n; q++) h[q] += PS[j][q]; }
 void uw_along(uwalong *a)
 {
-    const double t0 = now(); A = a; for (int k = 0; k < 3; k++) N[k] = (a->n[k] + B - 1) / B; NB = N[0] * N[1] * N[2]; CNT = xm((size_t)NB), NEED = xm((size_t)NB), FIRST = xm(4 * (size_t)(NB + 1)), BZ = xm(sizeof *BZ * (size_t)N[0]), BN = xm(8 * (size_t)N[0]), TE = xm(sizeof *TE * (size_t)N[0]);
+    int64_t NR; const double t0 = now(); A = a; for (int k = 0; k < 3; k++) N[k] = (a->n[k] + B - 1) / B; NB = N[0] * N[1] * N[2]; CNT = xm((size_t)NB), NEED = xm((size_t)NB), FIRST = xm(4 * (size_t)(NB + 1)), NR = N[0] * N[1], BZ = xm(sizeof *BZ * (size_t)NR), BN = xm(8 * (size_t)NR), TE = xm(sizeof *TE * (size_t)NR);
     const bool ti = getenv("UW_TIME") != nullptr; bool card = true; 
-    #define TOOK(s) do { if (ti) printf("uw along: %s: %.1f s\n", s, now() - t0), fflush(stdout); } while (0)
-    uw_par_for(N[0], sort_, nullptr); TOOK("papyrus"); uw_par_for(N[0], rim_, nullptr), uw_par_for(N[0], need_, nullptr), uw_par_for(N[0], bits_, nullptr); TOOK("bits"); M = 0; for (int64_t b = 0; b < NB; b++) FIRST[b] = (int32_t)M, M += CNT[b]; FIRST[NB] = (int32_t)M; if (M > 2000000000) die("too many bits"); BT = xm(sizeof *BT * (size_t)M); { int64_t at = 0; for (int64_t z = 0; z < N[0]; z++) memcpy(BT + at, BZ[z], sizeof *BT * (size_t)BN[z]), at += BN[z], free(BZ[z]); if (at != M) die("the bits do not add up"); }
-    uw_par_for(N[0], tie_, nullptr); TOOK("ties"); P = xm(8 * (size_t)(M + 2)); int64_t nt = 0; for (int64_t z = 0; z < N[0]; z++) { nt += TE[z].n; for (int64_t e = 0; e < TE[z].n; e++) P[TE[z].e[e].a + 1]++, P[TE[z].e[e].b + 1]++; } for (int64_t i = 0; i < M; i++) P[i + 1] += P[i]; G = xm(sizeof *G * (size_t)P[M]); int64_t *F = xm(8 * (size_t)M); memcpy(F, P, 8 * (size_t)M);
-    for (int64_t z = 0; z < N[0]; z++) { for (int64_t e = 0; e < TE[z].n; e++) { const tie t = TE[z].e[e]; G[F[t.a]++] = (arm){t.b, t.d, (float)t.area}, G[F[t.b]++] = (arm){t.a, -t.d, (float)t.area}; } free(TE[z].e); } free(F);
-    { double h[2][20] = {0}; for (int64_t i = 0; i < M; i++) if (BT[i].read) { const float f = BT[i].w - a->sense * BT[i].th - BT[i].ph; h[0][((int)floorf((f - floorf(f)) * 20)) % 20] += BT[i].n; } double s = 0; for (int q = 0; q < 20; q++) s += h[0][q]; printf("uw along: read cells by the part of a turn past a whole one:"); for (int q = 0; q < 20; q++) printf(" %.3f", h[0][q] / s); puts(""); }
+    #define TOOK(s) do { if (ti) printf("uw along: %s: %.2f s\n", s, now() - t0), fflush(stdout); } while (0)
+    uw_par_for(NR, sort_, nullptr); TOOK("papyrus"); uw_par_for(NR, rim_, nullptr), uw_par_for(N[0], need_, nullptr), uw_par_for(NR, bits_, nullptr); TOOK("bits"); M = 0; for (int64_t b = 0; b < NB; b++) FIRST[b] = (int32_t)M, M += CNT[b]; FIRST[NB] = (int32_t)M; if (M > 2000000000) die("too many bits"); BT = xm(sizeof *BT * (size_t)M), uw_par_for(NR, join_, nullptr);
+    uw_par_for(NR, tie_, nullptr); TOOK("ties"); P = xm(8 * (size_t)(M + 2)); int64_t nt = 0; for (int64_t z = 0; z < NR; z++) nt += TE[z].n; F = nullptr, uw_par_for(NR, arms_, nullptr); for (int64_t i = 0; i < M; i++) P[i + 1] += P[i];
+    G = xm(sizeof *G * (size_t)P[M]), F = xm(8 * (size_t)M), uw_par_for(NR, arms_, nullptr), uw_par_for(NR, drop_, nullptr), free(F), F = nullptr;
+    { double h[20] = {0}, s = 0; parts(hist_, nullptr, h, 20); for (int q = 0; q < 20; q++) s += h[q]; printf("uw along: read cells by the part of a turn past a whole one:"); for (int q = 0; q < 20; q++) printf(" %.3f", h[q] / s); puts(""); }
     TOOK("arms");
     /* the nearest read bit's, from bit to bit: the first guess. What no read bit reaches is left out */
-    X = xm(4 * (size_t)M); uint8_t *had = xm((size_t)M); int32_t *Q = xm(4 * (size_t)M); int64_t e = 0, g = 0, un = 0, far = 0, cu = 0; for (int64_t i = 0; i < M; i++) if (BT[i].read) X[i] = BT[i].w, had[i] = 1, Q[e++] = (int32_t)i; else un++, cu += BT[i].n;
+    X = xm(4 * (size_t)M); uint8_t *had = HAD = xm((size_t)M); int32_t *Q = xm(4 * (size_t)M); int64_t e = 0, g = 0, un = 0, far = 0, cu = 0; for (int64_t i = 0; i < M; i++) if (BT[i].read) X[i] = BT[i].w, had[i] = 1, Q[e++] = (int32_t)i; else un++, cu += BT[i].n;
     while (g < e) { const int32_t i = Q[g++]; for (int64_t j = P[i]; j < P[i + 1]; j++) { const int32_t t = G[j].to; if (!had[t]) had[t] = 1, X[t] = X[i] + G[j].d, Q[e++] = t; } } for (int64_t i = 0; i < M; i++) far += !had[i];
     printf("uw along: %lld bits, %lld of them unread (%lld cells), %lld without any way to a read one, %lld ties; %.1f s\n", (long long)M, (long long)un, (long long)cu, (long long)far, (long long)nt, now() - t0), fflush(stdout);
     IU = xm(4 * (size_t)M), UI = xm(4 * (size_t)un + 4); MU = 0; for (int64_t i = 0; i < M; i++) if (BT[i].read || !had[i]) IU[i] = -1; else IU[i] = (int32_t)MU, UI[MU++] = (int32_t)i;
-    const size_t b4 = 4 * (size_t)M, u4 = 4 * (size_t)MU; const int64_t L = (M + LOT - 1) / LOT, LU = (MU + LOT - 1) / LOT; P2 = xm(8 * (size_t)(MU + 2)); uw_par_for(LU, uu_, nullptr); for (int64_t i = 0; i < MU; i++) P2[i + 1] += P2[i]; G2 = xm(sizeof *G2 * (size_t)P2[MU]); R = xm(u4), Z = xm(u4), D = xm(u4), Y = xm(u4), DG = xm(u4), BB = xm(u4); SA = xm(8 * (size_t)LU + 8), SB = xm(8 * (size_t)LU + 8); TOOK("the unread by themselves");
+    const size_t b4 = 4 * (size_t)M, u4 = 4 * (size_t)MU; const int64_t L = (M + LOT - 1) / LOT, LU = (MU + LOT - 1) / LOT; P2 = xm(8 * (size_t)(MU + 2)); uw_par_for(LU, uu_, nullptr); for (int64_t i = 0; i < MU; i++) P2[i + 1] += P2[i]; G2 = xm(sizeof *G2 * (size_t)P2[MU]); { const int64_t s = (MU + 1023) / 1024 * 1024 + 176; float *b = xm(4 * 6 * (size_t)s); R = b, Z = b + s, D = b + 2 * s, Y = b + 3 * s, DG = b + 4 * s, BB = b + 5 * s; }   /* (in one block, each 704 bytes further into its page: six blocks of their own once lay a round 1 GB apart, and step_ took 8 times as long) */
+    SA = xm(8 * (size_t)LU + 8), SB = xm(8 * (size_t)LU + 8); TOOK("the unread by themselves");
     for (ROUND = 0; ROUND < a->rounds; ROUND++) {
         uw_par_for(LU, weigh_, nullptr); memset(BB, 0, u4); double rz = 0, rz0 = 0; int it = card ? uwgpu_ties(ROUND, MU, (const long long *)P2, G2, DG, R, BB, a->steps, 1e-6, &rz, &rz0) : -1; card = it >= 0;
         if (!card) {   /* the same steps on the processor */
@@ -133,13 +157,13 @@ void uw_along(uwalong *a)
         uw_par_for(LU, add_, nullptr); if (ti) printf("uw along: round %d: %d steps%s, left %.2e of %.2e; %.1f s\n", ROUND, it, card ? " on the card" : "", rz, rz0, now() - t0), fflush(stdout);
     }
     double none; uwgpu_ties(0, 0, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, &none, &none);
-    free(R), free(Z), free(D), free(Y), free(DG), free(BB), free(P2), free(G2), free(UI), free(IU), free(SA), free(SB);
-    { double h[20] = {0}, s = 0; for (int64_t i = 0; i < M; i++) if (!BT[i].read && had[i]) { const float f = X[i] - a->sense * BT[i].th - BT[i].ph; h[((int)floorf((f - floorf(f)) * 20)) % 20] += BT[i].n, s += BT[i].n; } printf("uw along: unread cells likewise:"); for (int q = 0; q < 20; q++) printf(" %.3f", h[q] / s); puts(""); }
+    free(R), free(P2), free(G2), free(UI), free(IU), free(SA), free(SB);
+    { double h[20] = {0}, s = 0; parts(hist_, a, h, 20); for (int q = 0; q < 20; q++) s += h[q]; printf("uw along: unread cells likewise:"); for (int q = 0; q < 20; q++) printf(" %.3f", h[q] / s); puts(""); }
     /* what may be taken: a bit about which few ties are broken, whose place in its sheet fits, and that hangs together with read cells over ties that hold */
     OK = xm((size_t)M); VAL = X; float *g1 = xm(b4), *b1 = xm(b4), *g2 = xm(b4), *b2 = xm(b4); GO[0] = g1, GO[1] = b1, GO[2] = g2, GO[3] = b2; uw_par_for(L, torn_, nullptr); for (int k = 0; k < 6; k++) { uw_par_for(L, round_, nullptr); float *s = GO[0]; GO[0] = GO[2], GO[2] = s, s = GO[1], GO[1] = GO[3], GO[3] = s; }
-    double c[6] = {0}; for (int64_t i = 0; i < M; i++) if (!BT[i].read) { const float w = BT[i].n; int q = 0; if (!had[i]) q = 1; else if (GO[1][i] > .15f * (GO[0][i] + GO[1][i])) q = 2; else if (BT[i].has && fabsf(wrap(X[i] - a->sense * BT[i].th - BT[i].ph)) > FIT) q = 3; OK[i] = !q; c[q] += w; }
+    double c[6] = {0}; parts(pick_, nullptr, c, 6);
     memset(had, 0, (size_t)M); e = g = 0; for (int64_t i = 0; i < M; i++) if (BT[i].read) had[i] = 1, Q[e++] = (int32_t)i; while (g < e) { const int32_t i = Q[g++]; for (int64_t j = P[i]; j < P[i + 1]; j++) { const arm *q = G + j; if (had[q->to] || !OK[q->to] || fabsf(X[q->to] - X[i] - q->d) > CUT) continue; had[q->to] = 1, Q[e++] = q->to; } } for (int64_t i = 0; i < M; i++) if (!BT[i].read && OK[i] && !had[i]) OK[i] = 0, c[0] -= BT[i].n, c[4] += BT[i].n;
     { const double s = 1 / ((double)cu + 1e-9); printf("uw along: of the unread papyrus' cells %.4f taken; %.4f no read cell reaches, %.4f in torn ground, %.4f do not fit their place in the sheet, %.4f hang on nothing that holds; %.1f s\n", c[0] * s, c[1] * s, c[2] * s, c[3] * s, c[4] * s, now() - t0); } free(g1), free(b1), free(g2), free(b2);
-    int64_t *cnt = xm(8 * (size_t)N[0]), n = 0; uw_par_for(N[0], put_, cnt); for (int64_t z = 0; z < N[0]; z++) n += cnt[z]; printf("uw along: %lld cells by their sheet; %.1f s\n", (long long)n, now() - t0), fflush(stdout);
+    int64_t *cnt = xm(8 * (size_t)NR), n = 0; uw_par_for(NR, put_, cnt); for (int64_t z = 0; z < NR; z++) n += cnt[z]; printf("uw along: %lld cells by their sheet; %.1f s\n", (long long)n, now() - t0), fflush(stdout);
     free(cnt), free(OK), free(X), free(had), free(Q), free(G), free(P), free(BT), free(FIRST), free(CNT), free(NEED), free(BZ), free(BN), free(TE);
 }
