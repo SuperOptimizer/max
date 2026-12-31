@@ -253,7 +253,7 @@ static void pf(int64_t n, int64_t work, void (*fn)(int64_t, void *), void *arg)
 }
 /* ---- multigrid ---- */
 typedef struct { int64_t n[3], m; float *w[3], *u, *di, *x, *b, *r; } lev;
-static lev G[12];
+static lev G[12]; static bool WSAME;   /* the links' weights stand since the solve before, and are neither made nor sent anew */
 static int NG, PER;   /* PER: axis 1 closes on itself (uw polar) */
 typedef struct { lev *l; const float *x; float *y; const float *b; float om; _Atomic int64_t dummy; double *s; } vjob;
 /* y = b - A x (b null: A x) on slice z */
@@ -316,11 +316,11 @@ static void coarse_z(int64_t z, void *v)   /* the next level's weights: what cro
 {
     lev *f = v, *c = f + 1;
     const int64_t P = c->n[1] * c->n[2];
-    for (int k = 0; k < 3; k++) memset(c->w[k] + z * P, 0, sizeof(float) * (size_t)P);
+    if (!WSAME) for (int k = 0; k < 3; k++) memset(c->w[k] + z * P, 0, sizeof(float) * (size_t)P);
     memset(c->u + z * P, 0, sizeof(float) * (size_t)P);
     for (int64_t q = 2 * z; q < 2 * z + 2 && q < f->n[0]; q++) for (int64_t y = 0; y < f->n[1]; y++) for (int64_t x = 0; x < f->n[2]; x++) {
         const int64_t i = (q * f->n[1] + y) * f->n[2] + x, o = (z * c->n[1] + y / 2) * c->n[2] + x / 2;
-        c->u[o] += f->u[i];
+        c->u[o] += f->u[i]; if (WSAME) continue;
         if (q & 1) c->w[0][o] += .5f * f->w[0][i];
         if (y & 1) c->w[1][o] += .5f * f->w[1][i];
         if (x & 1) c->w[2][o] += .5f * f->w[2][i];
@@ -998,14 +998,16 @@ static void fturn_z(int64_t z, void *v)   /* the slopes back from the turned fra
 {
     (void)v; for (int64_t y = 0; y < N[1]; y++) for (int64_t x = 0; x < N[2]; x++) { const int64_t b = (z * N[1] + y) * N[2] + x; double e[2]; frame(z, y, x, e); const double r = FG[1][b], t = FG[2][b]; FG[1][b] = (float)(r * e[0] - t * e[1]), FG[2][b] = (float)(r * e[1] + t * e[0]); }
 }
+static uint8_t *MB;   /* blocks within the scroll's mask; null: all. Nothing crosses its edge, nothing is solved outside */
+#define IN(i) (!MB || MB[i])
 static void fsys_z(int64_t z, void *v)   /* v: a slope to carry on, or null: the field itself */
 {
     const float *s = v; const int64_t st[3] = {N[1] * N[2], N[2], 1}; double off = 0, all = 0;
     for (int64_t y = 0; y < N[1]; y++) for (int64_t x = 0; x < N[2]; x++) {
-        const int64_t i = (z * N[1] + y) * N[2] + x, p[3] = {z, y, x}; double r = 0;
+        const int64_t i = (z * N[1] + y) * N[2] + x, p[3] = {z, y, x}; double r = 0; if (!IN(i)) continue;   /* (all is 0 there, from the start) */
         for (int k = 0; k < 3; k++) {
-            G[0].w[k][i] = p[k] + 1 < N[k] ? s ? 1 : LAM : 0;
-            if (!s) { if (p[k] + 1 < N[k]) r -= LAM * .5 * (FG[k][i] + FG[k][i + st[k]]); if (p[k]) r += LAM * .5 * (FG[k][i] + FG[k][i - st[k]]); }
+            const bool up = p[k] + 1 < N[k] && IN(i + st[k]), dn = p[k] && IN(i - st[k]); if (!WSAME) G[0].w[k][i] = up ? s ? 1 : LAM : 0;
+            if (!s) { if (up) r -= LAM * .5 * (FG[k][i] + FG[k][i + st[k]]); if (dn) r += LAM * .5 * (FG[k][i] + FG[k][i - st[k]]); }
         }
         if (s) G[0].u[i] = 4 * FU[i] + 1e-7f, r = 4 * FU[i] * s[i];
         else { const float d = X[i] - FT_[i]; G[0].u[i] = FA[i] > 0 ? FA[i] * (FREE1 ? 1 : rho(d)) : 0; r += (double)G[0].u[i] * FT_[i]; all += FA[i], off += FA[i] * (fabsf(d) > .5f); }
@@ -1014,11 +1016,11 @@ static void fsys_z(int64_t z, void *v)   /* v: a slope to carry on, or null: the
     EC[z] = off, EN[z] = all;
 }
 static double FTOL = 1e-8;
-int uwgpu_solve(int nl, const long long (*n)[3], float *const (*w)[5], float *X, const float *RH, int ncg, double tol, double *left);   /* uwgpu.cu; -1: not on this machine */
+int uwgpu_solve(int nl, const long long (*n)[3], float *const (*w)[5], float *X, const float *RH, int ncg, double tol, double *left, int same);   /* uwgpu.cu; -1: not on this machine */
 static int fsolve(float *R, float *P, float *AP, double *left)
 {
     for (int k = 0; k < NG; k++) { pf(G[k].n[0], G[k].m, diag_z, G + k); if (k + 1 < NG) pf(G[k + 1].n[0], G[k].m, coarse_z, G + k); }
-    { long long n[12][3]; float *w[12][5]; for (int k = 0; k < NG; k++) { for (int a = 0; a < 3; a++) n[k][a] = G[k].n[a], w[k][a] = G[k].w[a]; w[k][3] = G[k].u, w[k][4] = G[k].di; } const int j = uwgpu_solve(NG, (const long long (*)[3])n, (float *const (*)[5])w, X, RH, NCG, FTOL, left); if (j >= 0) return j; }
+    const bool same = WSAME; WSAME = LAM == 1; { long long n[12][3]; float *w[12][5]; for (int k = 0; k < NG; k++) { for (int a = 0; a < 3; a++) n[k][a] = G[k].n[a], w[k][a] = G[k].w[a]; w[k][3] = G[k].u, w[k][4] = G[k].di; } const int j = uwgpu_solve(NG, (const long long (*)[3])n, (float *const (*)[5])w, X, RH, NCG, FTOL, left, same); if (j >= 0) return j; }
     apply(G, X, RH, R, nullptr); double rz = 0, r0 = 0, q = 0; int j = 0;
     for (; j < NCG; j++) {
         memcpy(G[0].b, R, 4 * (size_t)NC), cycle(0), q = dotp(G[0].x, R); if (!j) r0 = q; if (!(q > 0) || q < FTOL * r0) break;
@@ -1148,9 +1150,9 @@ static void fcore(double t0, const double mean[3], double wm)
         l->u = xa(s), l->di = xa(s), l->x = xa(s), l->b = xa(s), l->r = xa(s); if (n[0] <= 4 && n[1] <= 4 && n[2] <= 4) { NG++; break; }
         for (int k = 0; k < 3; k++) n[k] = (n[k] + 1) / 2;
     }
-    double left;
-    for (int k = 0; k < 3; k++) { const float m = (float)(mean[k] / wm); for (int64_t i = 0; i < NC; i++) X[i] = FU[i] > 0 ? FG[k][i] : m; pf(N[0], NC, fsys_z, FG[k]); const int j = fsolve(R, Pp, AP, &left); memcpy(FG[k], X, nb); printf("uw fill: slope %d carried on: %d steps to %.1e; %.1f s\n", k, j, left, now() - t0), fflush(stdout); }
-    pf(N[0], NC, fturn_z, nullptr); { double s = 0, w = 0; for (int64_t i = 0; i < NC; i++) s += FA[i] * FT_[i], w += FA[i]; for (int64_t i = 0; i < NC; i++) X[i] = FA[i] > 0 ? FT_[i] : (float)(s / w); }
+    double left; WSAME = false;
+    for (int k = 0; k < 3; k++) { const float m = (float)(mean[k] / wm); for (int64_t i = 0; i < NC; i++) X[i] = FU[i] > 0 ? FG[k][i] : IN(i) ? m : 0; pf(N[0], NC, fsys_z, FG[k]); const int j = fsolve(R, Pp, AP, &left); memcpy(FG[k], X, nb); printf("uw fill: slope %d carried on: %d steps to %.1e; %.1f s\n", k, j, left, now() - t0), fflush(stdout); }
+    pf(N[0], NC, fturn_z, nullptr); { double s = 0, w = 0; for (int64_t i = 0; i < NC; i++) s += FA[i] * FT_[i], w += FA[i]; for (int64_t i = 0; i < NC; i++) X[i] = FA[i] > 0 ? FT_[i] : IN(i) ? (float)(s / w) : 0; }
     for (int it = 0; it < IT; it++) {
         FREE1 = !it, HRD = it >= IT - HARD, FTOL = it + 1 < IT ? 1e-4 : 1e-8; pf(N[0], NC, fsys_z, nullptr); double o = 0, e = 0; for (int64_t z = 0; z < N[0]; z++) o += EC[z], e += EN[z];
         const int j = fsolve(R, Pp, AP, &left); printf("uw fill: round %d%s: before it %.3f %% of the readings over half a turn away; %d steps to %.1e; %.1f s\n", it, HRD ? " (hard)" : "", 100 * o / e, j, left, now() - t0), fflush(stdout);
@@ -1158,19 +1160,54 @@ static void fcore(double t0, const double mean[3], double wm)
     for (int k = 0; k < NG; k++) { for (int q = 0; q < 3; q++) free(G[k].w[q]); free(G[k].u), free(G[k].di), free(G[k].x), free(G[k].b), free(G[k].r); }
     free(R), free(Pp), free(AP);
 }
+/* the scroll's mask (DIR/mask32: 64 bytes, then a byte a block of 32 voxels, from the scan's first voxel on), asked for at a voxel */
+static uint8_t *MA; static int64_t MH[8];
+void uw_mask(const char *p); void uw_mask(const char *p)
+{
+    FILE *f = fopen(p, "rb"); if (!f || fread(MH, 8, 8, f) != 8) fprintf(stderr, "uw: no mask %s\n", p), exit(1); const size_t n = (size_t)(MH[4] * MH[5] * MH[6]); MA = xa(n); if (fread(MA, 1, n, f) != n) fprintf(stderr, "uw: %s is short\n", p), exit(1); fclose(f);
+}
+static bool inmask(double z, double y, double x) { const int64_t a = (int64_t)floor(z / (double)MH[0]), b = (int64_t)floor(y / (double)MH[0]), c = (int64_t)floor(x / (double)MH[0]); return a >= 0 && a < MH[4] && b >= 0 && b < MH[5] && c >= 0 && c < MH[6] && MA[(a * MH[5] + b) * MH[6] + c]; }
+static void mblock_z(int64_t z, void *v) { (void)v; for (int64_t y = 0; y < N[1]; y++) for (int64_t x = 0; x < N[2]; x++) { const int64_t b = (z * N[1] + y) * N[2] + x; MB[b] = FA[b] > 0 || inmask(FO[0] + FBV * ((double)z + .5), FO[1] + FBV * ((double)y + .5), FO[2] + FBV * ((double)x + .5)); } }
+/* 3 blocks beyond the mask the field runs on as the mean of its neighbours, so that whoever reads it between blocks near the edge finds something */
+static uint8_t *MO; static void medge_z(int64_t z, void *v)
+{
+    float *t = v; const int64_t st[3] = {N[1] * N[2], N[2], 1}; for (int64_t y = 0; y < N[1]; y++) for (int64_t x = 0; x < N[2]; x++) { const int64_t i = (z * N[1] + y) * N[2] + x, p[3] = {z, y, x}; if (MO[i]) continue; float s = 0; int n = 0; for (int k = 0; k < 3; k++) { if (p[k] && MO[i - st[k]]) s += X[i - st[k]], n++; if (p[k] + 1 < N[k] && MO[i + st[k]]) s += X[i + st[k]], n++; } if (n) t[i] = s / (float)n; }
+}
+static void medge(void)
+{
+    if (!MB) return; MO = xa((size_t)NC); memcpy(MO, MB, (size_t)NC); float *t = xa(4 * (size_t)NC); for (int r = 0; r < 3; r++) { for (int64_t i = 0; i < NC; i++) t[i] = -1e30f; pf(N[0], NC, medge_z, t); for (int64_t i = 0; i < NC; i++) if (t[i] != -1e30f) X[i] = t[i], MO[i] = 1; } free(t), free(MO);
+}
+/* uw loop's coarse field, in memory: BK as uw pair sums it (six doubles a block); the field, good until the next call */
+static void bfill_z(int64_t z, void *v)
+{
+    const double *BK = v; const float full = (float)(FBV * FBV) / 64.f * (float)FBV / 14.f;
+    for (int64_t i = z * N[1] * N[2]; i < (z + 1) * N[1] * N[2]; i++) { const double *B = BK + 6 * i; if (!(B[0] > .25)) { if (FA[i] != 0) FA[i] = FU[i] = FT_[i] = 0; for (int k = 0; k < 3; k++) if (FG[k][i] != 0) FG[k][i] = 0; continue; } const double m = B[1] / B[0]; const float s = (float)sqrt(fmax(B[2] / B[0] - m * m, 0)), w = fminf((float)B[0] / full, 1); FT_[i] = (float)m, FA[i] = w / (1 + 16 * s * s), FU[i] = w * .5f; for (int k = 0; k < 3; k++) FG[k][i] = (float)(FBV * B[3 + k] / B[0]); }
+}
+const float *uw_coarse_mem(const char *um, int bv, const int64_t bo[3], const int64_t bn[3], double *BK, float smooth); const float *uw_coarse_mem(const char *um, int bv, const int64_t bo[3], const int64_t bn[3], double *BK, float smooth)
+{
+    const double t0 = now(); IT = 6, HARD = 2, NCG = 40, LAM = smooth;
+    if (!FT_) {
+        FILE *f = fopen(um, "r"); if (!f) fprintf(stderr, "uw loop: no %s\n", um), exit(1); UM = xa(24 * 100000); while (NU < 100000 && fscanf(f, "%lf %lf %lf", UM[NU], UM[NU] + 1, UM[NU] + 2) == 3) NU++; fclose(f);
+        FBV = bv; for (int k = 0; k < 3; k++) FO[k] = (double)bo[k], N[k] = bn[k]; NC = N[0] * N[1] * N[2]; const size_t nb = 4 * (size_t)NC; FT_ = xa(nb), FA = xa(nb), FU = xa(nb), X = xa(nb), RH = xa(nb); for (int k = 0; k < 3; k++) FG[k] = xa(nb); SZ = xa(8 * (size_t)N[0]), EC = xa(8 * (size_t)N[0]), EN = xa(8 * (size_t)N[0]);
+    }
+    pf(N[0], NC, bfill_z, BK); if (MA) { if (!MB) MB = xa((size_t)NC); pf(N[0], NC, mblock_z, nullptr); } double mean[3] = {0}, wm = 0; int64_t in = 0, has = 0; for (int64_t i = 0; i < NC; i++) { in += IN(i), has += FA[i] > 0; for (int k = 0; k < 3; k++) mean[k] += (double)FU[i] * FG[k][i]; wm += FU[i]; }
+    fcore(t0, mean, wm); double off[4] = {0}; for (int64_t i = 0; i < NC; i++) if (FA[i] > 0) { const float d = fabsf(X[i] - FT_[i]); off[0] += FA[i], off[1] += FA[i] * (d > .1f), off[2] += FA[i] * (d > .25f), off[3] += FA[i] * (d > .5f); } medge();
+    printf("uw loop: field of %lld blocks, %.4f of them in the scroll, %.4f of those with a reading; the reading over .1 turn away on %.4f, .25 on %.4f, .5 on %.4f; %.1f s\n", (long long)NC, (double)in / (double)NC, (double)has / (double)in, off[1] / off[0], off[2] / off[0], off[3] / off[0], now() - t0), fflush(stdout); return X;
+}
 int cmd_coarse(int argc, char **argv);
 /* uw coarse A.blk OUT --umb FILE [--smooth 1] [--rounds 5] [--hard 2] [--cg 30]: a whole scroll's winding on blocks (uw pair --blocks), holes made whole; OUT.f32 with A's 64 bytes before it: turns at the blocks' middles */
 int cmd_coarse(int argc, char **argv)
 {
     const char *um = nullptr; IT = 6, HARD = 2, NCG = 40;
-    for (int i = 4; i + 1 < argc; i += 2) { const char *k = argv[i], *v = argv[i + 1]; if (!strcmp(k, "--umb")) um = v; else if (!strcmp(k, "--smooth")) LAM = (float)atof(v); else if (!strcmp(k, "--rounds")) IT = atoi(v); else if (!strcmp(k, "--hard")) HARD = atoi(v); else if (!strcmp(k, "--cg")) NCG = atoi(v); else return fprintf(stderr, "uw coarse: what is %s\n", k), 2; }
+    for (int i = 4; i + 1 < argc; i += 2) { const char *k = argv[i], *v = argv[i + 1]; if (!strcmp(k, "--umb")) um = v; else if (!strcmp(k, "--smooth")) LAM = (float)atof(v); else if (!strcmp(k, "--rounds")) IT = atoi(v); else if (!strcmp(k, "--hard")) HARD = atoi(v); else if (!strcmp(k, "--cg")) NCG = atoi(v); else if (!strcmp(k, "--mask")) uw_mask(v); else return fprintf(stderr, "uw coarse: what is %s\n", k), 2; }
     FILE *f; if (argc < 4 || !um || !(f = fopen(um, "r"))) return fprintf(stderr, "usage: uw coarse A.blk OUT --umb FILE ... (uwfield.c)\n"), 2;
     UM = xa(24 * 100000); while (NU < 100000 && fscanf(f, "%lf %lf %lf", UM[NU], UM[NU] + 1, UM[NU] + 2) == 3) NU++; fclose(f); const double t0 = now(); int64_t h[8]; if (!(f = fopen(argv[2], "rb")) || fread(h, 8, 8, f) != 8) return fprintf(stderr, "uw coarse: cannot read %s\n", argv[2]), 1;
     FBV = (int)h[0]; for (int k = 0; k < 3; k++) FO[k] = (double)h[1 + k], N[k] = h[4 + k]; NC = N[0] * N[1] * N[2]; const size_t nb = 4 * (size_t)NC; FT_ = xa(nb), FA = xa(nb), FU = xa(nb), X = xa(nb), RH = xa(nb); for (int k = 0; k < 3; k++) FG[k] = xa(nb); SZ = xa(8 * (size_t)N[0]), EC = xa(8 * (size_t)N[0]), EN = xa(8 * (size_t)N[0]);
     double mean[3] = {0}, wm = 0, torn = 0, all = 0; const float full = (float)(FBV * FBV) / 64.f * (float)FBV / 14.f; float *q = xa(24 * (size_t)N[2]);   /* what a block full of sheets 14 voxels apart holds */
     for (int64_t i = 0; i < NC; i += N[2]) { if (fread(q, 24, (size_t)N[2], f) != (size_t)N[2]) return fprintf(stderr, "uw coarse: %s is short\n", argv[2]), 1; for (int64_t x = 0; x < N[2]; x++) { const float *b = q + 6 * x; if (b[0] <= 0) continue; const int64_t j = i + x; const float w = fminf(b[0] / full, 1), sure = 1 / (1 + 16 * b[2] * b[2]); all += w, torn += w * (b[2] > .5f); FT_[j] = b[1], FA[j] = w * sure, FU[j] = w * .5f; for (int k = 0; k < 3; k++) FG[k][j] = b[3 + k], mean[k] += FU[j] * b[3 + k]; wm += FU[j]; } }
     fclose(f), free(q); printf("uw coarse: %lld x %lld x %lld blocks of %d voxels; in %.4f of the reading a block does not agree with itself (over half a turn)\n", (long long)N[0], (long long)N[1], (long long)N[2], FBV, torn / all), fflush(stdout);
-    fcore(t0, mean, wm); double off[4] = {0}; for (int64_t i = 0; i < NC; i++) if (FA[i] > 0) { const float d = fabsf(X[i] - FT_[i]); off[0] += FA[i], off[1] += FA[i] * (d > .1f), off[2] += FA[i] * (d > .25f), off[3] += FA[i] * (d > .5f); }
+    if (MA) MB = xa((size_t)NC), pf(N[0], NC, mblock_z, nullptr);
+    fcore(t0, mean, wm); double off[4] = {0}; for (int64_t i = 0; i < NC; i++) if (FA[i] > 0) { const float d = fabsf(X[i] - FT_[i]); off[0] += FA[i], off[1] += FA[i] * (d > .1f), off[2] += FA[i] * (d > .25f), off[3] += FA[i] * (d > .5f); } medge();
     char p[900]; snprintf(p, sizeof p, "%s.f32", argv[3]); f = uw_new(p, "wb"); fwrite(h, 8, 8, f); for (int64_t z = 0; z < N[0]; z++) fwrite(X + z * N[1] * N[2], 4, (size_t)(N[1] * N[2]), f); uw_end(f, p);
     printf("uw coarse: %s: the reading over .1 turn away on %.4f, .25 on %.4f, .5 on %.4f; %.1f s in all\n", p, off[1] / off[0], off[2] / off[0], off[3] / off[0], now() - t0); return 0;
 }

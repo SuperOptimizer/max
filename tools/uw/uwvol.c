@@ -337,6 +337,7 @@ static void lay_(int64_t b, void *v)
 static char NF[900]; static int CUT; static const char *SLABS; static int64_t PALL;
 /* the nodes of the window that O and D name, with 16 voxels round it, out of the file, in its order: columns, then rows */
 static snode *ALLN; enum { PB = 1 << 18 };
+int cmd_quick(int argc, char **argv);
 static double sec_(void) { static struct timespec a; static bool on; struct timespec b; clock_gettime(CLOCK_MONOTONIC, &b); if (!on) a = b, on = true; return (double)(b.tv_sec - a.tv_sec) + 1e-9 * (double)(b.tv_nsec - a.tv_nsec); }
 /* uw slab: one process for a slab, what uw pair makes goes on to uw fill and that to uw pack in memory */
 bool uw_hand; int32_t *uw_w; uint8_t *uw_k; int8_t *uw_p; 
@@ -502,13 +503,23 @@ static double qcycle(qlev *L, bool any, const char *say, double tot)
 }
 /* the field's word on every piece: how many turns it stands away from its number */
 static float *CF; static int64_t CH[8]; static _Atomic int32_t (*FV)[18];
-static void fit_(int64_t b, void *v)
+static void fit1(const snode *k)
 {
-    (void)v; for (int64_t i = b * PB; i < (b + 1) * PB && i < PALL; i++) {
-        const snode *k = ALLN + i; int64_t a[3]; double f[3], w = 0; bool in = true; for (int q = 0; q < 3; q++) { const double t = (k->p[q] + .5 - (double)CH[1 + q]) / (double)CH[0] - .5; a[q] = (int64_t)floor(t), f[q] = t - (double)a[q]; in = in && a[q] >= 0 && a[q] + 1 < CH[4 + q]; } if (!in) continue;
+        int64_t a[3]; double f[3], w = 0; bool in = true; for (int q = 0; q < 3; q++) { const double t = (k->p[q] + .5 - (double)CH[1 + q]) / (double)CH[0] - .5; a[q] = (int64_t)floor(t), f[q] = t - (double)a[q]; in = in && a[q] >= 0 && a[q] + 1 < CH[4 + q]; } if (!in) return;
         for (int q = 0; q < 8; q++) w += CF[((a[0] + (q >> 2)) * CH[5] + a[1] + (q >> 1 & 1)) * CH[6] + a[2] + (q & 1)] * (q & 4 ? f[0] : 1 - f[0]) * (q & 2 ? f[1] : 1 - f[1]) * (q & 1 ? f[2] : 1 - f[2]);
         const double d = w - windat(k, k->p); const long n = lrint(d); atomic_fetch_add_explicit(&FV[k->comp][fabs(d - (double)n) > .35 || n < -8 || n > 8 ? 17 : n + 8], 1, memory_order_relaxed);   /* (17: unclear) */
+}
+static void fit_(int64_t b, void *v) { (void)v; for (int64_t i = b * PB; i < (b + 1) * PB && i < PALL; i++) fit1(ALLN + i); }
+/* a link of every piece to the field (node nc, at 0) */
+static void fitsum(int64_t nc, double lam, vedge *A, int64_t *pm, int (*sy)[4])
+{
+    int64_t m = 0, moved = 0, big = 0; double all = 0, at[3] = {0}, un = 0;
+    for (int64_t i = 0; i < nc; i++) {
+        int b = 8, t = 0; for (int k = 0; k < 17; k++) { t += FV[i][k]; if (FV[i][k] > FV[i][b]) b = k; } int o = 0; for (int k = 0; k < 17; k++) if (k != b && FV[i][k] > o) o = FV[i][k];
+        if (sy) sy[i][0] = b - 8, sy[i][1] = FV[i][b], sy[i][2] = o, sy[i][3] = t + FV[i][17]; all += t + FV[i][17], un += FV[i][17]; for (int k = 0; k < 17; k++) at[k == 8 ? 0 : k == 7 || k == 9 ? 1 : 2] += FV[i][k]; if (b != 8) moved++, big += t; if (FV[i][b] > o) A[m++] = (vedge){(int)i, (int)nc, -(PNUM[i] + b - 8), (float)(lam * (FV[i][b] - o))};
     }
+    printf("uw fit: of all nodes the field stands on their own turn on %.4f, a turn away %.4f, more %.4f, between turns %.4f; %lld of %lld pieces (%.4f of the nodes) belong elsewhere by it\n", at[0] / all, at[1] / all, at[2] / all, un / all, (long long)moved, (long long)nc, (double)big / all);
+    *pm = m;
 }
 int cmd_fit(int argc, char **argv);
 /* uw fit NODES NUMBERS FIELD.f32 OUT --umb FILE [--sense -1] [--graph A.g] [--weight .5] */
@@ -518,12 +529,7 @@ int cmd_fit(int argc, char **argv)
     if (argc < 6 || !nu) return fprintf(stderr, "usage: the head of uwvol.c\n"), 2;
     snprintf(NF, sizeof NF, "%s.nodes", argv[2]); FILE *f = fopen(NF, "rb"); int64_t h[4]; if (!f || fread(h, 8, 4, f) != 4) die("cannot read", NF); fclose(f); PALL = h[0]; const int64_t nc = h[1]; size_t s; PNUM = whole(argv[3], "", 0, &s); if ((int64_t)(s / 4) != nc) die("not this strip's numbers:", argv[3]);
     char *c = whole(argv[4], "", 0, &s); memcpy(CH, c, 64); if (s != 64 + 4 * (size_t)(CH[4] * CH[5] * CH[6])) die("not a field:", argv[4]); CF = (float *)(void *)(c + 64); all_(); FV = xm(72 * (size_t)nc); uw_par_for((PALL + PB - 1) / PB, fit_, nullptr);
-    int (*sy)[4] = xm(16 * (size_t)nc); vedge *A = xm(sizeof *A * (size_t)nc); int64_t m = 0, moved = 0, big = 0; double all = 0, at[3] = {0}, un = 0;
-    for (int64_t i = 0; i < nc; i++) {
-        int b = 8, t = 0; for (int k = 0; k < 17; k++) { t += FV[i][k]; if (FV[i][k] > FV[i][b]) b = k; } int o = 0; for (int k = 0; k < 17; k++) if (k != b && FV[i][k] > o) o = FV[i][k];
-        sy[i][0] = b - 8, sy[i][1] = FV[i][b], sy[i][2] = o, sy[i][3] = t + FV[i][17]; all += t + FV[i][17], un += FV[i][17]; for (int k = 0; k < 17; k++) at[k == 8 ? 0 : k == 7 || k == 9 ? 1 : 2] += FV[i][k]; if (b != 8) moved++, big += t; if (FV[i][b] > o) A[m++] = (vedge){(int)i, (int)nc, -(PNUM[i] + b - 8), (float)(lam * (FV[i][b] - o))};
-    }
-    printf("uw fit: of all nodes the field stands on their own turn on %.4f, a turn away %.4f, more %.4f, between turns %.4f; %lld of %lld pieces (%.4f of the nodes) belong elsewhere by it\n", at[0] / all, at[1] / all, at[2] / all, un / all, (long long)moved, (long long)nc, (double)big / all);
+    int (*sy)[4] = xm(16 * (size_t)nc); vedge *A = xm(sizeof *A * (size_t)nc); int64_t m = 0; fitsum(nc, lam, A, &m, sy);
     if (say) f = uw_new(say, "wb"), fwrite(sy, 16, (size_t)nc, f), uw_end(f, say);
     if (gn) {   /* the graph with the field as one more piece, all pieces tied to it: uw quick .. --drop 1 */
         char *g = whole(gn, "", 0, &s); long long n, e; int q = 0; if (sscanf(g, "uwv1 %lld %lld%n", &n, &e, &q) != 2 || n != nc) die("not this strip's graph:", gn);
@@ -535,7 +541,7 @@ int cmd_quick(int argc, char **argv);
 int cmd_quick(int argc, char **argv)
 {
     if (argc < 4) return fprintf(stderr, "usage: the head of uwvol.c\n"), 2;
-    static qlev L[25]; size_t gs; long long n, m; int h = 0; char *g = whole(argv[2], "", 0, &gs); if (sscanf(g, "uwv1 %lld %lld%n", &n, &m, &h) != 2) die("not a graph:", argv[2]);
+    static qlev L[25]; memset(L, 0, sizeof L); size_t gs; long long n, m; int h = 0; char *g = whole(argv[2], "", 0, &gs); if (sscanf(g, "uwv1 %lld %lld%n", &n, &m, &h) != 2) die("not a graph:", argv[2]);
     L[0].n = n, L[0].e = xm(sizeof(vedge) * (size_t)m), L[0].c = xm(4 * (size_t)n); memcpy(L[0].c, g + h + 1, 4 * (size_t)n), memcpy(L[0].e, g + h + 1 + 4 * n, sizeof(vedge) * (size_t)m), free(g);
     for (int64_t i = 0; i < m; i++) if (L[0].e[i].w != 0 && L[0].e[i].a != L[0].e[i].b) L[0].e[L[0].m++] = L[0].e[i];
     double tot = 0; for (int64_t i = 0; i < L[0].m; i++) tot += fabsf(L[0].e[i].w); const double c0 = qcost(L); double best = c0; int *keep = xm(4 * (size_t)n); memcpy(keep, L[0].c, 4 * (size_t)n);
@@ -550,4 +556,43 @@ int cmd_quick(int argc, char **argv)
         printf("uw quick: ties kept back: %lld; right %.4f (by length %.4f), a turn off %.4f, two %.4f, more %.4f\n", (long long)nh, (double)q[0] / (double)nh, ok / w, (double)q[1] / (double)nh, (double)q[2] / (double)nh, (double)q[3] / (double)nh);
     }
     FILE *o = uw_new(argv[3], "wb"); fwrite(keep, 4, (size_t)n, o); uw_end(o, argv[3]); return 0;
+}
+/* uw loop NODES NUMBERS GRAPH OUT --org --dim --umb FILE [--sense -1] [--mask FILE] [--rounds 6] [--weight .1] [--smooth 1]
+   the numbers and the whole scroll's field in turn, until no number changes: the strip's readings on blocks of 16 voxels, the field (uw coarse), what it says of every piece (uw fit), uw quick again. All in one process: OUT.n, OUT.f32 and OUT.rI.n, a round's numbers.
+   From the second round on only what the changed pieces touch is gathered again. --mask: nothing is solved outside the scroll. */
+void uw_mask(const char *p); const float *uw_coarse_mem(const char *um, int bv, const int64_t bo[3], const int64_t bn[3], double *BK, float smooth);
+static float *ZL, *ZH; static int *NOFP;
+static void fits_(int64_t j, void *v)   /* the strip's nodes from the file, a part each */
+{
+    (void)v; int64_t a = PALL * j / SBJ; const int64_t b = PALL * (j + 1) / SBJ; enum { Q = 1 << 15 }; snode *B = xm(sizeof *B * Q); FILE *f = fopen(NF, "rb"); if (!f) die("cannot read", NF); fseeko(f, 32 + a * (int64_t)sizeof(snode), SEEK_SET);
+    for (; a < b; a += Q) { const size_t m = (size_t)(b - a < Q ? b - a : Q); if (fread(B, sizeof *B, m, f) != m) die("short:", NF); for (size_t i = 0; i < m; i++) fit1(B + i); } fclose(f), free(B);
+}
+static void span_(int64_t j, void *v)   /* how high and low a piece reaches, and its nodes; to within the threads' races, so with a margin where it is used */
+{
+    (void)v; int64_t a = PALL * j / SBJ; const int64_t b = PALL * (j + 1) / SBJ; enum { Q = 1 << 15 }; snode *B = xm(sizeof *B * Q); FILE *f = fopen(NF, "rb"); if (!f) die("cannot read", NF); fseeko(f, 32 + a * (int64_t)sizeof(snode), SEEK_SET);
+    for (; a < b; a += Q) { const size_t m = (size_t)(b - a < Q ? b - a : Q); if (fread(B, sizeof *B, m, f) != m) die("short:", NF); for (size_t i = 0; i < m; i++) { const int c = B[i].comp; const float z = B[i].p[0]; atomic_fetch_add_explicit((_Atomic int *)NOFP + c, 1, memory_order_relaxed); if (z < ZL[c] || z > ZH[c]) { pthread_mutex_lock(&BM[c & 255]); if (z < ZL[c]) ZL[c] = z; if (z > ZH[c]) ZH[c] = z; pthread_mutex_unlock(&BM[c & 255]); } } } fclose(f), free(B);
+}
+int cmd_loop(int argc, char **argv);
+int cmd_loop(int argc, char **argv)
+{
+    if (argc < 6) return fprintf(stderr, "usage: the end of uwvol.c\n"), 2; const char *um = nullptr; int rounds = 6; float smooth = 1; double lam = .1; sec_();
+    for (int i = 6; i + 1 < argc; i += 2) { const char *k = argv[i], *w = argv[i + 1]; if (!strcmp(k, "--org")) three(w, O); else if (!strcmp(k, "--dim")) three(w, D); else if (!strcmp(k, "--sense")) SN = atoi(w); else if (!strcmp(k, "--umb")) umb(w), um = w; else if (!strcmp(k, "--mask")) uw_mask(w); else if (!strcmp(k, "--rounds")) rounds = atoi(w); else if (!strcmp(k, "--weight")) lam = atof(w); else if (!strcmp(k, "--smooth")) smooth = strtof(w, nullptr); else die("what is", k); }
+    if (D[0] < 2 || !um) die("--org, --dim and --umb are needed", ""); for (int a = 0; a < 3; a++) D[a] /= 2;
+    snprintf(NF, sizeof NF, "%s.nodes", argv[2]); FILE *f = fopen(NF, "rb"); int64_t h[4]; if (!f || fread(h, 8, 4, f) != 4) die("cannot read", NF); fclose(f); PALL = h[0], PH_ = h[3]; const int64_t nc = h[1], allz = D[0], o0 = O[0]; size_t s; PNUM = whole(argv[3], "", 0, &s); if ((int64_t)(s / 4) != nc) die("not this strip's numbers:", argv[3]);
+    for (int i = 0; i < 256; i++) pthread_mutex_init(BM + i, nullptr); BV = 16, BOXED = true; if (D[0] > 372) D[0] = 372; memcpy(OB, O, sizeof OB), memcpy(DB, D, sizeof DB); CTILE = xm(4 * (size_t)nc + 4); PC_[0] = 0;
+    ZL = xm(4 * (size_t)nc), ZH = xm(4 * (size_t)nc), NOFP = xm(4 * (size_t)nc); for (int64_t i = 0; i < nc; i++) ZL[i] = 1e9f, ZH[i] = -1e9f; uw_par_for(SBJ, span_, nullptr);
+    O[0] = o0 + (allz > 372 ? allz : 0); look(); if (!PK) die("no node of the strip lies in the middle of the box", ""); out_(); O[0] = -1; char p[900], q[900];
+    size_t gs; char *g = whole(argv[4], "", 0, &gs); long long gn, gm; int hd = 0; if (sscanf(g, "uwv1 %lld %lld%n", &gn, &gm, &hd) != 2 || gn != nc) die("not this strip's graph:", argv[4]); hd++; FV = xm(72 * (size_t)nc); bool *hit = nullptr;
+    for (int r = 1; r <= rounds; r++) {
+        const double t0 = sec_(); gather(o0, allz, r == 1 || !hit, hit); CHG = nullptr; const double t1 = sec_(); const float *x = uw_coarse_mem(um, BV, BO, BN, BK, smooth); const double t2 = sec_();
+        CF = (float *)(uintptr_t)x; CH[0] = BV; for (int a = 0; a < 3; a++) CH[1 + a] = BO[a], CH[4 + a] = BN[a]; memset(FV, 0, 72 * (size_t)nc); uw_par_for(SBJ, fits_, nullptr); vedge *A = xm(sizeof *A * (size_t)nc); int64_t m = 0; fitsum(nc, lam, A, &m, nullptr);
+        snprintf(p, sizeof p, "%s.g", argv[5]); f = uw_new(p, "wb"); int32_t zero = 0; fprintf(f, "uwv1 %lld %lld\n", (long long)nc + 1, (long long)(gm + m)); fwrite(PNUM, 4, (size_t)nc, f), fwrite(&zero, 4, 1, f), fwrite(g + hd + 4 * nc, sizeof(vedge), (size_t)gm, f), fwrite(A, sizeof *A, (size_t)m, f), uw_end(f, p); free(A); const double t3 = sec_();
+        snprintf(q, sizeof q, "%s.r%d.n", argv[5], r); char *qa[] = {argv[0], (char *)"quick", p, q, (char *)"--drop", (char *)"1"}; if (cmd_quick(6, qa)) return 1; remove(p);
+        int *was = PNUM; PNUM = whole(q, "", 0, &s); int64_t dv[33] = {0}; for (int64_t i = 0; i < nc; i++) { const int d = PNUM[i] - was[i]; if (abs(d) <= 16) dv[d + 16] += NOFP[i]; } int off = 16; for (int k = 0; k < 33; k++) if (dv[k] > dv[off]) off = k; off -= 16;
+        free(POLD), POLD = was; bool *ch = xm((size_t)nc); int64_t n = 0, nn = 0, big = 0; const int64_t nw = allz <= 372 ? 1 : (allz - 372 + 307) / 308 + 1; free(hit), hit = xm((size_t)nw); for (int64_t i = 0; i < nc; i++) { PNUM[i] -= off; if (PNUM[i] == was[i]) continue; ch[i] = true, n++, nn += NOFP[i], big += NOFP[i] > 1000; for (int64_t k = 0; k < nw; k++) if (ZH[i] >= (float)(o0 + 616 * k - 80) && ZL[i] <= (float)(o0 + 616 * k + 744 + 80)) hit[k] = true; }
+        f = uw_new(q, "wb"); fwrite(PNUM, 4, (size_t)nc, f), uw_end(f, q); int64_t hw = 0; for (int64_t k = 0; k < nw; k++) hw += hit[k]; if (hw * 2 > nw && !getenv("UW_CHANGES")) free(hit), hit = nullptr;   /* (UW_CHANGES: the changes alone all the same, for the test) */
+        printf("uw loop: round %d: pieces changed %lld, nodes %lld, over 1000 nodes %lld; gathered %.1f s, field %.1f s, its word %.1f s, numbers %.1f s; %.1f s in all\n", r, (long long)n, (long long)nn, (long long)big, t1 - t0, t2 - t1, t3 - t2, sec_() - t3, sec_() - t0), fflush(stdout);
+        if (hit) CHG = ch; else free(ch); if (!n || r == rounds) { snprintf(p, sizeof p, "%s.f32", argv[5]); f = uw_new(p, "wb"); fwrite(CH, 8, 8, f); for (int64_t z = 0; z < BN[0]; z++) fwrite(x + z * BN[1] * BN[2], 4, (size_t)(BN[1] * BN[2]), f); uw_end(f, p); break; }
+    }
+    snprintf(p, sizeof p, "%s.n", argv[5]); f = uw_new(p, "wb"); fwrite(PNUM, 4, (size_t)nc, f), uw_end(f, p); return 0;
 }
