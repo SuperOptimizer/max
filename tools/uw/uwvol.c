@@ -363,6 +363,8 @@ static void all_(void)   /* all of the strip's nodes, for uw fit */
     FILE *f = fopen(NF, "rb"); if (!f) die("cannot read", NF); fseeko(f, 32, SEEK_SET); ALLN = xm(sizeof *ALLN * (size_t)PALL);
     for (int64_t i = 0; i < PALL; i += PB) { const size_t n = (size_t)(PALL - i < PB ? PALL - i : PB); if (fread(ALLN + i, sizeof *ALLN, n, f) != n) die("short:", NF); } fclose(f);
 }
+static int64_t OCAP;   /* the cells OWN_ has room for: from window to window it is wiped side by side, not given back (12 GB of pages took a second to give back) */
+static void wipe_(int64_t z, void *v) { (void)v; memset(OWN_ + z * D[1] * D[2], 0, 4 * (size_t)(D[1] * D[2])); }
 static bool BOXED; static int64_t OB[3], DB[3];   /* many windows: each has the box of its own nodes, on the same cubes of 256 voxels as the whole */
 static void pick(void)
 {
@@ -376,7 +378,7 @@ static void box_(void)
 {
     float lo[3] = {0, 1e9f, 1e9f}, hi[3] = {0, -1e9f, -1e9f}; for (int64_t i = 0; i < PK; i++) for (int a = 1; a < 3; a++) { const float x = PN[i].p[a]; if (x < lo[a]) lo[a] = x; if (x > hi[a]) hi[a] = x; }
     for (int a = 1; a < 3; a++) { int64_t l = PK ? (int64_t)floorf((lo[a] - 16 - (float)OB[a]) / CUBE) * CUBE : 0, h = PK ? (int64_t)ceilf((hi[a] + 16 - (float)OB[a]) / CUBE) * CUBE : 2; if (l < 0) l = 0; if (h > 2 * DB[a]) h = 2 * DB[a]; O[a] = OB[a] + l, D[a] = (h - l) / 2; }
-    free(OWN_), OWN_ = xm(4 * (size_t)(D[0] * D[1] * D[2]));
+    const int64_t m = D[0] * D[1] * D[2]; if (OWN_ && m <= OCAP) uw_par_for(D[0], wipe_, nullptr); else free(OWN_), OWN_ = xm(4 * (size_t)m), OCAP = m;
 }
 static void look(void) { pick(); if (BOXED) box_(); }
 static void out_(void)
@@ -396,7 +398,7 @@ static void gather(int64_t o0, int64_t allz, int first, const bool *hit)
         }
         if (z + 372 >= allz) break;
     }
-    if (BOXED) free(OWN_), OWN_ = nullptr;
+    if (BOXED) free(OWN_), OWN_ = nullptr, OCAP = 0;
 }
 int cmd_pair(int argc, char **argv);
 int cmd_pair(int argc, char **argv)
