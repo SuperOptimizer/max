@@ -1,6 +1,7 @@
 /* uw unvote DIR VOTES --dim NZ,NY,NX
    a published slab (representations/predictions/windings/.../slabNN: *.zst) unpacked: VOTES.g, .lab.u8, .labt, .pap and .phi.i8, whose steps along x are added up.
-   uw strip MAP UMB VOTES OUT --org Z,Y,X --dim NZ,NY,NX [--sense -1] [--leave BOXES.tsv]
+   uw strip MAP UMB VOTES OUT --org Z,Y,X --dim NZ,NY,NX [--sense -1] [--leave BOXES.tsv] [--followed 1]
+   --followed 1: nothing hangs together through ground that is only drawn (grade 1): a bridge over a crack can lead from a sheet to its neighbour
    the whole turns of an unwrapped strip (MAP: unroll.map, tools/strips.py; UMB: lines z y x, voxels) given to the patches of a slab kept with uw vote (VOTES.g, .lab.u8, .labt, .phi.i8): OUT.g, for
    uw solve OUT.g OUT.n, whose numbers uw paint takes.
    A node of the strip has the number SENSE (A - a) / 2 pi: A its angle about the centre line carried on between neighbours that lie side by side, a the angle itself (-pi .. pi): the vote's own numbers, cut behind the centre line.
@@ -109,8 +110,8 @@ int cmd_strip(int argc, char **argv);
 int cmd_strip(int argc, char **argv)
 {
     if (argc < 6) return fprintf(stderr, "usage: the head of uwvol.c\n"), 2;
-    double (*L)[6] = nullptr; int nl = 0;
-    for (int i = 6; i + 1 < argc; i += 2) if (!strcmp(argv[i], "--org")) three(argv[i + 1], O); else if (!strcmp(argv[i], "--dim")) three(argv[i + 1], D); else if (!strcmp(argv[i], "--sense")) SN = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--leave")) {
+    double (*L)[6] = nullptr; int nl = 0; bool onlyf = false; int64_t bridged = 0;
+    for (int i = 6; i + 1 < argc; i += 2) if (!strcmp(argv[i], "--org")) three(argv[i + 1], O); else if (!strcmp(argv[i], "--dim")) three(argv[i + 1], D); else if (!strcmp(argv[i], "--sense")) SN = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--followed")) onlyf = atoi(argv[i + 1]) != 0; else if (!strcmp(argv[i], "--leave")) {
         FILE *f = fopen(argv[i + 1], "r"); char s[1000]; L = xm(48 * 10000); if (!f || !fgets(s, sizeof s, f)) die("cannot read", argv[i + 1]);
         while (nl < 10000 && fgets(s, sizeof s, f)) nl += sscanf(s, "%*s %*s %*s %lf %lf %lf %lf %lf %lf", L[nl], L[nl] + 1, L[nl] + 2, L[nl] + 3, L[nl] + 4, L[nl] + 5) == 6;
         fclose(f);
@@ -126,7 +127,7 @@ int cmd_strip(int argc, char **argv)
     /* pieces of strip: neighbours under NEAR voxels apart lie on one sheet, so the angle runs on between them; MM: whole turns of a node against its piece's first */
     enum { NEAR = 16, TILE = 64 }; typedef struct { int a, b, k; } step; step *J = nullptr; int64_t nj = 0, cj = 0;
     const int64_t NN_ = H * W; if (NN_ > INT32_MAX) die("a strip of over 2^31 nodes", "");
-    PA = xm(4 * (size_t)NN_), MM = xm(4 * (size_t)NN_); float *th = xm(4 * (size_t)H), *lt = xm(4 * (size_t)H); double (*pt)[3] = xm(24 * (size_t)H), (*lp)[3] = xm(24 * (size_t)H); bool *ok = xm((size_t)H), *was = xm((size_t)H);
+    PA = xm(4 * (size_t)NN_), MM = xm(4 * (size_t)NN_); float *th = xm(4 * (size_t)H), *lt = xm(4 * (size_t)H); double (*pt)[3] = xm(24 * (size_t)H), (*lp)[3] = xm(24 * (size_t)H); bool *ok = xm((size_t)H), *was = xm((size_t)H), *fol = xm((size_t)H), *wfol = xm((size_t)H);   /* there; followed: in this column and the one before */
     enum { KB = 1 << 20 }; snode *K = alone ? xm(sizeof *K * KB) : nullptr; int64_t nk = 0; char np[900]; snprintf(np, sizeof np, "%s.nodes", argv[5]); FILE *no = alone ? fopen(np, "wb+") : nullptr; if (alone && !no) die("cannot write", np); if (alone) fwrite((int64_t[4]){0}, 8, 4, no); typedef struct { int n, t; int16_t m; uint8_t w; } said; said *S = nullptr; int64_t ns = 0, cs = 0, in = 0, none = 0, nodes = 0, odd = 0, cutn = 0; int32_t *row = xm((size_t)(H * 12));
     for (int64_t i = 0; i < NN_; i++) PA[i] = (int)i;
     for (int b = 0; b < nb; b++) {
@@ -135,13 +136,15 @@ int cmd_strip(int argc, char **argv)
             uint32_t up[3] = {0}; const int64_t cc = b * B + c;
             for (int64_t i = 0; i < H; i++) {
                 for (int d = 0; d < 3; d++) { const int64_t j = (i * w + c) * 3 + d; up[d] += (uint32_t)r[j] | (uint32_t)r[n + j] << 8 | (uint32_t)r[2 * n + j] << 16 | (uint32_t)r[3 * n + j] << 24; row[3 * i + d] = (int32_t)((uint32_t)row[3 * i + d] + up[d]); }
-                if (!(ok[i] = row[3 * i] || row[3 * i + 1] || row[3 * i + 2])) continue;
+                fol[i] = false; if (!(ok[i] = row[3 * i] || row[3 * i + 1] || row[3 * i + 2])) continue;
+                const int g = G[i * W + cc]; fol[i] = g >= 2 && !T2[i * W + cc];
                 for (int d = 0; d < 3; d++) pt[i][d] = 2. * row[3 * i + d] / sc - .5;
                 double y, x; mid(pt[i][0], &y, &x); th[i] = (float)atan2(pt[i][1] - y, pt[i][2] - x); nodes++; const int me = (int)(cc * H + i);
                 #define TIE(JOIN, pp, tt, o) do { const double e0 = pt[i][0] - (pp)[0], e1 = pt[i][1] - (pp)[1], e2 = pt[i][2] - (pp)[2]; if (e0 * e0 + e1 * e1 + e2 * e2 < NEAR * NEAR) { const int k = (int)lrintf(((tt) - th[i]) / (float)(2 * M_PI)); if (JOIN) { if (nj == cj) { cj = cj ? 2 * cj : 1 << 20; if (!(J = realloc(J, sizeof *J * (size_t)cj))) die("no memory", ""); } J[nj++] = (step){o, me, k}; } else odd += tie(o, me, k); } else cutn++; } while (0)
-                if (was[i]) TIE(cc % TILE == 0, lp[i], lt[i], me - (int)H);
-                if (i && ok[i - 1]) TIE(i % TILE == 0, pt[i - 1], th[i - 1], me - 1);
-                const int g = G[i * W + cc]; if (g < 2 || T2[i * W + cc]) continue;
+                if (was[i] && !(fol[i] && wfol[i])) bridged++; if (i && ok[i - 1] && !(fol[i] && fol[i - 1])) bridged++;
+                if (was[i] && (!onlyf || (fol[i] && wfol[i]))) TIE(cc % TILE == 0, lp[i], lt[i], me - (int)H);
+                if (i && ok[i - 1] && (!onlyf || (fol[i] && fol[i - 1]))) TIE(i % TILE == 0, pt[i - 1], th[i - 1], me - 1);
+                if (!fol[i]) continue;
                 int64_t v[3]; bool here = true; for (int d = 0; d < 3; d++) v[d] = (int64_t)floor((pt[i][d] + .5 - (double)O[d]) / 2), here = here && v[d] >= 0 && v[d] < D[d];
                 for (int l = 0; l < nl && here; l++) here = !(pt[i][0] >= L[l][0] && pt[i][0] < L[l][1] && pt[i][1] >= L[l][2] && pt[i][1] < L[l][3] && pt[i][2] >= L[l][4] && pt[i][2] < L[l][5]);
                 if (!here) continue;
@@ -150,7 +153,7 @@ int cmd_strip(int argc, char **argv)
                 if (ns == cs) { cs = cs ? 2 * cs : 1 << 22; if (!(S = realloc(S, sizeof *S * (size_t)cs))) die("no memory", ""); }
                 S[ns++] = (said){me, t, 0, (uint8_t)(we * 60)};
             }
-            void *h = lp; lp = pt, pt = h, h = lt, lt = th, th = h, h = was, was = ok, ok = h;
+            void *h = lp; lp = pt, pt = h, h = lt, lt = th, th = h, h = was, was = ok, ok = h, h = wfol, wfol = fol, fol = h;
         }
         free(r);
     }
@@ -165,7 +168,7 @@ int cmd_strip(int argc, char **argv)
         vedge *E = xm(sizeof *E * (size_t)(nj + 1)); int64_t ne = 0, m = 0; for (int64_t i = 0; i < nj; i++) { const int a = top(J[i].a), b = top(J[i].b); if (a != b && id[a] && id[b]) E[ne++] = (vedge){id[a] - 1, id[b] - 1, SN * (MM[J[i].a] + J[i].k - MM[J[i].b]), 1}; }
         qsort(E, (size_t)ne, sizeof *E, cmpe); for (int64_t i = 0; i < ne; i++) if (m && E[m - 1].a == E[i].a && E[m - 1].b == E[i].b && E[m - 1].k == E[i].k) E[m - 1].w += E[i].w; else E[m++] = E[i];
         const int64_t h4[4] = {nk, nc, m, H}; fseeko(no, 32 + nk * (int64_t)sizeof *K, SEEK_SET); fwrite(E, sizeof *E, (size_t)m, no); fseeko(no, 0, SEEK_SET); fwrite(h4, 8, 4, no); if (fclose(no)) die("disk full?", np);
-        printf("strip alone: %lld x %lld nodes; ties that do not close %.6f a node; in the slab %lld nodes in %d pieces, %lld ties between pieces: %s\n", (long long)H, (long long)W, (double)odd / (double)nodes, (long long)nk, nc, (long long)m, np); return 0;
+        printf("strip: pairs of neighbours of which one or both are drawn, not followed: %.4f a node%s\n", (double)bridged / (double)nodes, onlyf ? ", none of them a tie" : ""); printf("strip alone: %lld x %lld nodes; ties that do not close %.6f a node; in the slab %lld nodes in %d pieces, %lld ties between pieces: %s\n", (long long)H, (long long)W, (double)odd / (double)nodes, (long long)nk, nc, (long long)m, np); return 0;
     }
     /* the pieces that speak here, as nodes after the vote's */
     int *id = xm(4 * (size_t)NN_), nc = 0; int64_t *size = nullptr; vedge *E = xm(sizeof *E * (size_t)(ns + nj)); size_t gs; char *g = whole(argv[4], ".g", 0, &gs); long long gn, gl2; int k = 0; if (sscanf(g, "uwv1 %lld %lld%n", &gn, &gl2, &k) != 2) die("not a graph:", argv[4]);
