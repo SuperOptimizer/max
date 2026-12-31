@@ -95,9 +95,19 @@ static int cmp(const char *dir, const char *nm, const float *a, int64_t n, doubl
     printf("  %-20s max |d| %.3e (max |ref| %.3e)  rel rms %.3e %s\n", nm, md, mr, rel, rel < lim ? "ok" : "FAIL");
     return !(rel < lim);
 }
+/* v3's attention adds its products up in f16, not f32: a tile in 5 % less time, no further from full precision (docs/unroll.md; --sums tells how far its sums stay from f16's end).
+   Not v4's, whose sums nobody has looked at. NWC_ATTN_F16 set by hand holds */
+static void attn16(int v4)
+{
+    static int ours;
+    if (getenv("NWC_ATTN_F16") && !ours) return;
+    if (v4 || !strcmp(getenv("NWC_PREC"), "f32")) unsetenv("NWC_ATTN_F16"), ours = 0;
+    else setenv("NWC_ATTN_F16", "1", 1), ours = 1;
+}
 static int cmd_ref(int argc, char **argv)
 {
     if (argc < 4) return fprintf(stderr, "usage: wsm ref CKPT DIR\n"), 2;
+    attn16(0);
     char p[1100];
     snprintf(p, sizeof p, "%s/ct.u8", argv[3]);
     FILE *f = fopen(p, "rb");
@@ -428,6 +438,7 @@ static int cmd_tiles(int argc, char **argv)
             }
         } else die("option", a);
     }
+    attn16(wide != nullptr);
     if (!r.P) r.P = r.S;
     r.Q = r.P / 2;
     const int64_t S = r.S, P = r.P, st = P - ov, H = r.H = S / 2, S3 = S * S * S, H3 = H * H * H;
@@ -763,6 +774,7 @@ static int cmd_cubes(int argc, char **argv)
     enum { S = 192, S3 = S * S * S, H3 = S3 / 8, C3 = S3 / 64 };
     const int n = atoi(argv[4]), v4 = argc > 6 && !strcmp(argv[5], "--v4") && atoi(argv[6]);
     static const char *NM[5] = {"ct.u8", "ctx.u8", "ph.f32", "bd.f32", "co.f32"};
+    attn16(v4);
     FILE *f[5] = {nullptr};
     char p[1100];
     for (int k = 0; k < (v4 ? 5 : 4); k++) {
