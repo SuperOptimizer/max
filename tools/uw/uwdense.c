@@ -1,11 +1,11 @@
 /* uw pack SLAB OUT.wv --org Z,Y,X --dim NZ,NY,NX [--tail FILE] [--last 1]
    a dense slab (uw fill's SLAB.w.i32, SLAB.k.u8) added to the winding volume of a whole scroll. --tail: the last planes of the slab before, kept there between the calls; where two slabs share planes the one goes over into the other, evenly:
-   both rise outwards, so what lies between does. All slabs need the same Y, X, NY, NX and come in order. How far two slabs were apart is said. OUT.wv.d/zZZZZZ: a file a layer of 64 planes.
+   both rise outwards, so what lies between does. The slabs come in order; their boxes may differ in y and x by whole chunks (128 voxels). How far two slabs were apart is said. OUT.wv.d/zZZZZZ: a file a layer of 64 planes.
    uw slab: a slab from the strip to here in one go (at the end of this file).
    uw unpack OUT.wv OUT --org Z,Y,X --dim NZ,NY,NX: a window of it again, OUT.w.i32 and OUT.k.u8 as uw fill's.
    uw at OUT.wv POINTS OUT: the winding at points (float32 z, y, x in voxels): 8 bytes a point: float32 winding (the cell's own; nan: outside), uint8 kind, 3 empty.
    A layer: 8 int64 (first plane, planes, NY, NX, chunk side 64, 256 steps a turn, first voxel y, x), the chunks' ends (int64 each), then the chunks: zstd over [the first value, int32; values less their neighbours' (z, y, x, one after the other), int16, low bytes and
-   then high bytes; kinds, uint8]. Values: winding x 256, cells of 2 voxels. Kinds: 1 read from the strip, 4 by v3's phase, 2 filled, 3 read but overruled; +16 eased, +32 falls outwards, +64 flat. */
+   then high bytes; kinds, uint8]. Values: winding x 256, cells of 2 voxels. Kinds: 1 read from the strip, 4 by v3's phase, 2 filled, 3 read but overruled, 5 outside the scroll (no winding: INT32_MIN, nan); +16 eased, +32 falls outwards, +64 flat. A chunk wholly outside has no bytes; each layer has the box of its own slab. */
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -31,6 +31,8 @@ static void chunk_(int64_t c, void *v)
     for (int64_t z = 0; z < S; z++) for (int64_t y = 0; y < S; y++) for (int64_t x = 0; x < S; x++) {   /* (over the rim the last value again) */
         const int64_t zz = z < nz ? z : nz - 1, i = (y0 + y < D[1] ? y0 + y : D[1] - 1) * D[2] + (x0 + x < D[2] ? x0 + x : D[2] - 1), o = (z * S + y) * S + x; a[o] = q8(W[zz][i]), b[4 + 2 * M + (size_t)o] = K[zz][i];
     }
+    int64_t fi = 0; while (fi < (int64_t)M && b[4 + 2 * M + (size_t)fi] == 5) fi++; if (fi == (int64_t)M) { Z[c] = nullptr, ZN[c] = 0; return; }
+    if (b[4 + 2 * M] == 5) a[0] = a[fi]; for (int64_t o = 1; o < (int64_t)M; o++) if (b[4 + 2 * M + (size_t)o] == 5) a[o] = o % S ? a[o - 1] : o / S % S ? a[o - S] : a[o - S * S];   /* outside: the neighbour's, which costs nothing */
     memcpy(b, a, 4);
     for (int64_t o = S * S * S - 1; o >= 0; o--) { const int64_t x = o % S, y = o / S % S; const int32_t e = x ? a[o - 1] : y ? a[o - S] : o ? a[o - S * S] : a[0]; const int32_t d = a[o] - e; if (d > 32767 || d < -32768) die("a jump of over 128 turns between neighbours", ""); b[4 + o] = (uint8_t)d, b[4 + (int64_t)M + o] = (uint8_t)((uint32_t)d >> 8); }
     const size_t cap = ZSTD_compressBound(3 * M + 4); Z[c] = xm(cap); ZN[c] = ZSTD_compressCCtx(zc, Z[c], cap, b, 3 * M + 4, 3); if (ZSTD_isError(ZN[c])) die("zstd:", ZSTD_getErrorName(ZN[c]));
@@ -40,12 +42,33 @@ static int64_t layer(int64_t plane, int64_t nz)
     Z = xm(sizeof *Z * (size_t)NC), ZN = xm(sizeof *ZN * (size_t)NC); uw_par_for(NC, chunk_, &nz); char p[900]; snprintf(p, sizeof p, "%s.d/z%05lld", DIRN, (long long)plane);
     FILE *f = uw_new(p, "wb"); const int64_t h[8] = {plane, nz, D[1], D[2], S, 256, O[1], O[2]}; fwrite(h, 8, 8, f); int64_t e = 0; for (int64_t c = 0; c < NC; c++) e += (int64_t)ZN[c], fwrite(&e, 8, 1, f); for (int64_t c = 0; c < NC; c++) fwrite(Z[c], 1, ZN[c], f), free(Z[c]); uw_end(f, p); free(Z), free(ZN); return e;
 }
-typedef int64_t eight[8]; static eight *BL; static int64_t BLs; static const int32_t *BLw; static const uint8_t *BLk;
+typedef int64_t eight[16]; static eight *BL; static int64_t BLs; static const int32_t *BLw; static const uint8_t *BLk;
+extern uint8_t *uw_pap; extern int64_t uw_papo[3], uw_papn[3]; void uw_papyrus(const char *dir, const int64_t o[3]);
+static inline bool onpap(int64_t z, int64_t y, int64_t x) { y -= uw_papo[1], x -= uw_papo[2]; if (z < 0 || z >= uw_papn[0] || y < 0 || y >= uw_papn[1] || x < 0 || x >= uw_papn[2]) return false; return uw_pap[(z * uw_papn[1] + y) * ((uw_papn[2] + 7) / 8) + (x >> 3)] >> (7 - (x & 7)) & 1; }
 static void blend_(int64_t z, void *v)   /* a shared plane: from the slab before over into this one */
 {
-    (void)v; const int64_t P = D[1] * D[2]; int32_t *w = W[z]; uint8_t *k = K[z]; const int32_t *a = BLw + z * P; const uint8_t *b = BLk + z * P; int64_t m[8] = {0}; const double u = ((double)z + .5) / (double)BLs;
-    for (int64_t i = 0; i < P; i++) { const int64_t d = llabs((int64_t)w[i] - a[i]); const int r = (k[i] & 15) == 2 || (b[i] & 15) == 2 ? 4 : 0; m[r]++, m[r + 1] += d > 6554, m[r + 2] += d > 16384, m[r + 3] += d > 32768; w[i] = (int32_t)llrint(a[i] + u * ((double)w[i] - a[i])); if (!(u > .5)) k[i] = b[i]; }
+    (void)v; const int64_t P = D[1] * D[2]; int32_t *w = W[z]; uint8_t *k = K[z]; const int32_t *a = BLw + z * P; const uint8_t *b = BLk + z * P; int64_t m[16] = {0}; const double u = ((double)z + .5) / (double)BLs;
+    for (int64_t i = 0; i < P; i++) {
+        const int p = k[i] & 15, q = b[i] & 15; if (q == 5) { if (p == 7) k[i] = 2; continue; } if (p == 5) { w[i] = a[i], k[i] = b[i]; continue; }
+        const int64_t d = llabs((int64_t)w[i] - a[i]); const int r = (p == 2 || p == 7 || q == 2 ? 4 : 0) + (uw_pap && onpap(z, i / D[2], i % D[2]) ? 0 : 8); m[r]++, m[r + 1] += d > 6554, m[r + 2] += d > 16384, m[r + 3] += d > 32768; w[i] = (int32_t)llrint(a[i] + u * ((double)w[i] - a[i])); if (!(u > .5)) k[i] = b[i]; else if (p == 7) k[i] = 2;
+    }
     memcpy(BL[z], m, sizeof m);
+}
+static _Atomic int64_t KP[2][8];   /* on papyrus and in the scroll at all: cells of each kind; 0: falls, 6: all */
+static void kinds_(int64_t z, void *v)
+{
+    (void)v; int64_t n[2][8] = {0}; const uint8_t *k = K[z]; for (int64_t y = 0; y < D[1]; y++) for (int64_t x = 0; x < D[2]; x++) { const int q = k[y * D[2] + x], p = q & 15; const bool on = uw_pap && onpap(z, y, x); if (p == 5 && !on) continue; for (int a = !on; a < 2; a++) n[a][p]++, n[a][6]++, n[a][0] += (q & 32) > 0; }
+    for (int a = 0; a < 2; a++) for (int i = 0; i < 8; i++) atomic_fetch_add(&KP[a][i], n[a][i]);
+}
+/* the slab before's last planes, taken into this slab's box */
+const int32_t *uw_tw; const uint8_t *uw_tk; int64_t uw_tn; static int64_t TH[8]; static int32_t *TW; static uint8_t *TK; 
+static void tailin(const char *tn)
+{
+    FILE *t = tn ? fopen(tn, "rb") : nullptr; if (!t) return; if (fread(TH, 8, 8, t) != 8) die("short:", tn); const int64_t h = TH[1], ny = TH[2], nx = TH[3], P = D[1] * D[2], dy = (TH[4] - O[1]) / 2, dx = (TH[5] - O[2]) / 2; if ((TH[4] - O[1]) % (2 * S) || (TH[5] - O[2]) % (2 * S)) die("the tail's box lies on other chunks:", tn);
+    TW = xm(4 * (size_t)(h * P)), TK = xm((size_t)(h * P)); for (int64_t i = 0; i < h * P; i++) TW[i] = INT32_MIN, TK[i] = 5; const int64_t a = dx < 0 ? -dx : 0, b = nx + dx > D[2] ? D[2] - dx : nx; int32_t *r = xm(4 * (size_t)nx); uint8_t *k = xm((size_t)nx); int64_t lost = 0;
+    for (int64_t i = 0; i < h * ny; i++) { const int64_t y = i % ny + dy; if (y >= 0 && y < D[1] && a == 0 && b == nx) { if (fread(TW + (i / ny * D[1] + y) * D[2] + dx, 4, (size_t)nx, t) != (size_t)nx) die("short:", tn); continue; } if (fread(r, 4, (size_t)nx, t) != (size_t)nx) die("short:", tn); for (int64_t x = 0; x < nx; x++) if (y >= 0 && y < D[1] && x >= a && x < b) TW[(i / ny * D[1] + y) * D[2] + x + dx] = r[x]; else lost += r[x] != INT32_MIN; }
+    for (int64_t i = 0; i < h * ny; i++) { const int64_t y = i % ny + dy; if (fread(k, 1, (size_t)nx, t) != (size_t)nx) die("short:", tn); if (y >= 0 && y < D[1] && b > a) memcpy(TK + (i / ny * D[1] + y) * D[2] + a + dx, k + a, (size_t)(b - a)); }
+    fclose(t), free(r), free(k); if (lost) die("cells of the slab before lie outside this one's box:", tn); const int64_t lead = O[0] / 2 - TH[0]; uw_tw = TW + lead * P, uw_tk = TK + lead * P, uw_tn = h - lead;
 }
 int cmd_pack(int argc, char **argv);
 int cmd_pack(int argc, char **argv)
@@ -55,15 +78,16 @@ int cmd_pack(int argc, char **argv)
     for (int a = 0; a < 3; a++) D[a] /= 2; if (D[0] < 1 || O[0] % 2) die("--org (even) and --dim are needed", ""); CY = (D[1] + S - 1) / S, CX = (D[2] + S - 1) / S, NC = CY * CX;
     char p[900]; snprintf(p, sizeof p, "%s.d", DIRN);
     mkdir(p, 0775);
-    const int64_t P = D[1] * D[2]; int64_t z0 = O[0] / 2, have = 0, th[8] = {0}; FILE *t = tn ? fopen(tn, "rb") : nullptr; int64_t lead = 0;
-    if (t) { if (fread(th, 8, 8, t) != 8 || th[2] != D[1] || th[3] != D[2] || th[4] != O[1] || th[5] != O[2]) die("another scroll's tail:", tn); have = th[1], lead = z0 - th[0]; if (lead < 0 || lead > have) die("planes are missing between two slabs", ""); }
+    const int64_t P = D[1] * D[2]; int64_t z0 = O[0] / 2, have = 0, *th = TH; int64_t lead = 0; if (!TW) tailin(tn); const bool t = TW != nullptr;
+    if (t) { have = th[1], lead = z0 - th[0]; if (lead < 0 || lead > have) die("planes are missing between two slabs", ""); }
     /* planes th[0] .. are the tail's (some settled, waiting for a full layer, then the shared ones), then this slab's */
     const int64_t n = lead + D[0], sh = have - lead; int32_t **W0 = xm(sizeof *W0 * (size_t)n), *tw = nullptr, *sw = uw_w; uint8_t **K0 = xm(sizeof *K0 * (size_t)n), *tk = nullptr, *sk = uw_k;
-    if (t) { tw = xm(4 * (size_t)(have * P)), tk = xm((size_t)(have * P)); if (fread(tw, 4, (size_t)(have * P), t) != (size_t)(have * P) || fread(tk, 1, (size_t)(have * P), t) != (size_t)(have * P)) die("short:", tn); fclose(t); } else th[0] = z0;
+    if (t) tw = TW, tk = TK; else th[0] = z0;
     if (!uw_hand) { sw = xm(4 * (size_t)(D[0] * P)), sk = xm((size_t)(D[0] * P)); FILE *f = in(argv[2], ".w.i32"), *g = in(argv[2], ".k.u8"); if (fread(sw, 4, (size_t)(D[0] * P), f) != (size_t)(D[0] * P) || fread(sk, 1, (size_t)(D[0] * P), g) != (size_t)(D[0] * P)) die("too short:", argv[2]); fclose(f), fclose(g); }
     for (int64_t z = 0; z < n; z++) if (z < lead) W0[z] = tw + z * P, K0[z] = tk + z * P; else W0[z] = sw + (z - lead) * P, K0[z] = sk + (z - lead) * P;
-    BL = xm(sizeof *BL * (size_t)(sh > 0 ? sh : 1)), BLw = tw + lead * P, BLk = tk + lead * P, BLs = sh; W = W0 + lead, K = K0 + lead; if (sh > 0) uw_par_for(sh, blend_, nullptr); int64_t m[2][4] = {0}; for (int64_t z = 0; z < sh; z++) for (int r = 0; r < 8; r++) m[r / 4][r % 4] += BL[z][r];
-    if (sh > 0) printf("uw pack: %lld planes shared with the slab before; apart by over .1 turn, .25, .5: read cells %.4f %.4f %.4f, filled ones %.4f %.4f %.4f\n", (long long)sh, (double)m[0][1] / (double)m[0][0], (double)m[0][2] / (double)m[0][0], (double)m[0][3] / (double)m[0][0], (double)m[1][1] / (double)(m[1][0] + 1), (double)m[1][2] / (double)(m[1][0] + 1), (double)m[1][3] / (double)(m[1][0] + 1));
+    BL = xm(sizeof *BL * (size_t)(sh > 0 ? sh : 1)), BLw = tw + lead * P, BLk = tk + lead * P, BLs = sh; W = W0 + lead, K = K0 + lead; if (sh > 0) uw_par_for(sh, blend_, nullptr); int64_t m[4][4] = {0}; for (int64_t z = 0; z < sh; z++) for (int r = 0; r < 16; r++) m[r / 4][r % 4] += BL[z][r];
+    if (sh > 0) { static const char *Q[4] = {"on papyrus, read", "on papyrus, filled", "elsewhere in the scroll, read", "elsewhere, filled"}; printf("uw pack: %lld planes shared with the slab before; apart by over .1 turn, .25, .5:\n", (long long)sh); for (int r = uw_pap ? 0 : 2; r < 4; r++) printf("uw pack:   %-30s %11lld cells: %.5f %.5f %.5f\n", Q[r], (long long)m[r][0], (double)m[r][1] / (double)(m[r][0] + 1), (double)m[r][2] / (double)(m[r][0] + 1), (double)m[r][3] / (double)(m[r][0] + 1)); }
+    if (uw_pap) { uw_par_for(uw_papn[0], kinds_, nullptr); for (int a = 0; a < 2; a++) { const double q = (double)KP[a][6] + 1e-9; printf("uw pack: %-15s %12lld cells: read %.4f, by v3's phase %.4f, filled %.4f, overruled %.5f, outside %.6f; falls %.6f\n", a ? "the whole scroll" : "papyrus", (long long)KP[a][6], (double)KP[a][1] / q, (double)KP[a][4] / q, (double)KP[a][2] / q, (double)KP[a][3] / q, (double)KP[a][5] / q, (double)KP[a][0] / q); } }
     const int64_t keep = last ? 0 : 64; int64_t at = 0, bytes = 0, layers = 0;   /* 64 planes: what the next slab shares */
     while (n - at > keep && (n - at - keep >= S || last)) { const int64_t c = n - at < S ? n - at : S; W = W0 + at, K = K0 + at; bytes += layer(th[0] + at, c), layers++, at += c; }
     if (tn && !last) { snprintf(p, sizeof p, "%s", tn); FILE *o = uw_new(p, "wb"); const int64_t h[8] = {th[0] + at, n - at, D[1], D[2], O[1], O[2], 0, 0}; fwrite(h, 8, 8, o); for (int64_t z = at; z < n; z++) fwrite(W0[z], 4, (size_t)P, o); for (int64_t z = at; z < n; z++) fwrite(K0[z], 1, (size_t)P, o); uw_end(o, p); }
@@ -73,15 +97,15 @@ int cmd_unpack(int argc, char **argv);
 int cmd_unpack(int argc, char **argv)
 {
     if (argc < 8) return fprintf(stderr, "usage: the head of uwdense.c\n"), 2; for (int i = 4; i + 1 < argc; i += 2) if (!strcmp(argv[i], "--org")) three(argv[i + 1], O); else if (!strcmp(argv[i], "--dim")) three(argv[i + 1], D); else die("what is", argv[i]);
-    const size_t M = S * S * S; uint8_t *b = xm(3 * M + 4); int32_t *a = xm(4 * M); for (int k = 0; k < 3; k++) D[k] /= 2; const int64_t n = D[0] * D[1] * D[2]; int32_t *W = xm(4 * (size_t)n); uint8_t *K = xm((size_t)n); for (int64_t i = 0; i < n; i++) W[i] = INT32_MIN;
+    const size_t M = S * S * S; uint8_t *b = xm(3 * M + 4); int32_t *a = xm(4 * M); for (int k = 0; k < 3; k++) D[k] /= 2; const int64_t n = D[0] * D[1] * D[2]; int32_t *W = xm(4 * (size_t)n); uint8_t *K = xm((size_t)n); for (int64_t i = 0; i < n; i++) W[i] = INT32_MIN, K[i] = 5;
     int64_t z = O[0] / 2, first = -1; const int64_t z1 = z + D[0];
     while (z < z1) {
         FILE *f = nullptr; char p[900]; int64_t h[8]; for (int64_t q = first < 0 ? z : first; q > z - S && q >= 0 && !f; q--) { snprintf(p, sizeof p, "%s.d/z%05lld", argv[2], (long long)q); f = fopen(p, "rb"); } if (!f) die("no layer holds a plane asked for of", argv[2]);
         if (fread(h, 8, 8, f) != 8) die("short:", p); const int64_t cy = (h[2] + S - 1) / S, cx = (h[3] + S - 1) / S, y0 = (O[1] - h[6]) / 2, x0 = (O[2] - h[7]) / 2; int64_t *e = xm(8 * (size_t)(cy * cx + 1)); if (fread(e + 1, 8, (size_t)(cy * cx), f) != (size_t)(cy * cx)) die("short:", p); const int64_t base = 64 + 8 * cy * cx;
         for (int64_t c = 0; c < cy * cx; c++) {
-            const int64_t y = c / cx * S - y0, x = c % cx * S - x0; if (y >= D[1] || x >= D[2] || y + S <= 0 || x + S <= 0) continue; const size_t s = (size_t)(e[c + 1] - e[c]); uint8_t *zb = xm(s); fseeko(f, base + e[c], SEEK_SET); if (fread(zb, 1, s, f) != s || ZSTD_decompress(b, 3 * M + 4, zb, s) != 3 * M + 4) die("does not unpack:", p); free(zb);
+            const int64_t y = c / cx * S - y0, x = c % cx * S - x0; if (y >= D[1] || x >= D[2] || y + S <= 0 || x + S <= 0) continue; const size_t s = (size_t)(e[c + 1] - e[c]); if (!s) continue; uint8_t *zb = xm(s); fseeko(f, base + e[c], SEEK_SET); if (fread(zb, 1, s, f) != s || ZSTD_decompress(b, 3 * M + 4, zb, s) != 3 * M + 4) die("does not unpack:", p); free(zb);
             memcpy(a, b, 4); for (int64_t o = 0; o < (int64_t)M; o++) { const int64_t xx = o % S, yy = o / S % S; const int32_t v = xx ? a[o - 1] : yy ? a[o - S] : o ? a[o - S * S] : a[0]; a[o] = v + (int16_t)(b[4 + o] | b[4 + (int64_t)M + o] << 8); }
-            for (int64_t q = 0; q < h[1]; q++) for (int64_t r = 0; r < S; r++) for (int64_t t = 0; t < S; t++) { const int64_t g = h[0] + q - O[0] / 2, u = y + r, v = x + t; if (g < 0 || g >= D[0] || u < 0 || u >= D[1] || v < 0 || v >= D[2] || u + y0 >= h[2] || v + x0 >= h[3]) continue; const int64_t i = (g * D[1] + u) * D[2] + v, o = (q * S + r) * S + t; W[i] = a[o] * 256, K[i] = b[4 + 2 * (int64_t)M + o]; }
+            for (int64_t q = 0; q < h[1]; q++) for (int64_t r = 0; r < S; r++) for (int64_t t = 0; t < S; t++) { const int64_t g = h[0] + q - O[0] / 2, u = y + r, v = x + t; if (g < 0 || g >= D[0] || u < 0 || u >= D[1] || v < 0 || v >= D[2] || u + y0 >= h[2] || v + x0 >= h[3]) continue; const int64_t i = (g * D[1] + u) * D[2] + v, o = (q * S + r) * S + t; K[i] = b[4 + 2 * (int64_t)M + o], W[i] = K[i] == 5 ? INT32_MIN : a[o] * 256; }
         }
         z = first = h[0] + h[1]; fclose(f), free(e);
     }
@@ -94,9 +118,9 @@ static atk *AK; static ato *AO; static float (*AP)[3]; static int64_t *AS; stati
 static void at_(int64_t c, void *v)   /* the points of one chunk */
 {
     (void)v; const int64_t a = AS[c], b = AS[c + 1]; if (a == b) return; static _Thread_local uint8_t *u; static _Thread_local int32_t *q; const size_t M = S * S * S; if (!u) u = xm(3 * M + 4), q = xm(4 * M);
-    const int64_t cx = (LH[3] + S - 1) / S, cy = (LH[2] + S - 1) / S; const size_t s = (size_t)(LE[c + 1] - LE[c]); uint8_t *zb = xm(s); FILE *f = fopen(LF, "rb"); fseeko(f, 64 + 8 * cy * cx + LE[c], SEEK_SET); if (fread(zb, 1, s, f) != s || ZSTD_decompress(u, 3 * M + 4, zb, s) != 3 * M + 4) die("does not unpack:", LF); fclose(f), free(zb);
+    const int64_t cx = (LH[3] + S - 1) / S, cy = (LH[2] + S - 1) / S; const size_t s = (size_t)(LE[c + 1] - LE[c]); if (!s) { for (int64_t j = a; j < b; j++) AO[AK[j].i].k = 5; return; } uint8_t *zb = xm(s); FILE *f = fopen(LF, "rb"); fseeko(f, 64 + 8 * cy * cx + LE[c], SEEK_SET); if (fread(zb, 1, s, f) != s || ZSTD_decompress(u, 3 * M + 4, zb, s) != 3 * M + 4) die("does not unpack:", LF); fclose(f), free(zb);
     memcpy(q, u, 4); for (int64_t o = 0; o < (int64_t)M; o++) { const int64_t x = o % S, y = o / S % S; q[o] = (x ? q[o - 1] : y ? q[o - S] : o ? q[o - S * S] : q[0]) + (int16_t)(u[4 + o] | u[4 + (int64_t)M + o] << 8); }
-    for (int64_t j = a; j < b; j++) { const float *p = AP[AK[j].i]; int64_t w[3]; for (int k = 0; k < 3; k++) w[k] = (int64_t)floorf((p[k] + .5f) / 2) - (k ? LH[5 + k] / 2 : LH[0]); const int64_t o = (w[0] * S + w[1] % S) * S + w[2] % S; AO[AK[j].i].w = (float)q[o] / 256, AO[AK[j].i].k = u[4 + 2 * M + (size_t)o]; }
+    for (int64_t j = a; j < b; j++) { const float *p = AP[AK[j].i]; int64_t w[3]; for (int k = 0; k < 3; k++) w[k] = (int64_t)floorf((p[k] + .5f) / 2) - (k ? LH[5 + k] / 2 : LH[0]); const int64_t o = (w[0] * S + w[1] % S) * S + w[2] % S; const uint8_t kd = u[4 + 2 * M + (size_t)o]; AO[AK[j].i].w = kd == 5 ? NAN : (float)q[o] / 256, AO[AK[j].i].k = kd; }
 }
 int cmd_at(int argc, char **argv);
 int cmd_at(int argc, char **argv)
@@ -110,18 +134,26 @@ int cmd_at(int argc, char **argv)
     }
     f = uw_new(argv[4], "wb"); fwrite(AO, sizeof *AO, (size_t)n, f), uw_end(f, argv[4]); printf("uw at: %lld of %lld points lie in the volume\n", (long long)got, (long long)n); return 0;
 }
-/* uw slab NODES NUMBERS OUT.wv --org Z,Y,X --dim NZ,NY,NX --umb FILE --phase DIR --coarse F.f32 --rise N --tail FILE [--sense -1] [--last 1]
-   uw pair, uw fill and uw pack of one slab in one go: nothing between them goes over the disk, and v3's phase is unpacked meanwhile */
+/* uw slab NODES NUMBERS OUT.wv --org Z,Y,X --dim NZ,NY,NX --umb FILE --phase DIR --coarse F.f32 --rise N --tail FILE [--sense -1] [--last 1] [--mask FILE] [--hold 32]
+   uw pair, uw fill and uw pack of one slab in one go: nothing between them goes over the disk, and v3's phase is unpacked meanwhile.
+   --mask: the scroll's mask (blocks of 32 voxels): the slab takes the part of the box in which the mask lies, and nothing outside gets a winding. --hold: where the strip says nothing, the first N planes keep what the slab before says (v3's phase too), so that both go through the same values */
 int cmd_pair(int argc, char **argv), cmd_fill(int argc, char **argv), cmd_slab(int argc, char **argv); int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]); extern int8_t *uw_p; void uw_phase_wait(void);
 static pthread_t PT; static const char *PD; static int64_t PO[3], PZ[3]; static bool PON;
-static void *phase_(void *v) { (void)v; uw_p = uw_phase(PD, PO, PZ); return nullptr; }
+void uw_mask(const char *p); bool uw_maskbox(int64_t z0, int64_t z1, int64_t lo[2], int64_t hi[2]);
+static void *phase_(void *v) { (void)v; uw_p = uw_phase(PD, PO, PZ), uw_papyrus(PD, PO); return nullptr; }
 void uw_phase_wait(void) { if (PON) pthread_join(PT, nullptr), PON = false; }
 int cmd_slab(int argc, char **argv)
 {
     char *pa[40] = {argv[0], argv[1]}, *fi[40] = {argv[0], argv[1], "-", "-"}, *pk[40] = {argv[0], argv[1], "-"}; int np = 5, nf = 4, nk = 4; if (argc < 7) return fprintf(stderr, "usage: the tail of uwdense.c\n"), 2; pa[2] = argv[2], pa[3] = argv[3], pa[4] = "-", pk[3] = argv[4];
-    for (int i = 5; i + 1 < argc && i < 33; i += 2) {
-        char *k = argv[i], *v = argv[i + 1]; const bool box = !strcmp(k, "--org") || !strcmp(k, "--dim"), both = box || !strcmp(k, "--umb") || !strcmp(k, "--sense");
-        if (!strcmp(k, "--org")) three(v, PO); if (!strcmp(k, "--dim")) { three(v, PZ); for (int a = 0; a < 3; a++) PZ[a] /= 2; } if (!strcmp(k, "--phase")) PD = v;
+    const char *ma = nullptr, *tl = nullptr; static char bo[2][90]; for (int i = 5; i + 1 < argc; i += 2) { char *k = argv[i], *v = argv[i + 1]; if (!strcmp(k, "--org")) three(v, PO); if (!strcmp(k, "--dim")) three(v, PZ); if (!strcmp(k, "--phase")) PD = v; if (!strcmp(k, "--mask")) ma = v; if (!strcmp(k, "--tail")) tl = v; }
+    if (ma) {   /* its own box, on the same cubes of 256 voxels; with what the tail still holds of the planes before */
+        int64_t lo[2], hi[2]; uw_mask(ma); if (!uw_maskbox(PO[0] - 128, PO[0] + PZ[0], lo, hi)) die("nothing of the scroll in this slab", ""); for (int k = 0; k < 2; k++) { const int64_t o = PO[1 + k]; int64_t a = lo[k] <= o ? 0 : (lo[k] - o) / 256 * 256, b = (hi[k] - o + 255) / 256 * 256; if (b > PZ[1 + k]) b = PZ[1 + k]; PO[1 + k] = o + a, PZ[1 + k] = b - a; }
+        printf("uw slab: box %lld,%lld,%lld + %lld,%lld,%lld\n", (long long)PO[0], (long long)PO[1], (long long)PO[2], (long long)PZ[0], (long long)PZ[1], (long long)PZ[2]);
+    }
+    snprintf(bo[0], sizeof bo[0], "%lld,%lld,%lld", (long long)PO[0], (long long)PO[1], (long long)PO[2]), snprintf(bo[1], sizeof bo[1], "%lld,%lld,%lld", (long long)PZ[0], (long long)PZ[1], (long long)PZ[2]); for (int a = 0; a < 3; a++) PZ[a] /= 2;
+    memcpy(O, PO, sizeof O), memcpy(D, PZ, sizeof D), tailin(tl);
+    for (int i = 5; i + 1 < argc && i < 35; i += 2) {
+        char *k = argv[i], *v = !strcmp(k, "--org") ? bo[0] : !strcmp(k, "--dim") ? bo[1] : argv[i + 1]; const bool box = !strcmp(k, "--org") || !strcmp(k, "--dim"), both = box || !strcmp(k, "--umb") || !strcmp(k, "--sense");
         if (both) pa[np++] = k, pa[np++] = v; if (box || !strcmp(k, "--tail") || !strcmp(k, "--last")) pk[nk++] = k, pk[nk++] = v; if (both || (strcmp(k, "--tail") && strcmp(k, "--last"))) fi[nf++] = k, fi[nf++] = v;
     }
     uw_hand = true; if (PD) PON = !pthread_create(&PT, nullptr, phase_, nullptr); int r = cmd_pair(np, pa); if (!r) r = cmd_fill(nf, fi); if (!r) r = cmd_pack(nk, pk); return r;

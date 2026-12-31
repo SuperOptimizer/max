@@ -968,6 +968,8 @@ int cmd_polar(int argc, char **argv)
    At full size the field takes up what was read as it stands, where that lies within half a turn; what is left of the difference fades into the holes. OUT.w.i32: a value in every cell. OUT.k.u8: 1 read, 2 filled, 3 read otherwise (over half a turn away).
    --hide: COUNT balls of R cells of what was read are kept back and foretold: how good the filling is. */
 static int32_t *FW; static uint8_t *FK; static int64_t FD[3]; static double FO[3]; static float *FT_, *FA, *FG[3], *FU, LAM = 1; static int FREE1, FBV = 2 * C; static _Atomic int64_t FC[8];
+static uint8_t *MB; static int64_t (*BR)[2];   /* blocks within the scroll's mask; null: all. Nothing crosses its edge, nothing is solved outside. BR: a row's first such block and the one past its last */
+#define IN(i) (!MB || MB[i])
 static void frame(int64_t z, int64_t y, int64_t x, double e[2])   /* outwards at a block's middle */
 {
     double cy, cx; axis(FO[0] + FBV * ((double)z + .5) - .5, &cy, &cx); const double a = FO[1] + FBV * ((double)y + .5) - .5 - cy, b = FO[2] + FBV * ((double)x + .5) - .5 - cx, r = sqrt(a * a + b * b) + 1e-9; e[0] = a / r, e[1] = b / r;
@@ -976,7 +978,7 @@ static void fblock_z(int64_t z, void *v)
 {
     (void)v; const int64_t st[3] = {FD[1] * FD[2], FD[2], 1};
     for (int64_t y = 0; y < N[1]; y++) for (int64_t x = 0; x < N[2]; x++) {
-        const int64_t b = (z * N[1] + y) * N[2] + x, o[3] = {z * C, y * C, x * C}; double g[3] = {0}; int np[3] = {0}, n = 0; float val[C * C * C]; double p[C * C * C][3]; int64_t first = 0;
+        const int64_t b = (z * N[1] + y) * N[2] + x, o[3] = {z * C, y * C, x * C}; double g[3] = {0}; int np[3] = {0}, n = 0; float val[C * C * C]; double p[C * C * C][3]; int64_t first = 0; if (!IN(b)) { FA[b] = FU[b] = FT_[b] = 0; for (int a = 0; a < 3; a++) FG[a][b] = 0; continue; }
         for (int64_t i = o[0]; i < o[0] + C && i < FD[0]; i++) for (int64_t j = o[1]; j < o[1] + C && j < FD[1]; j++) for (int64_t k = o[2]; k < o[2] + C && k < FD[2]; k++) {
             const int64_t q = i * st[0] + j * st[1] + k, c[3] = {i, j, k}; if (FW[q] == INT32_MIN) continue;
             if (!n) first = FW[q];
@@ -998,8 +1000,6 @@ static void fturn_z(int64_t z, void *v)   /* the slopes back from the turned fra
 {
     (void)v; for (int64_t y = 0; y < N[1]; y++) for (int64_t x = 0; x < N[2]; x++) { const int64_t b = (z * N[1] + y) * N[2] + x; double e[2]; frame(z, y, x, e); const double r = FG[1][b], t = FG[2][b]; FG[1][b] = (float)(r * e[0] - t * e[1]), FG[2][b] = (float)(r * e[1] + t * e[0]); }
 }
-static uint8_t *MB;   /* blocks within the scroll's mask; null: all. Nothing crosses its edge, nothing is solved outside */
-#define IN(i) (!MB || MB[i])
 static void fsys_z(int64_t z, void *v)   /* v: a slope to carry on, or null: the field itself */
 {
     const float *s = v; const int64_t st[3] = {N[1] * N[2], N[2], 1}; double off = 0, all = 0;
@@ -1040,9 +1040,10 @@ static inline float fbase(int64_t z, int64_t y, int64_t x)
 /* the field on a whole line of cells: fbase's sum, term by term as there (the same bytes), what stays the same along eight cells taken once */
 static void fline(int64_t z, int64_t y, float *o)
 {
+    const int64_t *br = BR[z / C * N[1] + y / C];
     const int64_t c[2] = {z, y}; int64_t a[2], b[2]; float f[2];
     for (int k = 0; k < 2; k++) { const float t = ((float)c[k] + .5f) / C - .5f; a[k] = (int64_t)floorf(t); if (a[k] < 0) a[k] = 0; if (a[k] > N[k] - 2) a[k] = N[k] > 1 ? N[k] - 2 : 0; b[k] = N[k] > 1 ? a[k] + 1 : a[k], f[k] = t - (float)a[k]; }
-    for (int64_t j = -1; j < N[2]; j++) {
+    for (int64_t j = br[0] - 1; j < br[1]; j++) {
         int64_t l = j < 0 ? 0 : j; if (l > N[2] - 2) l = N[2] > 1 ? N[2] - 2 : 0; const int64_t h = N[2] > 1 ? l + 1 : l; float t[8];
         for (int q = 0; q < 8; q++) t[q] = X[((q & 4 ? b[0] : a[0]) * N[1] + (q & 2 ? b[1] : a[1])) * N[2] + (q & 1 ? h : l)] * (q & 4 ? f[0] : 1 - f[0]) * (q & 2 ? f[1] : 1 - f[1]);
         for (int64_t x = j < 0 ? 0 : j * C + C / 2; x < j * C + C + C / 2 && x < FD[2]; x++) { const float u = ((float)x + .5f) / C - .5f - (float)l; float r = 0; for (int q = 0; q < 8; q++) r += t[q] * (q & 1 ? u : 1 - u); o[x] = r; }
@@ -1063,27 +1064,27 @@ static void frest_z(int64_t z, void *v)
 {
     (void)v; int64_t n[4] = {0}; float *l = xa(4 * (size_t)FD[2]);
     for (int64_t y = 0; y < FD[1]; y++) { fline(z, y, l); for (int64_t x = 0; x < FD[2]; x++) {
-        const int64_t i = (z * FD[1] + y) * FD[2] + x; const bool ph = FK[i] == 4; if (FW[i] == INT32_MIN) { FW[i] = 0, FK[i] = 2, n[2]++; continue; }
-        const int64_t d = FW[i] - llrint(65536. * l[x]); if (d < 32768 && d > -32768) FW[i] = (int32_t)d, FK[i] = ph ? 4 : 1, n[1]++; else FW[i] = 0, FK[i] = 3, n[3]++;
+        const int64_t i = (z * FD[1] + y) * FD[2] + x; const bool ph = FK[i] == 4; if (MB && !MB[(z / C * N[1] + y / C) * N[2] + x / C]) { FW[i] = 0, FK[i] = 5, n[0]++; continue; } if (FW[i] == INT32_MIN) { FW[i] = 0, FK[i] = 2, n[2]++; continue; }
+        const int64_t d = FW[i] - llrint(65536. * l[x]); if (d < 32768 && d > -32768) FW[i] = (int32_t)d, FK[i] = FK[i] == 7 ? 7 : ph ? 4 : 1, n[1]++; else FW[i] = 0, FK[i] = 3, n[3]++;
     } }
     free(l);
-    for (int k = 1; k < 4; k++) atomic_fetch_add(&FC[k], n[k]);
+    for (int k = 0; k < 4; k++) atomic_fetch_add(&FC[k], n[k]);
 }
 static void ffade_z(int64_t z, void *v)
 {
     const int col = *(int *)v; const int64_t st[3] = {FD[1] * FD[2], FD[2], 1};
     for (int64_t y = 0; y < FD[1]; y++) for (int64_t sx = 0; sx < FRX; sx++) if (FR[(z * FD[1] + y) * FRX + sx]) for (int64_t x = sx * 64 + ((z + y + col) & 1); x < sx * 64 + 64 && x < FD[2]; x += 2) {
-        const int64_t i = (z * FD[1] + y) * FD[2] + x, p[3] = {z, y, x}; if (FK[i] == 1 || FK[i] == 4) continue;
+        const int64_t i = (z * FD[1] + y) * FD[2] + x, p[3] = {z, y, x}; if (FK[i] != 2 && FK[i] != 3) continue;
         int64_t s = 0; for (int k = 0; k < 3; k++) { if (p[k]) s += FW[i - st[k]]; if (p[k] + 1 < FD[k]) s += FW[i + st[k]]; }
         FW[i] = (int32_t)(s / 6);
     }
 }
-static void fsum_z(int64_t z, void *v) { (void)v; float *l = xa(4 * (size_t)FD[2]); for (int64_t y = 0; y < FD[1]; y++) { fline(z, y, l); int32_t *w = FW + (z * FD[1] + y) * FD[2]; for (int64_t x = 0; x < FD[2]; x++) w[x] += (int32_t)lrint(65536. * l[x]); } free(l); }
+static void fsum_z(int64_t z, void *v) { (void)v; float *l = xa(4 * (size_t)FD[2]); for (int64_t y = 0; y < FD[1]; y++) { fline(z, y, l); int32_t *w = FW + (z * FD[1] + y) * FD[2]; const uint8_t *k = FK + (z * FD[1] + y) * FD[2]; for (int64_t x = 0; x < FD[2]; x++) if (k[x] == 5) w[x] = INT32_MIN; else w[x] += (int32_t)lrint(65536. * l[x]); } free(l); }
 static void fback_z(int64_t z, void *v)   /* does it grow outwards everywhere? */
 {
     (void)v; int64_t n[4] = {0}; if (z + 1 >= FD[0]) return;
     for (int64_t y = 0; y + 1 < FD[1]; y++) for (int64_t x = 0; x + 1 < FD[2]; x++) {
-        const int64_t i = (z * FD[1] + y) * FD[2] + x; double e[2]; frame(z / C, y / C, x / C, e);
+        const int64_t i = (z * FD[1] + y) * FD[2] + x; if (FK[i] == 5 || FK[i + 1] == 5 || FK[i + FD[2]] == 5) continue; double e[2]; frame(z / C, y / C, x / C, e);
         const double s = e[0] * ((double)FW[i + FD[2]] - FW[i]) + e[1] * ((double)FW[i + 1] - FW[i]); const int k = FK[i] == 1 ? 0 : 2; n[k]++, n[k + 1] += s <= 0;
     }
     for (int k = 0; k < 4; k++) atomic_fetch_add(&FC[4 + k], n[k]);
@@ -1095,7 +1096,7 @@ static void fsnap_z(int64_t z, void *v)
 {
     (void)v; int64_t n[2] = {0}; double cy, cx; axis(FO[0] + 2. * (double)z + .5, &cy, &cx);
     for (int64_t y = 0; y < FD[1]; y++) for (int64_t x = 0; x < FD[2]; x++) {
-        const int64_t i = (z * FD[1] + y) * FD[2] + x; if (FK[i] == 4) FW[i] = INT32_MIN, FK[i] = 0; if (!FP[i] || FW[i] != INT32_MIN) continue;
+        const int64_t i = (z * FD[1] + y) * FD[2] + x; if (FK[i] == 4) FW[i] = INT32_MIN, FK[i] = 0; if (!FP[i] || FW[i] != INT32_MIN || (MB && !MB[(z / C * N[1] + y / C) * N[2] + x / C])) continue;
         const double a = FSN * atan2(FO[1] + 2. * (double)y + .5 - cy, FO[2] + 2. * (double)x + .5 - cx) / (2 * M_PI) + FP[i] / 254., t = fbase(z, y, x) - a, k = rint(t); n[0]++;
         if (fabs(t - k) < FSNAP) FW[i] = (int32_t)lrint(65536 * (k + a)), FK[i] = 4, n[1]++;
     }
@@ -1109,10 +1110,10 @@ static void frise_z(int64_t z, void *v)   /* v: mark; null: count */
 {
     if (z + 1 >= FD[0]) return; const int64_t st[3] = {FD[1] * FD[2], FD[2], 1}; int64_t n[3] = {0};
     for (int64_t y = 0; y + 1 < FD[1]; y++) for (int64_t sx = 0; sx < FSX; sx++) { if (!FALL_ && !FS[(z * FD[1] + y) * FSX + sx]) continue; for (int64_t x = sx * 64; x < sx * 64 + 64 && x + 1 < FD[2]; x++) {
-        const int64_t i = z * st[0] + y * st[1] + x, b = (z / C * N[1] + y / C) * N[2] + x / C; float g2 = 0, d = 0; for (int k = 0; k < 3; k++) { const float g = FG[k][b] / C; g2 += g * g, d += g * (float)((int64_t)FW[i + st[k]] - FW[i]); }
+        const int64_t i = z * st[0] + y * st[1] + x; if ((FK[i] & 15) == 5 || (FK[i + 1] & 15) == 5 || (FK[i + st[1]] & 15) == 5 || (FK[i + st[0]] & 15) == 5) continue; const int64_t b = (z / C * N[1] + y / C) * N[2] + x / C; float g2 = 0, d = 0; for (int k = 0; k < 3; k++) { const float g = FG[k][b] / C; g2 += g * g, d += g * (float)((int64_t)FW[i + st[k]] - FW[i]); }
         n[0]++, n[1] += d <= 0; if (d >= RISE * 65536 * g2) continue; n[2]++; if (!v) { atomic_fetch_or_explicit((_Atomic uint8_t *)FK + i, d <= 0 ? 32 : 64, memory_order_relaxed); continue; }
         for (int64_t c = -2; c <= 2; c++) for (int64_t e = -2; e <= 2; e++) if (llabs(c) + llabs(e) <= 2 && z + c >= 0 && z + c < FD[0] && y + e >= 0 && y + e < FD[1]) { if (x >= 2) fflag(z + c, y + e, x - 2); else fflag(z + c, y + e, 0); fflag(z + c, y + e, x + 2 < FD[2] ? x + 2 : FD[2] - 1); }   /* (what is eased lies one cell about, and is looked at from one further) */
-        for (int k = 0; k < 3; k++) { fmark(FK + i + st[k], 16); if ((k ? k == 1 ? y : x : z)) fmark(FK + i - st[k], 16); } fmark(FK + i, 16);
+        for (int k = 0; k < 3; k++) { fmark(FK + i + st[k], 16); if ((k ? k == 1 ? y : x : z) && (FK[i - st[k]] & 15) != 5) fmark(FK + i - st[k], 16); } fmark(FK + i, 16);
     } }
     for (int k = 0; k < 3; k++) atomic_fetch_add(&FQ[k], n[k]);
 }
@@ -1121,7 +1122,7 @@ static void fease_z(int64_t z, void *v)
     const int col = *(int *)v; const int64_t st[3] = {FD[1] * FD[2], FD[2], 1};
     for (int64_t y = 0; y < FD[1]; y++) for (int64_t sx = 0; sx < FSX; sx++) if (FS[(z * FD[1] + y) * FSX + sx]) for (int64_t x = sx * 64 + ((z + y + col) & 1); x < sx * 64 + 64 && x < FD[2]; x += 2) {
         const int64_t i = z * st[0] + y * st[1] + x, p[3] = {z, y, x}; if (!(FK[i] & 16)) continue; int64_t s = 0; int n = 0;
-        for (int k = 0; k < 3; k++) if (p[k] && p[k] + 1 < FD[k]) s += (int64_t)FW[i - st[k]] + FW[i + st[k]], n += 2; if (n) FW[i] = (int32_t)llround((double)s / n);   /* (at the rim along the rim) */
+        for (int k = 0; k < 3; k++) if (p[k] && p[k] + 1 < FD[k] && (FK[i - st[k]] & 15) != 5 && (FK[i + st[k]] & 15) != 5) s += (int64_t)FW[i - st[k]] + FW[i + st[k]], n += 2; if (n) FW[i] = (int32_t)llround((double)s / n);   /* (at the rim along the rim) */
     }
 }
 static void frise(double t0, int rounds)
@@ -1129,7 +1130,7 @@ static void frise(double t0, int rounds)
     const int64_t M = FD[0] * FD[1] * FD[2]; int one = 1; int64_t was = 0; FSX = (FD[2] + 63) / 64, FS = xa((size_t)(FD[0] * FD[1] * FSX));
     for (int it = 0; it <= rounds; it++) {
         for (int k = 0; k < 4; k++) FQ[k] = 0; FALL_ = !it; pf(FD[0], M, frise_z, it < rounds ? &one : nullptr); if (!it) was = FQ[1];
-        if (!FQ[2] || it == rounds || it % 10 == 0) printf("uw fill: eased %d times: falls outwards %lld cells (%.6f, %.6f before), too flat %lld; %.1f s\n", it, (long long)FQ[1], (double)FQ[1] / (double)M, (double)was / (double)M, (long long)FQ[2], now() - t0), fflush(stdout);
+        if (!FQ[2] || it == rounds || it % 10 == 0) printf("uw fill: eased %d times: falls outwards %lld cells (%.6f, %.6f before), too flat %lld; %.1f s\n", it, (long long)FQ[1], (double)FQ[1] / (double)(M - FC[0]), (double)was / (double)(M - FC[0]), (long long)FQ[2], now() - t0), fflush(stdout);
         if (!FQ[2] || it == rounds) break; for (int q = 0; q < 8; q++) { int col = q & 1; pf(FD[0], M, fease_z, &col); }
     }
 }
@@ -1139,7 +1140,7 @@ static float fcoarse(int64_t z, int64_t y, int64_t x)   /* the whole scroll's fi
     const int64_t c[3] = {z, y, x}; int64_t a[3]; double f[3], s = 0; for (int k = 0; k < 3; k++) { const double t = (FO[k] + 2 * C * ((double)c[k] + .5) - (double)FCH[1 + k]) / (double)FCH[0] - .5; a[k] = (int64_t)floor(t); if (a[k] < 0) a[k] = 0; if (a[k] > FCH[4 + k] - 2) a[k] = FCH[4 + k] - 2; f[k] = t - (double)a[k]; }
     for (int q = 0; q < 8; q++) s += FCO[((a[0] + (q >> 2)) * FCH[5] + a[1] + (q >> 1 & 1)) * FCH[6] + a[2] + (q & 1)] * (q & 4 ? f[0] : 1 - f[0]) * (q & 2 ? f[1] : 1 - f[1]) * (q & 1 ? f[2] : 1 - f[2]); return (float)s;
 }
-static void fcoarse_z(int64_t z, void *v) { (void)v; for (int64_t y = 0; y < N[1]; y++) for (int64_t x = 0; x < N[2]; x++) { const int64_t b = (z * N[1] + y) * N[2] + x; if (FA[b] <= 0) FT_[b] = fcoarse(z, y, x), FA[b] = .02f; } }
+static void fcoarse_z(int64_t z, void *v) { (void)v; for (int64_t y = 0; y < N[1]; y++) for (int64_t x = 0; x < N[2]; x++) { const int64_t b = (z * N[1] + y) * N[2] + x; if (FA[b] <= 0 && IN(b)) FT_[b] = fcoarse(z, y, x), FA[b] = .02f; } }
 /* slopes carried through the holes, then the field; mean: their sums over what was read, weighed wm in all */
 static void fcore(double t0, const double mean[3], double wm)
 {
@@ -1166,7 +1167,13 @@ void uw_mask(const char *p); void uw_mask(const char *p)
 {
     FILE *f = fopen(p, "rb"); if (!f || fread(MH, 8, 8, f) != 8) fprintf(stderr, "uw: no mask %s\n", p), exit(1); const size_t n = (size_t)(MH[4] * MH[5] * MH[6]); MA = xa(n); if (fread(MA, 1, n, f) != n) fprintf(stderr, "uw: %s is short\n", p), exit(1); fclose(f);
 }
+/* where the mask lies between two heights: first and last voxel of y and x; false: nowhere */
+bool uw_maskbox(int64_t z0, int64_t z1, int64_t lo[2], int64_t hi[2]); bool uw_maskbox(int64_t z0, int64_t z1, int64_t lo[2], int64_t hi[2])
+{
+    lo[0] = lo[1] = INT64_MAX, hi[0] = hi[1] = 0; for (int64_t z = z0 < 0 ? 0 : z0 / MH[0]; z < MH[4] && z * MH[0] < z1; z++) for (int64_t y = 0; y < MH[5]; y++) for (int64_t x = 0; x < MH[6]; x++) if (MA[(z * MH[5] + y) * MH[6] + x]) { const int64_t p[2] = {y * MH[0], x * MH[0]}; for (int k = 0; k < 2; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] + MH[0] > hi[k]) hi[k] = p[k] + MH[0]; } } return hi[0] > 0;
+}
 static bool inmask(double z, double y, double x) { const int64_t a = (int64_t)floor(z / (double)MH[0]), b = (int64_t)floor(y / (double)MH[0]), c = (int64_t)floor(x / (double)MH[0]); return a >= 0 && a < MH[4] && b >= 0 && b < MH[5] && c >= 0 && c < MH[6] && MA[(a * MH[5] + b) * MH[6] + c]; }
+static void brow_z(int64_t z, void *v) { (void)v; for (int64_t y = 0; y < N[1]; y++) { int64_t *r = BR[z * N[1] + y]; const int64_t b = (z * N[1] + y) * N[2]; r[0] = 0, r[1] = N[2]; if (!MB) continue; while (r[1] > 0 && !MB[b + r[1] - 1]) r[1]--; while (r[0] < r[1] && !MB[b + r[0]]) r[0]++; } }
 static void mblock_z(int64_t z, void *v) { (void)v; for (int64_t y = 0; y < N[1]; y++) for (int64_t x = 0; x < N[2]; x++) { const int64_t b = (z * N[1] + y) * N[2] + x; MB[b] = FA[b] > 0 || inmask(FO[0] + FBV * ((double)z + .5), FO[1] + FBV * ((double)y + .5), FO[2] + FBV * ((double)x + .5)); } }
 /* 3 blocks beyond the mask the field runs on as the mean of its neighbours, so that whoever reads it between blocks near the edge finds something */
 static uint8_t *MO; static void medge_z(int64_t z, void *v)
@@ -1212,6 +1219,9 @@ int cmd_coarse(int argc, char **argv)
     printf("uw coarse: %s: the reading over .1 turn away on %.4f, .25 on %.4f, .5 on %.4f; %.1f s in all\n", p, off[1] / off[0], off[2] / off[0], off[3] / off[0], now() - t0); return 0;
 }
 int cmd_fill(int argc, char **argv);
+/* the last planes of the slab before, in this one's box (uwdense.c), and how many of the first planes are held to them where the strip says nothing: kind 7 until uw pack gives them their own again */
+extern const int32_t *uw_tw; extern const uint8_t *uw_tk; extern int64_t uw_tn; static int HOLD;
+static void fhold_z(int64_t z, void *v) { (void)v; if (z >= HOLD || z >= uw_tn) return; const int64_t P = FD[1] * FD[2]; int32_t *w = FW + z * P; uint8_t *k = FK + z * P; int64_t n = 0; for (int64_t i = 0; i < P; i++) if (w[i] == INT32_MIN && uw_tw[z * P + i] != INT32_MIN) w[i] = uw_tw[z * P + i], k[i] = 7, n++; atomic_fetch_add(&FC[6], n); }
 extern bool uw_hand; extern int32_t *uw_w; extern uint8_t *uw_k; extern int8_t *uw_p; void uw_phase_wait(void);
 int cmd_fill(int argc, char **argv)
 {
@@ -1220,7 +1230,7 @@ int cmd_fill(int argc, char **argv)
         const char *k = argv[i], *v = argv[i + 1];
         if (!strcmp(k, "--org") && sscanf(v, "%lld,%lld,%lld", &a, &b, &c) == 3) FO[0] = (double)a, FO[1] = (double)b, FO[2] = (double)c;
         else if (!strcmp(k, "--dim") && sscanf(v, "%lld,%lld,%lld", &a, &b, &c) == 3) FD[0] = a / 2, FD[1] = b / 2, FD[2] = c / 2;
-        else if (!strcmp(k, "--phase")) ph = v; else if (!strcmp(k, "--sense")) FSN = atoi(v); else if (!strcmp(k, "--coarse")) co = v; else if (!strcmp(k, "--rise")) rise = atoi(v);
+        else if (!strcmp(k, "--phase")) ph = v; else if (!strcmp(k, "--sense")) FSN = atoi(v); else if (!strcmp(k, "--coarse")) co = v; else if (!strcmp(k, "--rise")) rise = atoi(v); else if (!strcmp(k, "--mask")) { if (!MA) uw_mask(v); } else if (!strcmp(k, "--hold")) HOLD = atoi(v);
         else if (!strcmp(k, "--umb")) um = v; else if (!strcmp(k, "--smooth")) LAM = (float)atof(v); else if (!strcmp(k, "--rounds")) IT = atoi(v); else if (!strcmp(k, "--hard")) HARD = atoi(v); else if (!strcmp(k, "--cg")) NCG = atoi(v);
         else if (!strcmp(k, "--hide") && sscanf(v, "%lld,%lld,%lld", &hr, &hn, &hs) >= 2) ; else return fprintf(stderr, "uw fill: what is %s %s\n", k, v), 2;
     }
@@ -1245,15 +1255,16 @@ there:
     for (int k = 0; k < 3; k++) N[k] = (FD[k] + C - 1) / C;
     NC = N[0] * N[1] * N[2]; const size_t nb = 4 * (size_t)NC; FT_ = xa(nb), FA = xa(nb), FU = xa(nb), X = xa(nb), RH = xa(nb); for (int k = 0; k < 3; k++) FG[k] = xa(nb);
     SZ = xa(8 * (size_t)N[0]), EC = xa(8 * (size_t)N[0]), EN = xa(8 * (size_t)N[0]);
+    if (MA) MB = xa((size_t)NC), pf(N[0], NC, mblock_z, nullptr); BR = xa(sizeof *BR * (size_t)(N[0] * N[1])), pf(N[0], NC, brow_z, nullptr); if (HOLD && uw_tw) pf(FD[0], M, fhold_z, nullptr), printf("uw fill: %lld cells of the first %d planes held to the slab before\n", (long long)FC[6], HOLD), FC[6] = 0;
     for (int pass = 0; pass < (ph ? 3 : 1); pass++) {
-        if (pass) { FC[0] = FC[3] = 0; pf(FD[0], M, fsnap_z, nullptr); printf("uw fill: v3's phase in %.4f of all cells that the strip leaves open, taken on %.4f of those; %.1f s\n", (double)FC[0] / (double)M, (double)FC[3] / (double)(FC[0] + 1), now() - t0); FC[0] = FC[3] = 0; }
+        if (pass) { FC[0] = FC[3] = 0; pf(FD[0], M, fsnap_z, nullptr); printf("uw fill: v3's phase on %.4f of all cells, open to it and in the scroll, taken on %.4f of those; %.1f s\n", (double)FC[0] / (double)M, (double)FC[3] / (double)(FC[0] + 1), now() - t0); FC[0] = FC[3] = 0; }
         pf(N[0], NC, fblock_z, nullptr); int64_t has = 0; double mean[3] = {0}, wm = 0; for (int64_t i = 0; i < NC; i++) { has += FA[i] > 0, wm += FU[i]; for (int k = 0; k < 3; k++) mean[k] += (double)FU[i] * FG[k][i]; }
         printf("uw fill: %lld x %lld x %lld blocks of 8 voxels, %.4f with a reading; a block outwards %.3f turns, round %.3f, up %.3f; %.1f s\n", (long long)N[0], (long long)N[1], (long long)N[2], (double)has / (double)NC, mean[1] / wm, mean[2] / wm, mean[0] / wm, now() - t0), fflush(stdout);
         if (co) pf(N[0], NC, fcoarse_z, nullptr);
-        fcore(t0, mean, wm);
+        fcore(t0, mean, wm), medge();
     }
     pf(FD[0], M, frest_z, nullptr); fnear(); for (int s = 0; s < 16; s++) { int col = s & 1; pf(FD[0], M, ffade_z, &col); } free(FR); pf(FD[0], M, fsum_z, nullptr); if (!rise) pf(FD[0], M, fback_z, nullptr);
-    printf("uw fill: of all cells %.4f read, %.4f filled, %.5f read otherwise; %.1f s\n", (double)FC[1] / (double)M, (double)FC[2] / (double)M, (double)FC[3] / (double)M, now() - t0); if (!rise) printf("uw fill: falls outwards: %.5f of the read, %.5f of the filled\n", (double)FC[5] / (double)(FC[4] + 1), (double)FC[7] / (double)(FC[6] + 1));
+    const double Mi = (double)(M - FC[0]); printf("uw fill: %.4f of the box in the scroll; of those cells %.4f read, %.4f filled, %.5f read otherwise; %.1f s\n", Mi / (double)M, (double)FC[1] / Mi, (double)FC[2] / Mi, (double)FC[3] / Mi, now() - t0); if (!rise) printf("uw fill: falls outwards: %.5f of the read, %.5f of the filled\n", (double)FC[5] / (double)(FC[4] + 1), (double)FC[7] / (double)(FC[6] + 1));
     if (rise) frise(t0, rise);
     if (hn) {
         int64_t k[4] = {0}, bad = 0, h0 = -1, in = 0, out = 0; const int lim[3] = {6554, 16384, 32768};
@@ -1261,7 +1272,7 @@ there:
         BALL(if (h != h0) { ENDB h0 = h, in = out = 0; } if (*t != INT32_MIN) { const int64_t d = llabs((int64_t)*w - *t); k[3]++, in++, out += d > 32768; for (int q = 0; q < 3; q++) k[q] += d < lim[q]; }) ENDB
         printf("uw fill: kept back, %lld balls %lld voxels across: %lld cells, %.4f foretold within .1 turn, %.4f within .25, %.4f within .5; %lld balls mostly over half a turn off\n", hn, 4 * hr, (long long)k[3], (double)k[0] / (double)k[3], (double)k[1] / (double)k[3], (double)k[2] / (double)k[3], (long long)bad);
     }
-    if (uw_hand) { uw_k = FK; free(FP), free(FS), free(FT_), free(FA), free(FU), free(X), free(RH), free(FCO); for (int k = 0; k < 3; k++) free(FG[k]); printf("uw fill: %.1f s in all\n", now() - t0); return 0; }
+    if (uw_hand) { uw_k = FK; free(MB), MB = nullptr, free(BR), free(FP), free(FS), free(FT_), free(FA), free(FU), free(X), free(RH), free(FCO); for (int k = 0; k < 3; k++) free(FG[k]); printf("uw fill: %.1f s in all\n", now() - t0); return 0; }
     if ((f = fopen(argv[2], "rb"))) {   /* how far that moved what was read */
         int32_t *q = xa(4 * (size_t)P); int64_t n[4] = {0}; for (int64_t z = 0; z < FD[0] && fread(q, 4, (size_t)P, f) == (size_t)P; z++) for (int64_t i = 0; i < P; i++) if (q[i] != INT32_MIN) { const int64_t d = llabs((int64_t)q[i] - FW[z * P + i]); n[0]++, n[1] += d > 6554, n[2] += d > 16384, n[3] += d > 32768; } fclose(f), free(q);
         printf("uw fill: what the strip said is over .1 turn away on %.4f, .25 on %.4f, .5 on %.4f\n", (double)n[1] / (double)n[0], (double)n[2] / (double)n[0], (double)n[3] / (double)n[0]);

@@ -230,6 +230,14 @@ static bool slabat(const char *dir, int64_t z, ground *g)   /* DIR/slabs.tsv: fo
     while (!ok && fgets(l, sizeof l, f)) if (sscanf(l, "%255s %lld %lld %lld %lld %lld %lld", a, v, v + 1, v + 2, v + 3, v + 4, v + 5) == 7 && v[0] == z) { ok = true; for (int k = 0; k < 3; k++) g->o[k] = v[k], g->n[k] = v[3 + k] / 2; snprintf(g->f, sizeof g->f, "%s/%s/dphi.zst", dir, a); }
     fclose(f); return ok;
 }
+/* a slab's papyrus (DIR/slabNN/pap.zst: a bit a cell, its first 308 planes: the scan's mean 85 and over), for counting only */
+uint8_t *uw_pap; int64_t uw_papo[3], uw_papn[3];   /* its first cell in the box asked for; planes, rows, cells a row */
+void uw_papyrus(const char *dir, const int64_t o[3]); void uw_papyrus(const char *dir, const int64_t o[3])
+{
+    ground g = {0}; if (!slabat(dir, o[0], &g)) return; char *e = strstr(g.f, "dphi.zst"); snprintf(e, 9, "pap.zst"); size_t s; FILE *f = fopen(g.f, "rb"); if (!f) return; fclose(f); char *z = whole(g.f, "", 0, &s); const int64_t B = (g.n[2] + 7) / 8, M = (g.n[0] - 64) * g.n[1] * B; uw_pap = xm((size_t)M);
+    ZSTD_DStream *d = ZSTD_createDStream(); ZSTD_inBuffer I = {z, s, 0}; ZSTD_outBuffer T = {uw_pap, (size_t)M, 0}; while (I.pos < s && T.pos < T.size) { const size_t r = ZSTD_decompressStream(d, &T, &I); if (ZSTD_isError(r)) die("does not unpack:", g.f); } if (T.pos != (size_t)M) die("another size than its slab:", g.f); ZSTD_freeDStream(d), free(z);
+    uw_papo[0] = 0, uw_papn[0] = g.n[0] - 64; for (int k = 1; k < 3; k++) uw_papo[k] = (g.o[k] - o[k]) / 2, uw_papn[k] = g.n[k];
+}
 /* the phase on a box of cells, wherever its slab lies: 0 outside */
 int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]);
 int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3])
