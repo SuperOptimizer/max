@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/sysinfo.h>
 #include <time.h>
 #include <zstd.h>
 #include "uwout.h"
@@ -144,7 +145,7 @@ int cmd_at(int argc, char **argv)
 /* uw slab NODES NUMBERS OUT.wv --org Z,Y,X --dim NZ,NY,NX --umb FILE --phase DIR --coarse F.f32 --rise N --tail FILE [--sense -1] [--last 1] [--mask FILE] [--hold 32]
    uw pair, uw fill and uw pack of one slab in one go: nothing between them goes over the disk, and v3's phase is unpacked meanwhile.
    --mask: the scroll's mask (blocks of 32 voxels): the slab takes the part of the box in which the mask lies, and nothing outside gets a winding. --hold: where the strip says nothing, the first N planes keep what the slab before says (v3's phase too), so that both go through the same values.
-   uw dense: the same with --all DIR: every slab of DIR/slabs.tsv, one after the other, Z and NZ from there; the next slab's strip is laid while this one is filled (--ahead 0: not, for want of memory). It goes on where --tail ends. */
+   uw dense: the same with --all DIR: every slab of DIR/slabs.tsv, one after the other, Z and NZ from there; the next slab's strip is laid while this one is filled, where memory allows (--ahead 0: never, 1: always; two slabs of 744 x 5376 x 5888 voxels take 57 GB, one 36). It goes on where --tail ends. */
 void uw_watch(void); int cmd_pair(int argc, char **argv), cmd_fill(int argc, char **argv), cmd_slab(int argc, char **argv); int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]); extern int8_t *uw_p; extern int32_t *uw_laid;
 void uw_mask(const char *p); bool uw_maskbox(int64_t z0, int64_t z1, int64_t lo[2], int64_t hi[2]);
 typedef struct { int64_t o[3], n[3], pa[3], pn[3]; char bo[2][90]; int32_t *w; int8_t *p; uint8_t *pap; const char *phase; pthread_t t, ph; char *a[40]; int na; } slab;   /* o: voxels, n: cells */
@@ -153,16 +154,19 @@ static void *lay_ahead(void *v) { slab *s = v; const bool on = s->phase && !pthr
 int cmd_slab(int argc, char **argv)
 {
     char *fi[48] = {argv[0], argv[1], "-", "-"}; int nf = 4; if (argc < 7) return fprintf(stderr, "usage: the tail of uwdense.c\n"), 2; DIRN = argv[4];
-    const char *ma = nullptr, *tl = nullptr, *ph = nullptr; const char *all = nullptr; bool ahead = true, last = false; int64_t bx[3] = {0}, bd[3] = {0}, zs[4096], nz = 0; char *pa[8]; int np = 0;
-    for (int i = 5; i + 1 < argc; i += 2) { char *k = argv[i], *v = argv[i + 1]; if (!strcmp(k, "--org")) three(v, bx); else if (!strcmp(k, "--dim")) three(v, bd); else if (!strcmp(k, "--tail")) tl = v; else if (!strcmp(k, "--last")) last = atoi(v) != 0; else if (!strcmp(k, "--all")) all = v; else if (!strcmp(k, "--ahead")) ahead = atoi(v) != 0; else { if (nf > 40) die("too many words", ""); fi[nf++] = k, fi[nf++] = v; if (!strcmp(k, "--phase")) ph = v; if (!strcmp(k, "--mask")) ma = v; if (!strcmp(k, "--umb") || !strcmp(k, "--sense")) pa[np++] = k, pa[np++] = v; } }
+    const char *ma = nullptr, *tl = nullptr, *ph = nullptr; const char *all = nullptr; bool last = false; int ahead = -1; int64_t bx[3] = {0}, bd[3] = {0}, zs[4096], nz = 0; char *pa[8]; int np = 0;
+    for (int i = 5; i + 1 < argc; i += 2) { char *k = argv[i], *v = argv[i + 1]; if (!strcmp(k, "--org")) three(v, bx); else if (!strcmp(k, "--dim")) three(v, bd); else if (!strcmp(k, "--tail")) tl = v; else if (!strcmp(k, "--last")) last = atoi(v) != 0; else if (!strcmp(k, "--all")) all = v; else if (!strcmp(k, "--ahead")) ahead = atoi(v); else { if (nf > 40) die("too many words", ""); fi[nf++] = k, fi[nf++] = v; if (!strcmp(k, "--phase")) ph = v; if (!strcmp(k, "--mask")) ma = v; if (!strcmp(k, "--umb") || !strcmp(k, "--sense")) pa[np++] = k, pa[np++] = v; } }
     if (ma) uw_mask(ma); uw_hand = true, uw_watch(); tailfile(tl);
     if (all) { char p[900], l[512]; long long z; snprintf(p, sizeof p, "%s/slabs.tsv", all); FILE *f = fopen(p, "r"); if (!f) die("cannot read", p); while (nz < 4096 && fgets(l, sizeof l, f)) if (sscanf(l, "%*s %lld", &z) == 1) zs[nz++] = z; fclose(f); bd[0] = 744; } else zs[nz++] = bx[0];
     int64_t k0 = 0; if (all && OLD.w) while (k0 < nz && zs[k0] / 2 != OLD.h[0] + OLD.h[1] - 64) k0++; if (k0 == nz) die("no slab begins where the tail ends:", tl); slab J[2] = {0}; struct timespec T0; clock_gettime(CLOCK_MONOTONIC, &T0); const int fn = nf; bool on = false;
     for (int64_t k = k0; k < nz; k++) {
         for (int64_t q = k; q <= k + 1 && q < nz; q++) {   /* this slab's strip, if it is not there yet, and the next one's meanwhile */
-            slab *s = J + q % 2; if ((q == k && on) || (q > k && !ahead)) continue; *s = (slab){.o = {zs[q], bx[1], bx[2]}, .n = {bd[0] / 2, bd[1] / 2, bd[2] / 2}, .phase = ph};
+            slab *s = J + q % 2; if ((q == k && on) || (q > k && !ahead)) continue; if (q == k + 1) on = false; *s = (slab){.o = {zs[q], bx[1], bx[2]}, .n = {bd[0] / 2, bd[1] / 2, bd[2] / 2}, .phase = ph};
             if (ma) {   /* its own box, on the same cubes of 256 voxels; with what the tail still holds of the planes before */
                 int64_t lo[2], hi[2]; if (!uw_maskbox(s->o[0] - 128, s->o[0] + bd[0], lo, hi)) die("nothing of the scroll in this slab", ""); for (int i = 0; i < 2; i++) { const int64_t a = lo[i] <= bx[1 + i] ? 0 : (lo[i] - bx[1 + i]) / 256 * 256; int64_t b = (hi[i] - bx[1 + i] + 255) / 256 * 256; if (b > bd[1 + i]) b = bd[1 + i]; s->o[1 + i] += a, s->n[1 + i] = (b - a) / 2; }
+            }
+            if (q > k && ahead < 0) {   /* this slab's fill and the next one's strip take some 11.5 bytes a cell from here on; 8 GB stay for others */
+                struct sysinfo m = {0}; const double need = 11.5e-9 * (double)s->n[0] * (double)s->n[1] * (double)s->n[2] + 8, have = sysinfo(&m) ? 1e9 : (double)(m.freeram + m.bufferram) * m.mem_unit / 1e9; if (have < need) { printf("uw dense: the next slab waits for this one: side by side they need %.0f GB, %.0f are free\n", need, have), fflush(stdout); continue; }
             }
             snprintf(s->bo[0], sizeof s->bo[0], "%lld,%lld,%lld", (long long)s->o[0], (long long)s->o[1], (long long)s->o[2]), snprintf(s->bo[1], sizeof s->bo[1], "%lld,%lld,%lld", (long long)(2 * s->n[0]), (long long)(2 * s->n[1]), (long long)(2 * s->n[2]));
             s->a[0] = argv[0], s->a[1] = argv[1], s->a[2] = argv[2], s->a[3] = argv[3], s->a[4] = "-", s->a[5] = "--org", s->a[6] = s->bo[0], s->a[7] = "--dim", s->a[8] = s->bo[1], s->na = 9; for (int i = 0; i < np; i++) s->a[s->na++] = pa[i];
