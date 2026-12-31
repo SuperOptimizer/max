@@ -2,6 +2,8 @@
 
 The net is the Vesuvius Challenge team's [Winding Surface Model v3](https://huggingface.co/scrollprize/winding_surface_model_v3), weights unchanged. What is ours is everything round it: running it fast, turning its answers into one count of turns for the whole scroll, and laying the sheet flat.
 
+The team's v4 runs here too, for tests only (`wsm cubes CKPT DIR N --v4 1`, `src/wsm4net.h`): .65 s a cube of 192 voxels on a laptop's RTX 5080, v3 .23 s. No output of the team's own program was at hand to compare with. What speaks for the port: all 436 weights that the program asks for are in the file with their shapes (left over there: second names of the same weights, two quality heads that we do not read, a branch for neighbours that v4 was trained without, and three tensors of its pre-training), the steps the net takes are as large on PHerc0172 as in the team's validation (.230, .153 and .119 of a turn, root mean square, against .222, .143 and .133), and its sheets lie where v3's lie (correlation of the two bands .88). No unwrap was made with it.
+
 ## The way
 
 1. **Read.** The net sees cubes of 192 voxels on four grids, each shifted against the others. For each voxel it says how far round, within one turn, the sheet is. `src/wsm.c` runs it, `tools/uw/uwsync.c` sets the cubes against each other.

@@ -134,10 +134,11 @@ static nt weva(nt x, int b, nt c)
     m = wlin(nt_mul(nt_silu(wsl(m, -1, 0, W_MLP)), wsl(m, -1, W_MLP, 2 * W_MLP)), wj(pre, ".mlp.fc2"), W_EMB, 1);
     return nt_add(x, nt_mul(wvec(W_EMB, wj(pre, ".gamma_2"), 1), m));
 }
+static int W_GROUPS;   /* 0: 8 */
 static nt wgn(nt x, const char *pre, int silu)   /* GroupNorm(8), eps 1e-5 (+ SiLU) */
 {
     const int64_t C = nt_dim(x, 1);
-    nt y = nt_group_norm(x, 8, wvec(C, wj(pre, ".weight"), 1), wvec(C, wj(pre, ".bias"), 1), 1e-5);
+    nt y = nt_group_norm(x, W_GROUPS ? W_GROUPS : 8, wvec(C, wj(pre, ".weight"), 1), wvec(C, wj(pre, ".bias"), 1), 1e-5);
     return silu ? nt_silu(y) : y;
 }
 static nt wproj(nt x, const char *pre, int64_t co) { return wgn(wconv(x, wj(pre, ".0"), co, 1, 1, 0), wj(pre, ".1"), 1); }
@@ -165,12 +166,13 @@ static nt whconv(nt x, const char *pre, int64_t co, int k, int zero)
     nt y = nt_conv(x, w, nullptr, (int[]){k / 2, k / 2, k / 2}, nullptr, 1);
     return zero ? y : nt_add(y, wvec(co, wj(pre, ".bias"), 5));
 }
-static wsm_trunk wsm_net(nt x, int full)
+/* the backbone: patch tokens on their grid [B][480][g^3]; sk: the conv stages' features; hint: W_HINT's own (null: none); add: added to every token before the blocks (null: nothing) */
+static nt wsm_tokens(nt x, nt sk[4], nt *hint, int depth, nt add)
 {
     nt hh = nullptr;
     const int64_t B = nt_dim(x, 0);
     static const int CH[4] = {32, 64, 128, 256}, ST[4] = {1, 2, 2, 2}, DEP[4] = {1, 2, 2, 1};
-    nt h = wconv_norm(x, "backbone.down_projection.stem.convs.0", 32, 3, 1, 1, 1), sk[4];
+    nt h = wconv_norm(x, "backbone.down_projection.stem.convs.0", 32, 3, 1, 1, 1);
     for (int s = 0; s < 4; s++) {
         for (int b = 0; b < DEP[s]; b++) {
             char pre[128];
@@ -189,15 +191,21 @@ static wsm_trunk wsm_net(nt x, int full)
     nt t = nt_transpose(nt_reshape(h, 3, (int64_t[]){B, W_EMB, T}), 1, 2);
     nt pre = nt_concat(2, (nt[]){wparam(3, (int64_t[]){1, 1, W_EMB}, "backbone.cls_token"), wparam(3, (int64_t[]){1, 4, W_EMB}, "backbone.reg_token")}, 1);
     t = nt_concat(2, (nt[]){nt_expand(pre, 3, (int64_t[]){B, W_NPRE, W_EMB}), t}, 1);
+    if (add) t = nt_add(t, add);
     float *co = malloc(sizeof(float) * 3 * (size_t)T);
     nt_rope_grid_coords(co, g, g, g);
     if (W_ROPE) for (int64_t i = 0; i < 3 * T; i++) co[i] *= (float)g / 24;
     nt c = nt_input(NT_F32, 2, (int64_t[]){T, 3}, co);
     free(co);
-    for (int b = 0; b < W_DEPTH; b++) t = weva(t, b, c);
+    for (int b = 0; b < depth; b++) t = weva(t, b, c);
     t = wln(t, "backbone.norm");
-    wsm_trunk r = {.x = x, .sk = {sk[0], sk[1], sk[2]}};
-    r.tok = nt_reshape(nt_transpose(wsl(t, 1, W_NPRE, W_NPRE + T), 1, 2), 5, (int64_t[]){B, W_EMB, g, g, g});
+    *hint = hh;
+    return nt_reshape(nt_transpose(wsl(t, 1, W_NPRE, W_NPRE + T), 1, 2), 5, (int64_t[]){B, W_EMB, g, g, g});
+}
+static wsm_trunk wsm_net(nt x, int full)
+{
+    nt sk[4], hh, tok = wsm_tokens(x, sk, &hh, W_DEPTH, nullptr);
+    wsm_trunk r = {.x = x, .sk = {sk[0], sk[1], sk[2]}, .tok = tok};
     r.y24 = wblock(wblock(wproj(r.tok, "decoder.tokens_proj", 256), "decoder.bottom1", 256), "decoder.bottom2", 256);
     r.y48 = wblock(nt_concat(2, (nt[]){wup2(wproj(r.y24, "decoder.proj_24", 128)), wproj(sk[2], "decoder.skip2_proj", 128)}, 1), "decoder.block_48", 128);
     nt s1 = wproj(sk[1], "decoder.skip1_proj", 64);
@@ -225,18 +233,23 @@ static nt wspline(nt x)   /* the cardinal cubic B-spline at the knots, ends repl
     }
     return x;
 }
-typedef struct { nt band, p96, d96, cs; } wsm_heads;
+typedef struct { nt band, p96, d96, cs, cb, sb, u; } wsm_heads;   /* (cb, sb, u: cos and sin of 2 pi (u - c), and p96 at full size, for v4's last head) */
+static wsm_heads wsm_phasor(const wsm_trunk *t, nt fg, nt bd, nt p96);
 /* band logits [B][1][S^3]; p96 phi_96 (mean-free) and d96 the phasor's correction [B][1][(S/2)^3]; cs [B][2] = (cos, sin) of 2 pi c, the ridges' mean phase: the phase is
    p96 - c + d96, whole on the sheets' ridges (nwc has no atan2: the demodulation uses the angle-difference identities, the caller takes c). fg: CT > 0 [B][1][S^3] */
 static wsm_heads wsm_out(const wsm_trunk *t, nt fg)
 {
-    wsm_heads o;
-    nt feat = t->feat, x = t->x;
-    const int64_t B = nt_dim(feat, 0), S = nt_dim(feat, 2), G = W_GRID ? W_GRID : 16, s = S / G;
-    nt bd = o.band = wconv(feat, "heads.band", 1, 1, 1, 1);
+    nt bd = wconv(t->feat, "heads.band", 1, 1, 1, 1);
     nt p48 = nt_add(wup2(wconv(t->y24, "heads.phi_24", 1, 1, 1, 0)), wconv(t->y48, "heads.delta_phi_48", 1, 1, 1, 0));
     nt p96 = nt_add(wup2(p48), wconv(t->y96, "heads.delta_phi_96", 1, 1, 1, 0));
-    p96 = o.p96 = nt_sub(p96, wmean3(p96));
+    return wsm_phasor(t, fg, bd, nt_sub(p96, wmean3(p96)));
+}
+/* the pooled phasor on a base phase p96 */
+static wsm_heads wsm_phasor(const wsm_trunk *t, nt fg, nt bd, nt p96)
+{
+    wsm_heads o = {.band = bd, .p96 = p96};
+    nt feat = t->feat, x = t->x;
+    const int64_t B = nt_dim(feat, 0), S = nt_dim(feat, 2), G = W_GRID ? W_GRID : 16, s = S / G;
     nt bp = nt_sigmoid(bd), u = wup2(p96), w = nt_square(nt_relu(nt_adds(bp, -0.5)));
     nt ang = nt_muls(u, 2 * M_PI), cu = nt_cos(ang), su = nt_sin(ang);
     nt sm = wsum3(nt_mul(w, su)), cm = wsum3(nt_mul(w, cu)), r = nt_sqrt(nt_add(nt_square(sm), nt_square(cm)));
@@ -246,6 +259,7 @@ static wsm_heads wsm_out(const wsm_trunk *t, nt fg)
     nt cc = nt_where(ok, nt_mul(cm, rr), nt_full(NT_F32, 5, s1, 1)), ss = nt_where(ok, nt_mul(sm, rr), nt_full(NT_F32, 5, s1, 0));
     o.cs = nt_reshape(nt_concat(2, (nt[]){cc, ss}, 1), 2, (int64_t[]){B, 2});
     nt cb = nt_add(nt_mul(cu, cc), nt_mul(su, ss)), sb = nt_sub(nt_mul(su, cc), nt_mul(cu, ss));   /* cos, sin 2 pi (u - c) */
+    o.cb = cb, o.sb = sb, o.u = u;
     const int pk[3] = {(int)s, (int)s, (int)s};
     nt evb = nt_concat(3, (nt[]){w, bp, x}, 1), one = nt_full(NT_F32, 5, (int64_t[]){B, 1, G, G, G}, 1);
     nt reb = nt_concat(2, (nt[]){nt_avg_pool(nt_mul(evb, cb), pk, pk, nullptr), nt_avg_pool(cb, pk, pk, nullptr)}, 1);

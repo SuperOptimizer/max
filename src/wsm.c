@@ -23,6 +23,9 @@
      wsm fuse HOW OUTDIR DIR...
         the same tiles in several orientations (DIR... of wsm tiles --tta) made one: each gets the sign and the offset that bring it onto the others (a phase is known up to both), then
         mean: the plain mean; circ: the mean modulo a turn, on the first one's turn; med: the median; vote: the mean modulo a turn, on the median's turn. The band is the mean.
+     wsm cubes CKPT DIR N [--v4 1]
+        the net on N cubes of 192^3 one after the other (DIR/ct.u8), for tests: DIR/v3.ph.f32 the phase and v3.bd.f32 the band's probability, both [N][96^3]. --v4 1: CKPT is v4's (wsm4net.h);
+        DIR/ctx.u8 holds what lies round each cube at twice the voxel, 192^3 with the cube in its middle; v4.ph.f32, v4.bd.f32, and v4.co.f32, the coarse field over it, [N][48^3], in the phase's turns.
    A tile is standardised by its own voxels > 0, on the device. */
 #include <dirent.h>
 #include <pthread.h>
@@ -31,6 +34,7 @@
 #include <time.h>
 #include "nt_data.h"
 #include "wsmnet.h"
+#include "wsm4net.h"
 #include "wsmtile.h"
 
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
@@ -706,6 +710,52 @@ static int cmd_unpack(int argc, char **argv)
     }
     return printf("wsm unpack: %d tiles\n", n), 0;
 }
+static int cmd_cubes(int argc, char **argv)
+{
+    if (argc < 5) return fprintf(stderr, "usage: wsm cubes CKPT DIR N [--v4 1]\n"), 2;
+    enum { S = 192, S3 = S * S * S, H3 = S3 / 8, C3 = S3 / 64 };
+    const int n = atoi(argv[4]), v4 = argc > 6 && !strcmp(argv[5], "--v4") && atoi(argv[6]);
+    static const char *NM[5] = {"ct.u8", "ctx.u8", "ph.f32", "bd.f32", "co.f32"};
+    FILE *f[5] = {nullptr};
+    char p[1100];
+    for (int k = 0; k < (v4 ? 5 : 4); k++) {
+        if (k == 1 && !v4) continue;
+        snprintf(p, sizeof p, k < 2 ? "%s/%s" : v4 ? "%s/v4.%s" : "%s/v3.%s", argv[3], NM[k]);
+        if (!(f[k] = fopen(p, k < 2 ? "rb" : "wb"))) die("cannot open", p);
+    }
+    uint8_t *u = nt_host_alloc(S3), *w = nt_host_alloc(S3);
+    float *ph = nt_host_alloc(4 * H3), *bd = nt_host_alloc(4 * H3), *co = nt_host_alloc(4 * C3), ms[2], m2[2], cs[2], st[6];
+    for (int i = 0; i < n; i++) {
+        if (fread(u, 1, S3, f[0]) != S3 || (v4 && fread(w, 1, S3, f[1]) != S3)) die("short:", argv[3]);
+        const double t0 = now();
+        stats(u, S3, ms), nt_step_begin();
+        nt fg, x = netin(u, ms, 1, S, &fg), f2, q[6] = {nullptr}, phase, band, csn;
+        const int two[3] = {2, 2, 2};
+        if (v4) {
+            stats(w, S3, m2);
+            nt x2 = netin(w, m2, 1, S, &f2), cf = wsm4_coarse(x2, nullptr);
+            const wsm4_heads h = wsm4_net(x, fg, cf, (int[]){S / 32, S / 32, S / 32});
+            phase = nt_avg_pool(h.phi, two, two, nullptr), band = nt_avg_pool(nt_sigmoid(h.band), two, two, nullptr), csn = h.cs, nt_out(h.coarse, co);
+            q[0] = h.d24, q[1] = h.d48, q[2] = h.d96, q[3] = h.snap;
+        } else {
+            const wsm_trunk t = wsm_net(x, 1);
+            const wsm_heads h = wsm_out(&t, fg);
+            phase = nt_add(h.p96, h.d96), band = nt_avg_pool(nt_sigmoid(h.band), two, two, nullptr), csn = h.cs, q[2] = h.d96;
+        }
+        if (!i && wsm_load(argv[2])) return 1;
+        nt_out(phase, ph), nt_out(band, bd), nt_out(csn, cs);
+        for (int k = 0; k < 4; k++) if (q[k]) nt_out(nt_reshape(nt_sqrt(nt_mean(nt_square(q[k]), 31, 0)), 1, (int64_t[]){1}), st + k); else st[k] = 0;
+        nt_step_end(), nt_sync();
+        const float c = (float)(atan2(cs[1], cs[0]) / (2 * M_PI));
+        for (int64_t j = 0; j < H3; j++) ph[j] -= c;
+        for (int64_t j = 0; j < C3; j++) co[j] -= c;
+        fwrite(ph, 4, H3, f[2]), fwrite(bd, 4, H3, f[3]);
+        if (v4) fwrite(co, 4, C3, f[4]);
+        printf("cube %d: steps' size: 24^3 %.3f, 48^3 %.3f, phasor %.3f, last %.3f; %.2f s\n", i, (double)st[0], (double)st[1], (double)st[2], (double)st[3], now() - t0), fflush(stdout);
+    }
+    for (int k = 0; k < 5; k++) if (f[k] && fclose(f[k])) die("cannot write all of it", nullptr);
+    return 0;
+}
 int main(int argc, char **argv)
 {
     /* mega's settings for this net: wide block-code stores, and bf16 stores of what bf16 readers alone read */
@@ -714,7 +764,8 @@ int main(int argc, char **argv)
     if (argc > 1 && !strcmp(argv[1], "ref")) return cmd_ref(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "tiles")) return cmd_tiles(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "serve")) return cmd_serve(argc, argv);
+    if (argc > 1 && !strcmp(argv[1], "cubes")) return cmd_cubes(argc, argv);
     if (argc > 2 && !strcmp(argv[1], "unpack")) return cmd_unpack(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "fuse")) return cmd_fuse(argc, argv);
-    return fprintf(stderr, "usage: wsm ref|tiles|serve|unpack|fuse ... (the head of src/wsm.c)\n"), 2;
+    return fprintf(stderr, "usage: wsm ref|tiles|serve|cubes|unpack|fuse ... (the head of src/wsm.c)\n"), 2;
 }

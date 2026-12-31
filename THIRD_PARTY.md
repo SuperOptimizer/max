@@ -6,6 +6,7 @@ max itself is MIT (`LICENSE`). Weights and data are not in this repository. What
 
 **ScrollPrize/villa** (https://github.com/ScrollPrize/villa), MIT, copyright (c) 2024 Vesuvius Challenge. C versions of villa's code, revision 78180bea4:
 - `src/wsmnet.h`: the winding surface model, after `atlas_surface/model.py`
+- `src/wsm4net.h`: the winding surface model v4, after `winding_models/wsm/model.py` (villa f1fe84e); its weights are published without a licence, are not here and no net of ours starts from them
 - `tools/uw/uwsync.c`, `tools/uw/umb.inc`: setting tiles against each other, the centre line, after `atlas_surface/infer_volume.py`
 - `tools/uw/uwgraph.c`, `tools/uw/uwgraph.h`: the solver of offsets and signs, after `winding_models/_robust_graph_solver.py` and `atlas_surface/tiled_stitch.py`
 - `src/spfit.c`: the spiral's map, after `spiral-fitting/{transforms,flow_fields,gap_parameterization,geom_utils}.py`
