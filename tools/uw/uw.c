@@ -355,7 +355,7 @@ int cmd_trace(int argc, char **argv);  /* uwtrace.c */
 int cmd_tdown(int argc, char **argv);  /* uwtdown.c */
 int cmd_vote(int argc, char **argv);  /* uwvote.c */
 int cmd_fill(int argc, char **argv);   /* uwfield.c */
-int cmd_unvote(int argc, char **argv), cmd_quick(int argc, char **argv), cmd_strip(int argc, char **argv), cmd_paint(int argc, char **argv);   /* uwvol.c */
+int cmd_unvote(int argc, char **argv), cmd_quick(int argc, char **argv), cmd_pair(int argc, char **argv), cmd_strip(int argc, char **argv), cmd_paint(int argc, char **argv);   /* uwvol.c */
 int main(int argc, char **argv)
 {
     if (argc >= 2 && !strcmp(argv[1], "sync")) return cmd_sync(argc, argv);
@@ -382,6 +382,7 @@ int main(int argc, char **argv)
     if (argc >= 2 && !strcmp(argv[1], "vote")) return cmd_vote(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "unvote")) return cmd_unvote(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "strip")) return cmd_strip(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "pair")) return cmd_pair(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "quick")) return cmd_quick(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "paint")) return cmd_paint(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "fill")) return cmd_fill(argc, argv);
