@@ -16,6 +16,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/sysinfo.h>
+#include <unistd.h>
 #include <time.h>
 #include <zstd.h>
 #include "uwout.h"
@@ -24,6 +25,7 @@
 #include "uwalong.h"
 extern const uint8_t *uw_sheet[2]; extern int64_t uw_sheeto[2][3], uw_sheetn[2][3];
 enum { S = 64 };
+#define CELLGB 14e-9   /* what a slab takes at its peak, GB a cell: 36.9 GB for 216 x 3200 x 3712 on PHerc0175A */
 static int64_t O[3], D[3], NC, CY, CX; static int32_t **W; static uint8_t **K;   /* plane by plane, wherever they lie */
 extern bool uw_hand; extern int32_t *uw_w; extern uint8_t *uw_k;
  static uint8_t **Z; static size_t *ZN; static const char *DIRN;
@@ -279,19 +281,44 @@ int cmd_at(int argc, char **argv)
    --mask: the scroll's mask (blocks of 32 voxels): the slab takes the part of the box in which the mask lies, and nothing outside gets a winding. --hold: where the strip says nothing, the first N planes keep what the slab before says (v3's phase too), so that both go through the same values.
    --along 1: papyrus the strip did not read, by its own sheet before anything is filled (uwalong.c, kind 7).
    uw dense: the same with --all DIR: every slab of DIR/slabs.tsv, one after the other, Z and NZ from there; the next slab's strip is laid while this one is filled, where memory allows (--ahead 0: never, 1: always; two slabs of 744 x 5376 x 5888 voxels take 57 GB, one 39).
-   --half 1: each slab in two, of 432 and 440 planes that share 128 as whole ones do, for a scroll too wide for the memory. It goes on where --tail ends. */
+   --half 1: each slab in two, of 432 and 440 planes that share 128 as whole ones do, for a scroll too wide for the memory. --parts N: in N pieces (1 to 4; 2 is --half 1), with 3 some .77 of the memory of 2. It goes on where --tail ends, with other parts than before if need be. */
 void uw_watch(void); int cmd_pair(int argc, char **argv), cmd_fill(int argc, char **argv), cmd_slab(int argc, char **argv); int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]); extern int8_t *uw_p; extern int32_t *uw_laid;
 void uw_mask(const char *p); bool uw_maskbox(int64_t z0, int64_t z1, int64_t lo[2], int64_t hi[2]);
 typedef struct { int64_t o[3], n[3], pa[3], pn[3]; char bo[2][90]; int32_t *w; int8_t *p; uint8_t *pap, *pap2; int64_t pa2[3], pn2[3]; const char *phase; pthread_t t, ph; char *a[40]; int na; } slab;   /* o: voxels, n: cells */
 static void *phase_(void *v) { slab *s = v; s->p = uw_phase(s->phase, s->o, s->n), s->pap = uw_papyrus(s->phase, s->o, s->pa, s->pn); s->pap2 = nullptr; const int64_t e = s->pa[0] + s->pn[0]; if (s->pap && e < s->n[0]) { const int64_t o[3] = {s->o[0] + 2 * e, s->o[1], s->o[2]}; s->pap2 = uw_papyrus(s->phase, o, s->pa2, s->pn2); s->pa2[0] += e; } return nullptr; }   /* the slab's last planes have theirs in the next one's file */
 static void *lay_ahead(void *v) { slab *s = v; const bool on = s->phase && !pthread_create(&s->ph, nullptr, phase_, s); if (cmd_pair(s->na, s->a)) die("uw pair", "failed"); s->w = uw_laid; if (on) pthread_join(s->ph, nullptr); return nullptr; }
+/* GB that the machine can still promise: what is free and the swap (on Windows the two together are what is left of its commit limit, and a touch beyond it ends the program); total: all it has. 1e9 where nobody says */
+static double promised(double *total)
+{
+    double a = 0, sw = 0, t = 0, st = 0; char l[256]; FILE *f = fopen("/proc/meminfo", "r"); *total = 1e9; if (!f) return 1e9;
+    while (fgets(l, sizeof l, f)) { double v; if (sscanf(l, "MemAvailable: %lf", &v) == 1) a = v; else if (sscanf(l, "SwapFree: %lf", &v) == 1) sw = v; else if (sscanf(l, "MemTotal: %lf", &v) == 1) t = v; else if (sscanf(l, "SwapTotal: %lf", &v) == 1) st = v; }
+    fclose(f); if (t <= 0) return 1e9; *total = (t + st) * 1.024e-6; return (a + sw) * 1.024e-6;
+}
+/* GB this program holds already (the tail, what the allocator keeps): the next slab takes them again */
+static double held(void)
+{
+    double v, rss = 0, sw = 0; char l[256]; FILE *f = fopen("/proc/self/status", "r"); if (!f) return 0;
+    while (fgets(l, sizeof l, f)) if (sscanf(l, "VmRSS: %lf", &v) == 1) rss = v; else if (sscanf(l, "VmSwap: %lf", &v) == 1) sw = v;
+    fclose(f); return (rss + sw) * 1.024e-6;
+}
+/* a slab begins only when there is room for it and UW_SPARE GB more (1): others on the machine (a training, a browser) take theirs and give it back */
+static void room(const int64_t n[3])
+{
+    double total; const double need = CELLGB * (double)n[0] * (double)n[1] * (double)n[2] + 1, spare = getenv("UW_SPARE") ? atof(getenv("UW_SPARE")) : 1; for (int k = 0;; k++) {
+        const double have = promised(&total) + held(); if (have >= need + spare) return; if (total < need + spare) { printf("uw dense: this slab takes some %.0f GB, the machine has %.0f in all: tried all the same\n", need, total), fflush(stdout); return; }
+        if (k % 30 == 0) printf("uw dense: waits for memory: this slab takes some %.0f GB, %.0f are free or ours, %.0f stay for others\n", need, have, spare), fflush(stdout); sleep(10);
+    }
+}
 int cmd_slab(int argc, char **argv)
 {
     char *fi[48] = {argv[0], argv[1], "-", "-"}; int nf = 4; if (argc < 7) return fprintf(stderr, "usage: the tail of uwdense.c\n"), 2; DIRN = argv[4];
-    const char *um = nullptr, *ma = nullptr, *tl = nullptr, *ph = nullptr; const char *all = nullptr; bool last = false; int ahead = -1; bool half = false; int64_t bx[3] = {0}, bd[3] = {0}, zs[4096], hs[4096], nz = 0; char *pa[8]; int np = 0;
-    for (int i = 5; i + 1 < argc; i += 2) { char *k = argv[i], *v = argv[i + 1]; if (!strcmp(k, "--org")) three(v, bx); else if (!strcmp(k, "--dim")) three(v, bd); else if (!strcmp(k, "--tail")) tl = v; else if (!strcmp(k, "--last")) last = atoi(v) != 0; else if (!strcmp(k, "--all")) all = v; else if (!strcmp(k, "--ahead")) ahead = atoi(v); else if (!strcmp(k, "--half")) half = atoi(v) != 0; else { if (nf > 40) die("too many words", ""); fi[nf++] = k, fi[nf++] = v; if (!strcmp(k, "--phase")) ph = v; if (!strcmp(k, "--mask")) ma = v; if (!strcmp(k, "--umb")) um = v; if (!strcmp(k, "--umb") || !strcmp(k, "--sense")) pa[np++] = k, pa[np++] = v; } }
+    const char *um = nullptr, *ma = nullptr, *tl = nullptr, *ph = nullptr; const char *all = nullptr; bool last = false; int ahead = -1; int parts = 1; int64_t bx[3] = {0}, bd[3] = {0}, zs[4096], hs[4096], nz = 0; char *pa[8]; int np = 0;
+    for (int i = 5; i + 1 < argc; i += 2) { char *k = argv[i], *v = argv[i + 1]; if (!strcmp(k, "--org")) three(v, bx); else if (!strcmp(k, "--dim")) three(v, bd); else if (!strcmp(k, "--tail")) tl = v; else if (!strcmp(k, "--last")) last = atoi(v) != 0; else if (!strcmp(k, "--all")) all = v; else if (!strcmp(k, "--ahead")) ahead = atoi(v); else if (!strcmp(k, "--half")) parts = atoi(v) ? 2 : 1; else if (!strcmp(k, "--parts")) { parts = atoi(v); if (parts < 1 || parts > 4) die("--parts: 1 to 4, not", v); } else { if (nf > 40) die("too many words", ""); fi[nf++] = k, fi[nf++] = v; if (!strcmp(k, "--phase")) ph = v; if (!strcmp(k, "--mask")) ma = v; if (!strcmp(k, "--umb")) um = v; if (!strcmp(k, "--umb") || !strcmp(k, "--sense")) pa[np++] = k, pa[np++] = v; } }
     if (um) theline(um); if (ma) uw_mask(ma); uw_hand = true, uw_watch(); tailfile(tl);
-    if (all) { char p[900], l[512]; long long z; snprintf(p, sizeof p, "%s/slabs.tsv", all); FILE *f = fopen(p, "r"); if (!f) die("cannot read", p); while (nz < 4095 && fgets(l, sizeof l, f)) if (sscanf(l, "%*s %lld", &z) == 1) { zs[nz] = z, hs[nz++] = half ? 304 + 128 : 744; if (half) zs[nz] = z + 304, hs[nz++] = 744 - 304; } fclose(f); } else zs[nz] = bx[0], hs[nz++] = bd[0];
+    if (all) { char p[900], l[512]; long long z; snprintf(p, sizeof p, "%s/slabs.tsv", all); FILE *f = fopen(p, "r"); if (!f) die("cannot read", p); const int64_t next = OLD.w ? 2 * (OLD.h[0] + OLD.h[1] - 64) : -1; while (nz < 4090 && fgets(l, sizeof l, f)) if (sscanf(l, "%*s %lld", &z) == 1) {
+        const int64_t e = z + 616, a = next > z && next < e ? next : z; const int n = a > z ? (int)((e - a + 616 / parts - 1 - 8) / (616 / parts)) : parts;   /* begun again in the middle of a slab, maybe with other parts than before: what is left of it is cut */
+        for (int q = 0, m = n > 0 ? n : 1; q < m; q++) { const int64_t t = a + (e - a) * q / m / 8 * 8, u = q + 1 < m ? a + (e - a) * (q + 1) / m / 8 * 8 : e; zs[nz] = t, hs[nz++] = u - t + 128; }
+    } fclose(f); } else zs[nz] = bx[0], hs[nz++] = bd[0];
     int64_t k0 = 0; if (all && OLD.w) while (k0 < nz && zs[k0] / 2 != OLD.h[0] + OLD.h[1] - 64) k0++; if (k0 == nz) die("no slab begins where the tail ends:", tl); slab J[2] = {0}; struct timespec T0; clock_gettime(CLOCK_MONOTONIC, &T0); const int fn = nf; bool on = false;
     for (int64_t k = k0; k < nz; k++) {
         for (int64_t q = k; q <= k + 1 && q < nz; q++) {   /* this slab's strip, if it is not there yet, and the next one's meanwhile */
@@ -304,7 +331,7 @@ int cmd_slab(int argc, char **argv)
             }
             snprintf(s->bo[0], sizeof s->bo[0], "%lld,%lld,%lld", (long long)s->o[0], (long long)s->o[1], (long long)s->o[2]), snprintf(s->bo[1], sizeof s->bo[1], "%lld,%lld,%lld", (long long)(2 * s->n[0]), (long long)(2 * s->n[1]), (long long)(2 * s->n[2]));
             s->a[0] = argv[0], s->a[1] = argv[1], s->a[2] = argv[2], s->a[3] = argv[3], s->a[4] = "-", s->a[5] = "--org", s->a[6] = s->bo[0], s->a[7] = "--dim", s->a[8] = s->bo[1], s->na = 9; for (int i = 0; i < np; i++) s->a[s->na++] = pa[i];
-            if (q == k) lay_ahead(s); else { if (pthread_create(&s->t, nullptr, lay_ahead, s)) die("no thread", ""); on = true; }
+            if (q == k) room(s->n), lay_ahead(s); else { if (pthread_create(&s->t, nullptr, lay_ahead, s)) die("no thread", ""); on = true; }
         }
         slab *s = J + k % 2; printf("uw slab: box %s + %s\n", s->bo[0], s->bo[1]), fflush(stdout); memcpy(O, s->o, sizeof O), memcpy(D, s->n, sizeof D), tailin(); uw_w = s->w, uw_p = s->p, uw_pap = s->pap, memcpy(uw_papo, s->pa, sizeof uw_papo), memcpy(uw_papn, s->pn, sizeof uw_papn); uw_sheet[0] = s->pap, uw_sheet[1] = s->pap2, memcpy(uw_sheeto[0], s->pa, 24), memcpy(uw_sheetn[0], s->pn, 24), memcpy(uw_sheeto[1], s->pa2, 24), memcpy(uw_sheetn[1], s->pn2, 24);
         nf = fn; fi[nf++] = "--org", fi[nf++] = s->bo[0], fi[nf++] = "--dim", fi[nf++] = s->bo[1]; if (cmd_fill(nf, fi)) return 1; packit(uw_w, uw_k, tl, all ? k + 1 == nz : last); free(uw_w), free(uw_k), free(uw_pap), free(s->pap2), uw_pap = nullptr, s->pap2 = nullptr;

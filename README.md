@@ -12,6 +12,7 @@ It is a workshop, not a product. Programs come and go, many expect a rented mach
 | part | where | page |
 |---|---|---|
 | **Unrolling** with the Vesuvius Challenge's Winding Surface Model v3, weights unchanged | `src/wsm.c`, `tools/uw`, `tools/bench/p3`, `tools/bench/contest` | [unroll.md](docs/unroll.md) |
+| **A winding for every place of a scroll**, from a strip and the votes under it (preliminary) | `tools/windvol`, `tools/uw/uwdense.c`, `tools/uw/uwalong.c` | [unroll.md](docs/unroll.md) |
 | **Reading ink on the flat strips**: Reader V3, Reader V4 and Studio | `tools/atlas` | [flat-ink.md](docs/flat-ink.md) |
 | **A small flat ink net** of our own, 2.8 M weights | `src/flat2d.c`, `tools/flat` | [flat-ink.md](docs/flat-ink.md) |
 | **The 3D ink net**: a cube of the raw scan in, ink out | `src/first24.c`, `src/net24.h`, `src/infer.c`, `tools/ph1`, `tools/ph2`, `tools/ens` | [ink3d.md](docs/ink3d.md) |

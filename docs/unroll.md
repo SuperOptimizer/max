@@ -37,6 +37,11 @@ published with the wraps (`centre-z-y-x.txt`), the share of failing steps in the
 so turns must be counted in sections at a fixed height; a first version that counted along the rows chose worse lines.) `turns.c` carries the angle along each unbroken stretch of a row and sets the stretches by their neighbours.
 Every point lies in one wrap, those on the ray where a wrap ends in two. A set of sheets has its folders already and gets the one file.
 
+**A winding for every place** (`tools/windvol`, 31 December 2026, preliminary): `windvol.py ROOT SCROLL [PART]` makes a dense volume from a published strip and its votes: for each cell of 2 voxels how many turns it lies from the centre line, papyrus and air alike, and a byte that says where the value comes from.
+It fetches and checks what it needs, solves the scroll in slabs, judges the result by following unread sheets from read ground to read ground (`uw walk`), marks the film round a scroll and writes a folder with README, pictures and hashes; `machine.sh` does the same on a fresh Linux machine, `windvol.tsv` lists the
+scrolls. PHerc0139, 47 thousand million cells: of the papyrus .75 is read from the strip and .16 carried on along its own sheet; of unread papyrus between two ends that agree .026 is off by over a quarter turn. Within some 100 cells of the centre line the sheets are knotted and the volume is not to be relied on.
+A slab takes 14.3 bytes a cell at its peak (`uw dense` waits until that is free); `--parts 2` to `4` cuts it for less memory, up to 1.3 times the work of `--parts 2`.
+
 `tools/bench/p3` holds the programs under them; they began with PHercParis3 and carry its name.
 `tools/unroll`, `src/spfit.c` (a spiral fit) and `tools/stack` (flat stacks instead of a spiral) are older or other ways. None of the published strips comes from them.
 
