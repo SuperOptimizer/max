@@ -19,6 +19,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <zstd.h>
+#include "cutbox.h"
 #include "net24.h"
 #include "nt_data.h"
 
@@ -177,7 +178,7 @@ static int touches(const scroll *v, const int64_t b[6], int inside)   /* does th
 static void crop_make(uint64_t i, int val, crop *c)
 {
     const int64_t Q = P / 4;
-    static _Thread_local uint8_t *raw, *K; static _Thread_local int32_t *W; static _Thread_local uint16_t *pl; static _Thread_local size_t cr, cl;
+    static _Thread_local uint8_t *raw, *K; static _Thread_local int32_t *W; static _Thread_local size_t cr, cl;
     uint64_t r = (SEED * 2 + (uint64_t)val) * 0x9e3779b97f4a7c15ull ^ (i + 1) * 0xd1342543de82ef95ull;
     for (int t = 0;; t++) {
         if (t == 4000) die("no place for a crop: too much is kept back, or --p is too large", nullptr);
@@ -199,29 +200,10 @@ static void crop_make(uint64_t i, int val, crop *c)
         const size_t N = (size_t)(n[0] * n[1] * n[2]);
         if (N > cr) free(raw), raw = xm(cr = N);
         if (nt_arr_read(v->ct, (int64_t[]){lo[0], lo[1], lo[2], n[0], n[1], n[2]}, NT_D_U8, raw)) { fprintf(stderr, "PASSED OVER: %s %lld %lld %lld: %s\n", v->name, (long long)lo[0], (long long)lo[1], (long long)lo[2], nt_data_error()); continue; }
-        /* the greys, a line at a time: 8 bits of weight along z and y, then x */
-        if (!pl) pl = xm(2 * 8192);
-        static _Thread_local int32_t *xi, *xw; if (!xi) xi = xm(4 * 8192), xw = xm(4 * 8192);
         const int sw = fl >> 3 & 1, sy = sw ? 2 : 1, sx = sw ? 1 : 2;   /* the source axis that the crop's y and x run along */
-        int same = 1; for (int k = 0; k < 3; k++) same &= sc[k] == 1;
+        cut_box(c->ct, P, raw, n, sc, fl);
         int64_t hist[256] = {0};
-        for (int64_t x = 0; x < P; x++) { const double q = sc[sx] * (double)(fl >> sx & 1 ? P - 1 - x : x); xi[x] = (int32_t)q, xw[x] = (int32_t)((q - floor(q)) * 256); }
-        for (int64_t z = 0; z < P; z++) {
-            const double qz = sc[0] * (double)(fl & 1 ? P - 1 - z : z); const int64_t z0 = (int64_t)qz; const int wz = (int)((qz - floor(qz)) * 256);
-            for (int64_t y = 0; y < P; y++) {
-                const double qy = sc[sy] * (double)(fl >> sy & 1 ? P - 1 - y : y); const int64_t y0 = (int64_t)qy; const int wy = (int)((qy - floor(qy)) * 256);
-                uint8_t *d = c->ct + (z * P + y) * P;
-                const int64_t m = n[sx], st = sw ? n[2] : 1, dy = sw ? 1 : n[2], dz = n[1] * n[2]; const uint8_t *e = raw + z0 * dz + y0 * dy;
-                if (same) { for (int64_t x = 0; x < P; x++) d[x] = e[xi[x] * st]; }
-                else {
-                    const uint32_t w00 = (uint32_t)((256 - wz) * (256 - wy)), w01 = (uint32_t)((256 - wz) * wy), w10 = (uint32_t)(wz * (256 - wy)), w11 = (uint32_t)(wz * wy);
-                    if (st == 1) for (int64_t x = 0; x < m; x++) pl[x] = (uint16_t)((e[x] * w00 + e[x + dy] * w01 + e[x + dz] * w10 + e[x + dy + dz] * w11) >> 8);
-                    else for (int64_t x = 0; x < m; x++) pl[x] = (uint16_t)((e[x * st] * w00 + e[x * st + dy] * w01 + e[x * st + dz] * w10 + e[x * st + dy + dz] * w11) >> 8);
-                    for (int64_t x = 0; x < P; x++) d[x] = (uint8_t)((pl[xi[x]] * (uint32_t)(256 - xw[x]) + pl[xi[x] + 1] * (uint32_t)xw[x] + 32768) >> 16);
-                }
-                if (!((y ^ z) & 7)) for (int64_t x = 0; x < P; x += 3) hist[d[x]]++;
-            }
-        }
+        for (int64_t z = 0; z < P; z++) for (int64_t y = z & 7; y < P; y += 8) { const uint8_t *d = c->ct + (z * P + y) * P; for (int64_t x = 0; x < P; x += 3) hist[d[x]]++; }
         double sn = 0, sm = 0, sq = 0; for (int g = 1; g < 256; g++) sn += (double)hist[g], sm += (double)hist[g] * g, sq += (double)hist[g] * g * g;
         if (sn < 1000) continue;
         sm /= sn, sq = sqrt(fmax(sq / sn - sm * sm, 1));
@@ -247,28 +229,33 @@ static void crop_make(uint64_t i, int val, crop *c)
         }
         int64_t in = 0; double base = NAN;
         uint8_t *bad = calloc((size_t)(Q * Q * Q), 1);
-        for (int64_t z = 0; z < Q; z++) for (int64_t y = 0; y < Q; y++) for (int64_t x = 0; x < Q; x++) {
-            const int64_t q = (z * Q + y) * Q + x; const double p3[3] = {pz[z], sw ? px[x] : py[y], sw ? py[y] : px[x]};
-            int64_t j[3]; double fr[3];
-            for (int k = 0; k < 3; k++) { const double e = (p3[k] - .5) * .5; j[k] = (int64_t)floor(e), fr[k] = e - floor(e), j[k] -= cl0[k]; }
-            c->w[q] = 0, c->f[q] = 0;
-            int no = 0, yes = 0, full = 0, red = 0; double s_ = 0;
-            for (int k = 0; k < 8; k++) {
-                const size_t e = (size_t)(((j[0] + (k >> 2)) * cn[1] + j[1] + (k >> 1 & 1)) * cn[2] + j[2] + (k & 1)); const int a_ = asked(K[e]), kk = K[e] & 7;
-                no |= kk == 5 || kk == 6 || kk == 0, red |= (K[e] & 32) > 0, yes += a_ > 0, full += a_ > 1;
-                if (kk != 5) s_ += (k >> 2 ? fr[0] : 1 - fr[0]) * (k >> 1 & 1 ? fr[1] : 1 - fr[1]) * (k & 1 ? fr[2] : 1 - fr[2]) * W[e];
+        /* by the box's axes: the label cell before a crop cell's middle and how far past it that lies; of the eight labels round it: how many are none (5, 6, 0), fall outwards, are asked, are sure, 4 bits each */
+        int64_t *js = xm(3 * 8 * (size_t)Q), *jz = js, *jy = js + Q, *jx = js + 2 * Q; double *fs = xm(3 * 8 * (size_t)Q), *fz = fs, *fy = fs + Q, *fx = fs + 2 * Q; uint8_t *pap = xm((size_t)Q); uint32_t of[256], *sum = xm(4 * (size_t)Q);
+        for (int i = 0; i < 256; i++) of[i] = (uint32_t)((i & 7) == 5 || (i & 7) == 6 || (i & 7) == 0) | (uint32_t)((i & 32) > 0) << 4 | (uint32_t)(asked((uint8_t)i) > 0) << 8 | (uint32_t)(asked((uint8_t)i) > 1) << 12;
+        for (int64_t j = 0; j < Q; j++) for (int k = 0; k < 3; k++) { const double u = ((k == 0 ? pz : k == sy ? py : px)[j] - .5) * .5; js[k * Q + j] = (int64_t)floor(u) - cl0[k], fs[k * Q + j] = u - floor(u); }
+        for (int64_t z = 0; z < Q; z++) for (int64_t y = 0; y < Q; y++) {
+            const int64_t q0 = (z * Q + y) * Q, d2 = cn[2], d1 = cn[1] * d2; int any = 0;
+            for (int64_t x = 0; x < Q; x++) { const uint8_t *k = K + jz[z] * d1 + (sw ? jy[x] * d2 + jx[y] : jy[y] * d2 + jx[x]); any |= (sum[x] = of[k[0]] + of[k[1]] + of[k[d2]] + of[k[d2 + 1]] + of[k[d1]] + of[k[d1 + 1]] + of[k[d1 + d2]] + of[k[d1 + d2 + 1]]) >> 8 > 0; }
+            for (int64_t x = 0; x < Q; x++) c->w[q0 + x] = 0, c->f[q0 + x] = 0, bad[q0 + x] = (sum[x] >> 4 & 15) > 0;
+            if (!any) continue;
+            for (int64_t x = 0; x < Q; x += 8) {   /* bright voxels a cell, of 64 */
+                __m256i s = _mm256_setzero_si256(); const __m256i h = _mm256_set1_epi8((char)(v->thr > 255 ? 255 : v->thr)), one8 = _mm256_set1_epi8(1), one16 = _mm256_set1_epi16(1);
+                for (int k = 0; k < 16; k++) { const __m256i d = _mm256_loadu_si256((const __m256i *)(c->ct + ((4 * z + (k >> 2)) * P + 4 * y + (k & 3)) * P + 4 * x)); s = _mm256_sub_epi8(s, _mm256_cmpeq_epi8(_mm256_max_epu8(d, h), d)); }
+                s = _mm256_madd_epi16(_mm256_maddubs_epi16(s, one8), one16); int32_t n8[8]; _mm256_storeu_si256((__m256i *)n8, s); for (int k = 0; k < 8; k++) pap[x + k] = (uint8_t)n8[k];
             }
-            bad[q] = (uint8_t)red;
-            if (no || (full < 5 && (yes < 6 || FILLW <= 0))) continue;
-            int pap = 0;
-            for (int k = 0; k < 4; k++) for (int l = 0; l < 4; l++) { const uint8_t *d = c->ct + ((4 * z + k) * P + 4 * y + l) * P + 4 * x; for (int m = 0; m < 4; m++) pap += d[m] >= v->thr; }
-            if (pap < 24) continue;
-            const double A = (double)c->ax[0][0][z] + (double)c->ax[1][0][y] + (double)c->ax[2][0][x], B = (double)c->ax[0][1][z] + (double)c->ax[1][1][y] + (double)c->ax[2][1][x], T = atan2(B, A) / (2 * M_PI);
-            if (fabs(T) > .47) continue;
-            const double F = s_ / 256 - T - v->sense * t0 / (2 * M_PI);
-            if (isnan(base)) base = rint(F);
-            c->f[q] = (float)(F - base), c->w[q] = full > 4 ? 100 : (uint8_t)(100 * FILLW), in++;
+            for (int64_t x = 0; x < Q; x++) {
+                const int64_t q = q0 + x; const int yes = sum[x] >> 8 & 15, full = sum[x] >> 12;
+                if (sum[x] & 15 || (full < 5 && (yes < 6 || FILLW <= 0)) || pap[x] < 24) continue;
+                const double A = (double)c->ax[0][0][z] + (double)c->ax[1][0][y] + (double)c->ax[2][0][x], B = (double)c->ax[0][1][z] + (double)c->ax[1][1][y] + (double)c->ax[2][1][x], T = atan2(B, A) / (2 * M_PI);
+                if (fabs(T) > .47) continue;
+                const int64_t iy = sw ? x : y, ix = sw ? y : x; const int32_t *e = W + jz[z] * d1 + jy[iy] * d2 + jx[ix]; double s_ = 0;
+                for (int k = 0; k < 8; k++) s_ += (k >> 2 ? fz[z] : 1 - fz[z]) * (k >> 1 & 1 ? fy[iy] : 1 - fy[iy]) * (k & 1 ? fx[ix] : 1 - fx[ix]) * e[(k >> 2) * d1 + (k >> 1 & 1) * d2 + (k & 1)];
+                const double F = s_ / 256 - T - v->sense * t0 / (2 * M_PI);
+                if (isnan(base)) base = rint(F);
+                c->f[q] = (float)(F - base), c->w[q] = full > 4 ? 100 : (uint8_t)(100 * FILLW), in++;
+            }
         }
+        free(js), free(fs), free(pap), free(sum);
         for (int64_t z = 0; z < Q; z++) for (int64_t y = 0; y < Q; y++) for (int64_t x = 0; x < Q; x++) if (bad[(z * Q + y) * Q + x])   /* the neighbours of cells that fall outwards */
             for (int64_t e = z ? z - 1 : 0; e <= z + 1 && e < Q; e++) for (int64_t g = y ? y - 1 : 0; g <= y + 1 && g < Q; g++) for (int64_t h = x ? x - 1 : 0; h <= x + 1 && h < Q; h++) in -= c->w[(e * Q + g) * Q + h] > 0, c->w[(e * Q + g) * Q + h] = 0;
         free(bad), free(zy), free(py);
