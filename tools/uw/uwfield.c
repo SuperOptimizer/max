@@ -24,6 +24,7 @@
 #include "uwout.h"
 #include "uwgrid.h"
 #include "uwpar.h"
+#include "uwease.h"
 #include "uwalong.h"
 enum { C = 4 };   /* half-resolution cells a grid cell */
 typedef struct { long long id; int g[3]; int64_t o[3]; int s, used; float off; const char *dir; float *phi; uint8_t *b, *fg; float *cm, *vm; } ftile;
@@ -1134,43 +1135,26 @@ static void frise_z(int64_t z, void *v)   /* v: mark; null: count */
     } }
     for (int k = 0; k < 3; k++) atomic_fetch_add(&FQ[k], n[k]);
 }
-static int64_t *FEN; static uint32_t *FEL;   /* the marked cells of each row, one colour after the other: the three low bits say along which axes both neighbours lie in the scroll, the rest where in the row it is. Neither changes while one round eases */
-static void felist_z(int64_t z, void *v)   /* v: write; null: count */
+/* the marked cells of each row and their easing: uwease.h. A line of tiles along y is one thread's; it stays behind the line before it, and only the line after it is told how far it is (all that wait were woken after every tile) */
+static eg_field FE; static int64_t FECAP; static double FET[2]; typedef struct { alignas(64) _Atomic int64_t at; pthread_mutex_t m; pthread_cond_t c; } eg_line; static eg_line *FGO;   /* FECAP: the cells FE.el has room for, kept from round to round, for new pages are dear; FET: seconds spent on lists and on easing */
+static void felist_z(int64_t z, void *v)
 {
-    const int64_t st[3] = {FD[1] * FD[2], FD[2], 1};
-    for (int64_t y = 0; y < FD[1]; y++) {
-        int64_t *e = FEN + 2 * (z * FD[1] + y), n[2] = {0}; uint32_t *l[2] = {v ? FEL + e[0] : nullptr, v ? FEL + e[1] : nullptr};
-        for (int64_t sx = 0; sx < FSX; sx++) if (FS[(z * FD[1] + y) * FSX + sx]) for (int64_t x = sx * 64; x < sx * 64 + 64 && x < FD[2]; x++) {
-            const int64_t i = z * st[0] + y * st[1] + x, p[3] = {z, y, x}; if (!(x % 8) && x + 8 <= FD[2]) { uint64_t m; memcpy(&m, FK + i, 8); if (!(m & 0x1010101010101010ull)) { x += 7; continue; } } if (!(FK[i] & 16) || (FK[i] & 15) == GIV) continue; const int c = (int)((z + y + x) & 1);
-            if (!v) { n[c]++; continue; } uint32_t o = 0; for (int k = 0; k < 3; k++) if (p[k] && p[k] + 1 < FD[k] && (FK[i - st[k]] & 15) != 5 && (FK[i + st[k]] & 15) != 5) o |= 1u << k; l[c][n[c]++] = (uint32_t)x << 3 | o;
-        }
-        if (!v) e[0] = n[0], e[1] = n[1];
-    }
+    (void)v; for (int64_t y = 0; y < FD[1]; y++) { int64_t n[2]; eg_row(&FE, z, y, n); if (!FE.el) FE.en[2 * (z * FD[1] + y)] = n[0], FE.en[2 * (z * FD[1] + y) + 1] = n[1]; }
 }
-static void ferow(int64_t z, int64_t y, int c)
-{
-    const int64_t P = FD[1] * FD[2], X = FD[2], *e = FEN + 2 * (z * FD[1] + y) + c; int32_t *w = FW + z * P + y * X;
-    for (const uint32_t *l = FEL + e[0], *end = FEL + e[1]; l < end; l++) {   /* (at the rim along the rim; halves are rounded away from 0) */
-        const int64_t i = *l >> 3; const uint32_t o = *l & 7; int64_t s = 0; if (o == 7) { s = (int64_t)w[i - P] + w[i + P] + w[i - X] + w[i + X] + w[i - 1] + w[i + 1]; w[i] = (int32_t)(s < 0 ? (2 * s - 6) / 12 : (2 * s + 6) / 12); continue; }
-        int m = 0; if (o & 1) s += (int64_t)w[i - P] + w[i + P], m += 2; if (o & 2) s += (int64_t)w[i - X] + w[i + X], m += 2; if (o & 4) s += (int64_t)w[i - 1] + w[i + 1], m += 2; if (m) w[i] = (int32_t)(s < 0 ? (2 * s - m) / (2 * m) : (2 * s + m) / (2 * m));
-    }
-}
-/* eight passes, one colour after the other, a tile of 8 planes by 32 rows at a time, so that it stays in the cache: a tile lies one plane and one row further back with every pass, so each cell finds its neighbours just as pass after pass over the whole would leave them.
-   A line of tiles along y is one thread's; it stays behind the line before it. */
-enum { PASS = 8, TZ = 8, TY = 32 }; static int64_t *FGO; static pthread_mutex_t FGM = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t FGC = PTHREAD_COND_INITIALIZER;
 static void fease_t(int64_t a, void *v)
 {
-    (void)v; const int64_t n = (FD[1] + PASS - 1 + TY - 1) / TY;
+    (void)v; const int64_t n = eg_tiles(&FE); eg_line *my = FGO + a, *be = my - 1;
     for (int64_t b = 0; b < n; b++) {
-        if (a) { pthread_mutex_lock(&FGM); while (FGO[a - 1] <= b) pthread_cond_wait(&FGC, &FGM); pthread_mutex_unlock(&FGM); }
-        for (int q = 0; q < PASS; q++) for (int64_t z = a * TZ - q; z < (a + 1) * TZ - q; z++) if (z >= 0 && z < FD[0]) for (int64_t y = b * TY - q; y < (b + 1) * TY - q; y++) if (y >= 0 && y < FD[1]) ferow(z, y, q & 1);
-        pthread_mutex_lock(&FGM); FGO[a] = b + 1; pthread_cond_broadcast(&FGC); pthread_mutex_unlock(&FGM);
+        if (a && atomic_load_explicit(&be->at, memory_order_acquire) <= b) { pthread_mutex_lock(&be->m); while (atomic_load_explicit(&be->at, memory_order_acquire) <= b) pthread_cond_wait(&be->c, &be->m); pthread_mutex_unlock(&be->m); }
+        eg_tile(&FE, a, b); pthread_mutex_lock(&my->m); atomic_store_explicit(&my->at, b + 1, memory_order_release); pthread_cond_signal(&my->c); pthread_mutex_unlock(&my->m);
     }
 }
 static void fease(int64_t M)
 {
-    int one = 1; const int64_t R = 2 * FD[0] * FD[1], T = (FD[0] + PASS - 1 + TZ - 1) / TZ; FEN = xa(8 * (size_t)(R + 1)); pf(FD[0], M, felist_z, nullptr); int64_t s = 0; for (int64_t r = 0; r <= R; r++) { const int64_t n = FEN[r]; FEN[r] = s, s += n; }
-    FEL = xa(4 * (size_t)(s + 1)); pf(FD[0], M, felist_z, &one); FGO = xa(8 * (size_t)T); pf(T, M, fease_t, nullptr); free(FGO), free(FEL), free(FEN);
+    static uint32_t *el; const double t0 = now(); if (M < 0) { free(el), free(FE.en), el = nullptr, FE = (eg_field){}, FECAP = 0; return; }   /* (M < 0: what was kept is given back) */
+    const int64_t R = 2 * FD[0] * FD[1]; int64_t *en = FE.en ? FE.en : xa(8 * (size_t)(R + 1)); FE = (eg_field){{FD[0], FD[1], FD[2]}, FW, FK, FS, FSX, en, nullptr}; en[R] = 0; pf(FD[0], M, felist_z, nullptr); int64_t s = 0; for (int64_t r = 0; r <= R; r++) { const int64_t n = en[r]; en[r] = s, s += n; }
+    if (s > FECAP || !el) free(el), FECAP = s, el = xa(4 * (size_t)(s + 1)); FE.el = el; pf(FD[0], M, felist_z, nullptr); const double t1 = now(); const int64_t T = eg_lines(&FE); if (posix_memalign((void **)&FGO, 64, sizeof *FGO * (size_t)T)) fprintf(stderr, "uw field: no memory\n"), exit(1);
+    for (int64_t a = 0; a < T; a++) atomic_init(&FGO[a].at, 0), pthread_mutex_init(&FGO[a].m, nullptr), pthread_cond_init(&FGO[a].c, nullptr); pf(T, M, fease_t, nullptr); for (int64_t a = 0; a < T; a++) pthread_mutex_destroy(&FGO[a].m), pthread_cond_destroy(&FGO[a].c); free(FGO); FET[0] += t1 - t0, FET[1] += now() - t1;
 }
 static void frise(double t0, int rounds)
 {
@@ -1180,7 +1164,7 @@ static void frise(double t0, int rounds)
         if (!FQ[2] || it == rounds || it % 10 == 0) printf("uw fill: eased %d times: falls outwards %lld cells (%.6f, %.6f before), too flat %lld; %.1f s\n", it, (long long)FQ[1], (double)FQ[1] / (double)(M - FC[0]), (double)was / (double)(M - FC[0]), (long long)FQ[2], now() - t0), fflush(stdout);
         if (!FQ[2] || it == rounds) break; const double e = now(); fease(M); te += now() - e;
     }
-    if (te > 0) printf("uw fill: looked where it falls: %.1f s, eased: %.1f s\n", tm, te);
+    fease(-1); if (te > 0) printf("uw fill: looked where it falls: %.1f s, eased: %.1f s (lists %.2f, easing %.2f)\n", tm, te, FET[0], FET[1]), FET[0] = FET[1] = 0;
 }
 static float *FCO; static int64_t FCH[8];
 static float fcoarse(int64_t z, int64_t y, int64_t x)   /* the whole scroll's field (uw coarse) at a block's middle */
