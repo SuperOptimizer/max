@@ -830,42 +830,73 @@ static double qcycle(qlev *L, bool any, const char *say, double tot)
 /* ---- the best answer there is ----
    What a link costs is convex in the difference of its two numbers. So "which pieces should go s turns up together" is a smallest cut (Boykov and Kolmogorov's search trees, in whole numbers), and an answer that neither s = 1 nor s = -1 betters is the best of all, not only of those near it (Murota).
    The merging above comes close in little time; what it cannot leave is a wrong step of many pieces that hold on to one another */
-static int64_t *FC_, FQN, FQC; static int *FP, *FR, *FD_, *FTS, *FQ_; static uint8_t *FT; static int64_t *FU; static int FTIME;   /* arcs' room, parents (an arc of its own; -1 none, -2 the terminal), an arc's back arc's place in its node, how far from the root, when that was known, the queue; tree: 1 up, 2 stays; what a terminal still gives or takes */
-static void fpush(int i) { if (FT[i] & 4) return; FT[i] |= 4; FQ_[(FQC + FQN++) % (QL->n + 1)] = i; }
-static int64_t fback(int64_t j) { return QL->at[QL->to[j]] + FR[j]; }
-static double fbest(qlev *l, int s)   /* moves the best set of pieces by s; the cost it saves */
+static int64_t *FC_, FQN, FQC, *FU, *CA_; static int *FP, *FD_, *FTS, *FQ_, *CT_, *CR_, CN_; static uint8_t *FT; static int FTIME;   /* arcs' room, parents (an arc of its own; -1 none, -2 the terminal), how far from the root, when that was known, the queue; tree: 1 up, 2 stays; what a terminal still gives or takes; the graph of the cut: where a node's arcs begin, where they go, the arc back */
+#define CB_(j) ((int64_t)CR_[j])
+static void fpush(int i) { if (FT[i] & 4) return; FT[i] |= 4; FQ_[(FQC + FQN++) % (CN_ + 1)] = i; }
+typedef struct { int a, b; int64_t ab, ba; } carc;   /* ab: what it costs when a goes and b stays */
+/* links between the same two in one, a < b */
+static int64_t cmerge(int n, carc **E, int64_t m)
 {
-    const double U = 1024; const int64_t n = l->n, na = l->at[n]; memset(FC_, 0, 8 * (size_t)na), memset(FU, 0, 8 * (size_t)n), memset(FT, 0, (size_t)n), memset(FTS, 0, 4 * (size_t)n), memset(FD_, 0, 4 * (size_t)n); FQN = FQC = 0, FTIME = 0; int64_t base = 0, flow = 0;
-    for (int64_t a = 0; a < n; a++) { FP[a] = -1; for (int64_t j = l->at[a]; j < l->at[a + 1]; j++) {   /* each link once, from its a: side 0 has it on both sides, the rules on one each */
-        const int b = l->to[j]; if (l->side[j] == 1 || (l->side[j] == 0 && fback(j) < j)) continue; const int d = l->c[b] - l->c[a]; const float w = l->side[j] ? -l->w[j] : l->w[j]; const double f = lcost(w, l->k[j], d); int64_t p = llrint(U * (lcost(w, l->k[j], d + s) - f)), q = llrint(U * (lcost(w, l->k[j], d - s) - f)); const int64_t r = fback(j);   /* p: only b goes, q: only a */
-        if (p < 0) FU[b] -= p, FU[a] += p, q += p, p = 0; else if (q < 0) FU[a] -= q, FU[b] += q, p += q, q = 0; FC_[j] += q > 0 ? q : 0, FC_[r] += p > 0 ? p : 0;
-    } }
+    int64_t *at = xm(8 * (size_t)n + 16); carc *e = *E, *t = xm(sizeof *t * (size_t)m + 16); int64_t *mk = xm(8 * (size_t)n + 8), u = 0; for (int64_t i = 0; i < m; i++) { if (e[i].a > e[i].b) e[i] = (carc){e[i].b, e[i].a, e[i].ba, e[i].ab}; at[e[i].a + 1]++; }
+    for (int i = 0; i < n; i++) at[i + 1] += at[i]; for (int64_t i = 0; i < m; i++) t[at[e[i].a]++] = e[i]; for (int i = 0; i < n; i++) mk[i] = -1;
+    for (int64_t i = 0, first = 0; i < m; i++) { if (!i || t[i].a != t[i - 1].a) first = u; const int64_t k = mk[t[i].b]; if (k >= first && e[k].a == t[i].a) e[k].ab += t[i].ab, e[k].ba += t[i].ba; else mk[t[i].b] = u, e[u++] = t[i]; }
+    free(at), free(t), free(mk); return u;
+}
+static void cgraph(int n, const carc *E, int64_t m)
+{
+    CN_ = n, CA_ = xm(8 * (size_t)n + 16), CT_ = xm(8 * (size_t)m + 8), CR_ = xm(8 * (size_t)m + 8), FC_ = xm(16 * (size_t)m + 8); for (int64_t i = 0; i < m; i++) CA_[E[i].a + 1]++, CA_[E[i].b + 1]++; for (int i = 0; i < n; i++) CA_[i + 1] += CA_[i];
+    int64_t *p = xm(8 * (size_t)n + 8); memcpy(p, CA_, 8 * (size_t)n); for (int64_t i = 0; i < m; i++) { const int64_t j = p[E[i].a]++, r = p[E[i].b]++; CT_[j] = E[i].b, CT_[r] = E[i].a, CR_[j] = (int)r, CR_[r] = (int)j, FC_[j] = E[i].ab, FC_[r] = E[i].ba; } free(p);
+}
+/* Moves the best set of pieces by s; the cost it saves. fix never goes (a set with it that goes up is the rest going down, and both ways are tried): its links are a price on each of the others and no arcs.
+   Before the cut the graph is made small, and nothing is lost by it: a piece whose own price outweighs all its arcs is decided; one that an arc holds to a neighbour, both ways, at least as hard as all its other arcs and its price together goes with that neighbour, and the two are one from there on. */
+static double fbest(qlev *l, int s, int fix)
+{
+    const double U = 1024; int n = (int)l->n; int64_t m = 0, sure = 0, base = 0, flow = 0; carc *E = xm(sizeof *E * (size_t)l->m + 16); FU = xm(8 * (size_t)n + 8); int *up[200], nl = 0, sz[200];
+    for (int64_t i = 0; i < l->m; i++) {   /* p: only b goes, q: only a */
+        const vedge *e = l->e + i; const int a = e->a, b = e->b, d = l->c[b] - l->c[a]; const double f = lcost(e->w, e->k, d); int64_t p = llrint(U * (lcost(e->w, e->k, d + s) - f)), q = llrint(U * (lcost(e->w, e->k, d - s) - f));
+        if (a == fix) { FU[b] -= p; continue; } if (b == fix) { FU[a] -= q; continue; } if (p < 0) FU[b] -= p, FU[a] += p, q += p, p = 0; else if (q < 0) FU[a] -= q, FU[b] += q, p += q, q = 0; if (p > 0 || q > 0) E[m++] = (carc){a, b, q > 0 ? q : 0, p > 0 ? p : 0};
+    }
+    for (;;) {
+        m = cmerge(n, &E, m), cgraph(n, E, m); if (!n) break; atomic_store(&uw_at, "quick: the smallest cut"), atomic_fetch_add(&uw_beat, 1);
+        int64_t *in = xm(8 * (size_t)n), *out = xm(8 * (size_t)n); uint8_t *st = xm((size_t)n), *wq = xm((size_t)n); int *Q = xm(4 * (size_t)n + 4); int64_t qn = n, qc = 0; for (int i = 0; i < n; i++) { Q[i] = i, wq[i] = 1; for (int64_t j = CA_[i]; j < CA_[i + 1]; j++) out[i] += FC_[j], in[i] += FC_[CR_[j]]; }
+        while (qn) {   /* st: 1 stays, 2 goes */
+            const int i = Q[qc]; qc = qc + 1 == n ? 0 : qc + 1, qn--, wq[i] = 0; if (st[i]) continue; const int t = FU[i] > out[i] ? 2 : -FU[i] >= in[i] ? 1 : 0; if (!t) continue; st[i] = (uint8_t)t; if (t == 2) sure += FU[i] - out[i];
+            for (int64_t j = CA_[i]; j < CA_[i + 1]; j++) { const int x = CT_[j]; if (st[x]) continue; const int64_t to = FC_[j], from = FC_[CR_[j]]; FU[x] += t == 2 ? to : -from, in[x] -= to, out[x] -= from; if (!wq[x]) { int64_t e = qc + qn; Q[e >= n ? e - n : e] = x, qn++, wq[x] = 1; } }
+        }
+        int *u = xm(4 * (size_t)n), n2 = 0; memset(wq, 0, (size_t)n);   /* wq: 1 goes with u, 2 has others that go with it */
+        for (int i = 0; i < n; i++) { if (st[i] || wq[i]) continue; const int64_t have = FU[i] > 0 ? FU[i] : 0, want = FU[i] < 0 ? -FU[i] : 0; for (int64_t j = CA_[i]; j < CA_[i + 1]; j++) { const int x = CT_[j]; const int64_t to = FC_[j], from = FC_[CR_[j]]; if (!st[x] && wq[x] != 1 && to >= in[i] - from + have && from >= out[i] - to + want) { u[i] = x, wq[i] = 1, wq[x] = 2; break; } } }
+        for (int i = 0; i < n; i++) if (!st[i] && wq[i] != 1) Q[i] = n2++; for (int i = 0; i < n; i++) u[i] = st[i] ? -st[i] : wq[i] == 1 ? Q[u[i]] : Q[i];
+        int64_t *w = xm(8 * (size_t)n2 + 8), k = 0; for (int i = 0; i < n; i++) if (u[i] >= 0) w[u[i]] += FU[i]; for (int64_t i = 0; i < m; i++) { const int a = u[E[i].a], b = u[E[i].b]; if (a >= 0 && b >= 0 && a != b) E[k++] = (carc){a, b, E[i].ab, E[i].ba}; }
+        free(FU), FU = w, m = k; free(in), free(out), free(st), free(wq), free(Q), free(CA_), free(CT_), free(CR_), free(FC_); sz[nl] = n, up[nl++] = u; const bool more = n2 < .98 * n && nl < 199; n = n2; if (!more) { m = cmerge(n, &E, m), cgraph(n, E, m); break; }
+    }
+    free(E); FP = xm(4 * (size_t)n + 4), FD_ = xm(4 * (size_t)n + 4), FTS = xm(4 * (size_t)n + 4), FQ_ = xm(4 * (size_t)n + 8), FT = xm((size_t)n + 1); FQN = FQC = 0, FTIME = 0; for (int i = 0; i < n; i++) FP[i] = -1; if (getenv("UW_CUTS")) printf("uw quick: a cut of %lld pieces and %lld links is one of %d and %lld after %d rounds\n", (long long)l->n, (long long)l->m, n, (long long)m, nl), fflush(stdout);
     for (int64_t i = 0; i < n; i++) if (FU[i]) { FT[i] = FU[i] > 0 ? 1 : 2, FP[i] = -2, FD_[i] = 1, fpush((int)i); if (FU[i] > 0) base += FU[i]; }
     int *orph = xm(4 * (size_t)n + 4); int64_t no = 0, turns = 0; while (FQN) {
         if (!(++turns & 1023)) atomic_store(&uw_at, "quick: the smallest cut"), atomic_fetch_add(&uw_beat, 1);   /* one thread, for minutes with many pieces: the watch is to know that it works */
         const int i = FQ_[FQC]; if (FP[i] == -1) { FT[i] &= 3, FQC = (FQC + 1) % (n + 1), FQN--; continue; } const int t = FT[i] & 3; int64_t mid = -1;
-        for (int64_t j = l->at[i]; j < l->at[i + 1]; j++) {
-            const int64_t r = fback(j); if ((t == 1 ? FC_[j] : FC_[r]) <= 0) continue; const int b = l->to[j]; if (FP[b] == -1) FT[b] = (uint8_t)((FT[b] & 4) | t), FP[b] = (int)(r - l->at[b]), FTS[b] = FTS[i], FD_[b] = FD_[i] + 1, fpush(b); else if ((FT[b] & 3) != t) { mid = t == 1 ? j : r; break; } else if (FTS[b] <= FTS[i] && FD_[b] > FD_[i] + 1 && FP[b] >= 0) FP[b] = (int)(r - l->at[b]), FTS[b] = FTS[i], FD_[b] = FD_[i] + 1;
+        for (int64_t j = CA_[i]; j < CA_[i + 1]; j++) {
+            const int64_t r = CB_(j); if ((t == 1 ? FC_[j] : FC_[r]) <= 0) continue; const int b = CT_[j]; if (FP[b] == -1) FT[b] = (uint8_t)((FT[b] & 4) | t), FP[b] = (int)(r - CA_[b]), FTS[b] = FTS[i], FD_[b] = FD_[i] + 1, fpush(b); else if ((FT[b] & 3) != t) { mid = t == 1 ? j : r; break; } else if (FTS[b] <= FTS[i] && FD_[b] > FD_[i] + 1 && FP[b] >= 0) FP[b] = (int)(r - CA_[b]), FTS[b] = FTS[i], FD_[b] = FD_[i] + 1;
         }
         if (mid < 0) { FT[i] &= 3, FQC = (FQC + 1) % (n + 1), FQN--; continue; }
-        FTIME++; const int b = l->to[mid], a = l->to[fback(mid)]; int64_t f = FC_[mid]; int x = a; for (; FP[x] != -2; x = l->to[l->at[x] + FP[x]]) { const int64_t r = fback(l->at[x] + FP[x]); if (FC_[r] < f) f = FC_[r]; } if (FU[x] < f) f = FU[x]; for (x = b; FP[x] != -2; x = l->to[l->at[x] + FP[x]]) if (FC_[l->at[x] + FP[x]] < f) f = FC_[l->at[x] + FP[x]]; if (-FU[x] < f) f = -FU[x];
-        FC_[mid] -= f, FC_[fback(mid)] += f, flow += f; no = 0; for (x = a; FP[x] != -2;) { const int64_t j = l->at[x] + FP[x], r = fback(j); const int up = l->to[j]; FC_[r] -= f, FC_[j] += f; if (!FC_[r]) FP[x] = -3, orph[no++] = x; x = up; } FU[x] -= f; if (!FU[x]) FP[x] = -3, orph[no++] = x;
-        for (x = b; FP[x] != -2;) { const int64_t j = l->at[x] + FP[x], r = fback(j); const int up = l->to[j]; FC_[j] -= f, FC_[r] += f; if (!FC_[j]) FP[x] = -3, orph[no++] = x; x = up; } FU[x] += f; if (!FU[x]) FP[x] = -3, orph[no++] = x;
+        FTIME++; const int b = CT_[mid], a = CT_[CB_(mid)]; int64_t f = FC_[mid]; int x = a; for (; FP[x] != -2; x = CT_[CA_[x] + FP[x]]) { const int64_t r = CB_(CA_[x] + FP[x]); if (FC_[r] < f) f = FC_[r]; } if (FU[x] < f) f = FU[x]; for (x = b; FP[x] != -2; x = CT_[CA_[x] + FP[x]]) if (FC_[CA_[x] + FP[x]] < f) f = FC_[CA_[x] + FP[x]]; if (-FU[x] < f) f = -FU[x];
+        FC_[mid] -= f, FC_[CB_(mid)] += f, flow += f; no = 0; for (x = a; FP[x] != -2;) { const int64_t j = CA_[x] + FP[x], r = CB_(j); const int up = CT_[j]; FC_[r] -= f, FC_[j] += f; if (!FC_[r]) FP[x] = -3, orph[no++] = x; x = up; } FU[x] -= f; if (!FU[x]) FP[x] = -3, orph[no++] = x;
+        for (x = b; FP[x] != -2;) { const int64_t j = CA_[x] + FP[x], r = CB_(j); const int up = CT_[j]; FC_[j] -= f, FC_[r] += f; if (!FC_[j]) FP[x] = -3, orph[no++] = x; x = up; } FU[x] += f; if (!FU[x]) FP[x] = -3, orph[no++] = x;
         while (no) {   /* pieces cut off from their root look for another way to it; without one they are free, and those that hung on them look in turn */
-            x = orph[--no]; const int tx = FT[x] & 3; int64_t bj = -1; int bd = INT32_MAX; for (int64_t j = l->at[x]; j < l->at[x + 1]; j++) { const int y = l->to[j]; if (FP[y] == -1 || (FT[y] & 3) != tx || (tx == 1 ? FC_[fback(j)] : FC_[j]) <= 0) continue; int d = 0, z = y; bool root = true; for (;; z = l->to[l->at[z] + FP[z]]) { if (FTS[z] == FTIME) { d += FD_[z]; break; } if (FP[z] < 0) { root = FP[z] == -2; if (root) FTS[z] = FTIME, FD_[z] = 1, d++; break; } d++; } if (!root) continue; if (d < bd) bd = d, bj = j; for (z = y; FTS[z] != FTIME; z = l->to[l->at[z] + FP[z]]) FTS[z] = FTIME, FD_[z] = d--; }
-            if (bj >= 0) { FP[x] = (int)(bj - l->at[x]), FTS[x] = FTIME, FD_[x] = bd + 1; continue; }
-            for (int64_t j = l->at[x]; j < l->at[x + 1]; j++) { const int y = l->to[j]; if (FP[y] == -1 || (FT[y] & 3) != tx) continue; if ((tx == 1 ? FC_[fback(j)] : FC_[j]) > 0) fpush(y); if (FP[y] >= 0 && l->to[l->at[y] + FP[y]] == x) FP[y] = -3, orph[no++] = y; } FP[x] = -1, FT[x] &= 4;
+            x = orph[--no]; const int tx = FT[x] & 3; int64_t bj = -1; int bd = INT32_MAX; for (int64_t j = CA_[x]; j < CA_[x + 1]; j++) { const int y = CT_[j]; if (FP[y] == -1 || (FT[y] & 3) != tx || (tx == 1 ? FC_[CB_(j)] : FC_[j]) <= 0) continue; int d = 0, z = y; bool root = true; for (;; z = CT_[CA_[z] + FP[z]]) { if (FTS[z] == FTIME) { d += FD_[z]; break; } if (FP[z] < 0) { root = FP[z] == -2; if (root) FTS[z] = FTIME, FD_[z] = 1, d++; break; } d++; } if (!root) continue; if (d < bd) bd = d, bj = j; for (z = y; FTS[z] != FTIME; z = CT_[CA_[z] + FP[z]]) FTS[z] = FTIME, FD_[z] = d--; }
+            if (bj >= 0) { FP[x] = (int)(bj - CA_[x]), FTS[x] = FTIME, FD_[x] = bd + 1; continue; }
+            for (int64_t j = CA_[x]; j < CA_[x + 1]; j++) { const int y = CT_[j]; if (FP[y] == -1 || (FT[y] & 3) != tx) continue; if ((tx == 1 ? FC_[CB_(j)] : FC_[j]) > 0) fpush(y); if (FP[y] >= 0 && CT_[CA_[y] + FP[y]] == x) FP[y] = -3, orph[no++] = y; } FP[x] = -1, FT[x] &= 4;
         }
     }
-    free(orph); if (flow < base) for (int64_t i = 0; i < n; i++) if (FP[i] != -1 && (FT[i] & 3) == 1) l->c[i] += s; return (double)(base - flow) / U;
+    free(orph); const int64_t won = sure + base - flow; uint8_t *go = xm((size_t)n + 1); for (int i = 0; i < n; i++) go[i] = FP[i] != -1 && (FT[i] & 3) == 1;
+    while (nl--) { uint8_t *g = xm((size_t)sz[nl] + 1); for (int i = 0; i < sz[nl]; i++) g[i] = up[nl][i] >= 0 ? go[up[nl][i]] : up[nl][i] == -2; free(go), free(up[nl]), go = g; }
+    if (won > 0) for (int64_t i = 0; i < l->n; i++) if (go[i]) l->c[i] += s; free(go), free(FP), free(FD_), free(FTS), free(FQ_), free(FT), free(FU), free(CA_), free(CT_), free(CR_), free(FC_); return (double)won / U;
 }
 static double qbest(qlev *l, double tot)
 {
-    struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &a); QL = l; qlinks(l); const size_t na = (size_t)l->at[l->n], n = (size_t)l->n; FC_ = xm(8 * na), FR = xm(4 * na), FP = xm(4 * n), FD_ = xm(4 * n), FTS = xm(4 * n), FQ_ = xm(4 * n + 4), FT = xm(n), FU = xm(8 * n);
-    int64_t *p = xm(8 * n + 8); memcpy(p, l->at, 8 * n); for (int64_t i = 0; i < l->m; i++) { const vedge *e = l->e + i; const int64_t j = p[e->a]++, r = p[e->b]++; FR[j] = (int)(r - l->at[e->b]), FR[r] = (int)(j - l->at[e->a]); } free(p);   /* (as qlinks lays them) */
-    const double c0 = qcost(l); int *was = xm(4 * n); memcpy(was, l->c, 4 * n); int r = 0, still = 0; for (int s = 1; r < 200 && still < 2; r++) { const double g = fbest(l, s); if (g > 0) { still = 0; continue; } still++, s = -s; }
+    struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &a); const size_t n = (size_t)l->n; int *g = xm(4 * n + 4), hub = 0; for (int64_t i = 0; i < l->m; i++) g[l->e[i].a]++, g[l->e[i].b]++; for (size_t i = 1; i < n; i++) if (g[i] > g[hub]) hub = (int)i; free(g);
+    const double c0 = qcost(l); int *was = xm(4 * n); memcpy(was, l->c, 4 * n); int r = 0, still = 0; for (int s = 1; r < 200 && still < 2; r++) { const double w = fbest(l, s, hub); if (w > 0) { still = 0; continue; } still++, s = -s; }
     const double c1 = qcost(l); int64_t hs[65] = {0}, top_ = 0; for (size_t i = 0; i < n; i++) { const int d = l->c[i] - was[i]; hs[d < -32 ? 0 : d > 32 ? 64 : d + 32]++; } for (int i = 0; i < 65; i++) if (hs[i] > top_) top_ = hs[i]; const int64_t mv = (int64_t)n - top_;   /* (against the rest: all by one number is no change) */ clock_gettime(CLOCK_MONOTONIC, &b); printf("uw quick: whole sets at once, %d cuts: off by weight %.4f -> %.4f, %lld patches moved%s; %.1f s\n", r, c0 / tot, c1 / tot, (long long)mv, still < 2 ? " (NOT the best yet)" : ", the best there is", (double)(b.tv_sec - a.tv_sec) + 1e-9 * (double)(b.tv_nsec - a.tv_nsec));
-    free(was), free(FC_), free(FR), free(FP), free(FD_), free(FTS), free(FQ_), free(FT), free(FU), free(l->at), free(l->to), free(l->k), free(l->w), free(l->side), l->at = nullptr; return c1;
+    free(was); return c1;
 }
 /* the field's word on every piece: how many turns it stands away from its number */
 static float *CF; static int64_t CH[8]; static _Atomic int32_t (*FV)[18];
