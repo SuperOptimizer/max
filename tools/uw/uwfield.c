@@ -1142,8 +1142,10 @@ static float fcoarse(int64_t z, int64_t y, int64_t x)   /* the whole scroll's fi
 }
 static void fcoarse_z(int64_t z, void *v) { (void)v; for (int64_t y = 0; y < N[1]; y++) for (int64_t x = 0; x < N[2]; x++) { const int64_t b = (z * N[1] + y) * N[2] + x; if (FA[b] <= 0 && IN(b)) FT_[b] = fcoarse(z, y, x), FA[b] = .02f; } }
 /* slopes carried through the holes, then the field; mean: their sums over what was read, weighed wm in all */
+void uw_gpubeat(const char *s); void uw_gpubeat(const char *s) { atomic_store(&uw_at, s); atomic_fetch_add(&uw_beat, 1); }
 static void fcore(double t0, const double mean[3], double wm)
 {
+    uw_gpubeat("field: levels");
     const size_t nb = 4 * (size_t)NC; float *R = xa(nb), *Pp = xa(nb), *AP = xa(nb);
     int64_t n[3] = {N[0], N[1], N[2]};
     for (NG = 0; NG < 12; NG++) {
@@ -1193,13 +1195,14 @@ static void bfill_z(int64_t z, void *v)
 const float *uw_coarse_mem(const char *um, int bv, const int64_t bo[3], const int64_t bn[3], double *BK, float smooth); const float *uw_coarse_mem(const char *um, int bv, const int64_t bo[3], const int64_t bn[3], double *BK, float smooth)
 {
     const double t0 = now(); IT = 6, HARD = 2, NCG = 40, LAM = smooth;
-    if (!FT_) {
+    if (!UM) {
         FILE *f = fopen(um, "r"); if (!f) fprintf(stderr, "uw loop: no %s\n", um), exit(1); UM = xa(24 * 100000); while (NU < 100000 && fscanf(f, "%lf %lf %lf", UM[NU], UM[NU] + 1, UM[NU] + 2) == 3) NU++; fclose(f);
-        FBV = bv; for (int k = 0; k < 3; k++) FO[k] = (double)bo[k], N[k] = bn[k]; NC = N[0] * N[1] * N[2]; const size_t nb = 4 * (size_t)NC; FT_ = xa(nb), FA = xa(nb), FU = xa(nb), X = xa(nb), RH = xa(nb); for (int k = 0; k < 3; k++) FG[k] = xa(nb); SZ = xa(8 * (size_t)N[0]), EC = xa(8 * (size_t)N[0]), EN = xa(8 * (size_t)N[0]);
+        FBV = bv; for (int k = 0; k < 3; k++) FO[k] = (double)bo[k], N[k] = bn[k]; NC = N[0] * N[1] * N[2], SZ = xa(8 * (size_t)N[0]), EC = xa(8 * (size_t)N[0]), EN = xa(8 * (size_t)N[0]);
     }
+    const size_t nb = 4 * (size_t)NC; free(X), FT_ = xa(nb), FA = xa(nb), FU = xa(nb), X = xa(nb), RH = xa(nb); for (int k = 0; k < 3; k++) FG[k] = xa(nb);   /* (all but the field itself goes again at the end: the strip's nodes need the room) */
     pf(N[0], NC, bfill_z, BK); if (MA) { if (!MB) MB = xa((size_t)NC); pf(N[0], NC, mblock_z, nullptr); } double mean[3] = {0}, wm = 0; int64_t in = 0, has = 0; for (int64_t i = 0; i < NC; i++) { in += IN(i), has += FA[i] > 0; for (int k = 0; k < 3; k++) mean[k] += (double)FU[i] * FG[k][i]; wm += FU[i]; }
     fcore(t0, mean, wm); double off[4] = {0}; for (int64_t i = 0; i < NC; i++) if (FA[i] > 0) { const float d = fabsf(X[i] - FT_[i]); off[0] += FA[i], off[1] += FA[i] * (d > .1f), off[2] += FA[i] * (d > .25f), off[3] += FA[i] * (d > .5f); } medge();
-    printf("uw loop: field of %lld blocks, %.4f of them in the scroll, %.4f of those with a reading; the reading over .1 turn away on %.4f, .25 on %.4f, .5 on %.4f; %.1f s\n", (long long)NC, (double)in / (double)NC, (double)has / (double)in, off[1] / off[0], off[2] / off[0], off[3] / off[0], now() - t0), fflush(stdout); return X;
+    printf("uw loop: field of %lld blocks, %.4f of them in the scroll, %.4f of those with a reading; the reading over .1 turn away on %.4f, .25 on %.4f, .5 on %.4f; %.1f s\n", (long long)NC, (double)in / (double)NC, (double)has / (double)in, off[1] / off[0], off[2] / off[0], off[3] / off[0], now() - t0), fflush(stdout); free(FT_), free(FA), free(FU), free(RH); for (int k = 0; k < 3; k++) free(FG[k]); return X;
 }
 int cmd_coarse(int argc, char **argv);
 /* uw coarse A.blk OUT --umb FILE [--smooth 1] [--rounds 5] [--hard 2] [--cg 30]: a whole scroll's winding on blocks (uw pair --blocks), holes made whole; OUT.f32 with A's 64 bytes before it: turns at the blocks' middles */

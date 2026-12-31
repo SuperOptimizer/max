@@ -22,6 +22,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <pthread.h>
+#include <stdatomic.h>
 
 static const char *opt(int argc, char **argv, const char *k, const char *d)
 {
@@ -356,6 +359,13 @@ int cmd_tdown(int argc, char **argv);  /* uwtdown.c */
 int cmd_vote(int argc, char **argv);  /* uwvote.c */
 int cmd_fill(int argc, char **argv), cmd_coarse(int argc, char **argv), cmd_fit(int argc, char **argv), cmd_pack(int argc, char **argv), cmd_unpack(int argc, char **argv), cmd_at(int argc, char **argv), cmd_slab(int argc, char **argv), cmd_loop(int argc, char **argv);   /* uwfield.c, uwdense.c */
 int cmd_unvote(int argc, char **argv), cmd_quick(int argc, char **argv), cmd_pair(int argc, char **argv), cmd_strip(int argc, char **argv), cmd_paint(int argc, char **argv);   /* uwvol.c */
+/* uw slab and uw loop are watched: nothing done for UW_WATCH seconds (180): it says where it stands and ends with 75, so that a run overnight goes on with another try */
+_Atomic int64_t uw_beat; const char *_Atomic uw_at; void uw_watch(void); static int WATCH;
+static void *watch_(void *v)
+{
+    int64_t was = -1; for (int idle = 0;; idle += 5) { struct timespec t = {5, 0}; nanosleep(&t, nullptr); const int64_t b = atomic_load(&uw_beat); if (b != was) was = b, idle = 0; if (idle >= WATCH) { const char *a = atomic_load(&uw_at); fprintf(stderr, "uw: nothing has moved for %d s; at: %s, beat %lld\n", idle, a ? a : "?", (long long)b), fflush(nullptr); _Exit(75); } } return v;
+}
+void uw_watch(void) { const char *e = getenv("UW_WATCH"); WATCH = e ? atoi(e) : 180; pthread_t t; if (WATCH > 0 && !pthread_create(&t, nullptr, watch_, nullptr)) pthread_detach(t); }
 int main(int argc, char **argv)
 {
     if (argc >= 2 && !strcmp(argv[1], "sync")) return cmd_sync(argc, argv);

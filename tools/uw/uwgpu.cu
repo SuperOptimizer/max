@@ -34,25 +34,27 @@ __global__ void k_axpy(float *a, const float *b, float k, const float *ap, float
 __global__ void k_xpay(float *a, const float *b, float k, glev l) { CELL; a[i] = b[i] + k * a[i]; }
 
 static int NL; static glev L[16]; static float *LX[16], *LB[16], *LR[16]; static double *S, *H; static bool bad; static float *PX, *PR, *PP, *PA_; static size_t HELD;   /* what lies on the card stays there between calls: a grid of the same size takes its place */
+extern "C" { void uw_gpubeat(const char *s); }
+#define AT(s) uw_gpubeat("gpu: " s)
 static void ok(cudaError_t e, const char *s) { if (e != cudaSuccess && !bad) fprintf(stderr, "uwgpu: %s: %s\n", s, cudaGetErrorString(e)), bad = true; }
 static dim3 grid(const glev &l) { return dim3((l.nx + 127) / 128, l.ny, l.nz); }
-static double dot(const float *a, const float *b, long long n) { k_dot<<<NS / 256, 256>>>(a, b, n, S); ok(cudaMemcpy(H, S, NS * sizeof(double), cudaMemcpyDeviceToHost), "sum"); double s = 0; for (int i = 0; i < NS; i++) s += H[i]; return s; }
+static double dot(const float *a, const float *b, long long n) { AT("sum"); k_dot<<<NS / 256, 256>>>(a, b, n, S); ok(cudaMemcpy(H, S, NS * sizeof(double), cudaMemcpyDeviceToHost), "sum"); double s = 0; for (int i = 0; i < NS; i++) s += H[i]; return s; }
 static void sweep(int k) { k_sweep<<<grid(L[k]), 128>>>(L[k], LX[k], LB[k], LR[k]); float *t = LX[k]; LX[k] = LR[k], LR[k] = t; }
 static void cycle(int k)
 {
     const bool last = k == NL - 1; k_first<<<grid(L[k]), 128>>>(L[k], LB[k], LX[k]); for (int i = 1; i < (last ? 40 : 2); i++) sweep(k); if (last) return;
     k_down<<<grid(L[k + 1]), 128>>>(L[k + 1], L[k], LX[k], LB[k], LB[k + 1]); cycle(k + 1); k_up<<<grid(L[k]), 128>>>(L[k], L[k + 1], LX[k + 1], LX[k]); sweep(k), sweep(k);
 }
-static void send(const float *d, const float *h, size_t n) { if (!bad) ok(cudaMemcpy((void *)d, h, n * 4, cudaMemcpyHostToDevice), "to the card"); }
+static void send(const float *d, const float *h, size_t n) { AT("to the card"); if (!bad) ok(cudaMemcpy((void *)d, h, n * 4, cudaMemcpyHostToDevice), "to the card"); }
 static void drop(void) { for (int k = 0; k < NL; k++) { cudaFree((void *)L[k].w0), cudaFree((void *)L[k].w1), cudaFree((void *)L[k].w2), cudaFree((void *)L[k].u), cudaFree((void *)L[k].di), cudaFree(LX[k]), cudaFree(LB[k]), cudaFree(LR[k]); } cudaFree(PX), cudaFree(PR), cudaFree(PP), cudaFree(PA_), cudaFree(S), free(H); HELD = 0; }
 static float *put(const float *h, size_t n) { float *d = nullptr; ok(cudaMalloc(&d, n * 4), "memory"); if (h && !bad) ok(cudaMemcpy(d, h, n * 4, cudaMemcpyHostToDevice), "to the card"); return d; }
 /* n: sizes, w: 5 pointers a level (three weights, unary, inverse diagonal). X: the start, and the answer. Steps taken, or -1: no card, or not enough memory on it; X is then as it was */
 extern "C" int uwgpu_solve(int nl, const long long (*n)[3], float *const (*w)[5], float *X, const float *RH, int ncg, double tol, double *left, int same)   /* same: the links' weights are those of the last call */
 {
     static int have = -1; if (have < 0) { int c = 0; const char *e = getenv("UW_GPU"); have = (!e || *e != '0') && cudaGetDeviceCount(&c) == cudaSuccess && c > 0; } if (!have) return -1;
-    const size_t m = (size_t)n[0][0] * n[0][1] * n[0][2]; if (HELD && (HELD != m || NL != nl || L[0].nz != n[0][0] || L[0].ny != n[0][1])) drop();
+    const size_t m = (size_t)n[0][0] * n[0][1] * n[0][2]; AT("a new grid"); if (HELD && (HELD != m || NL != nl || L[0].nz != n[0][0] || L[0].ny != n[0][1])) drop();
     if (!HELD) {
-        size_t fr = 0, al = 0, tot = 0; if (cudaMemGetInfo(&fr, &al) != cudaSuccess) return -1; for (int k = 0; k < nl; k++) tot += (k ? 8 : 7) * 4 * (size_t)(n[k][0] * n[k][1] * n[k][2]); tot += 4 * 4 * m + (64 << 20); if (tot > fr) return -1;
+        size_t fr = 0, al = 0, tot = 0; AT("how much memory"); if (cudaMemGetInfo(&fr, &al) != cudaSuccess) return -1; for (int k = 0; k < nl; k++) tot += (k ? 8 : 7) * 4 * (size_t)(n[k][0] * n[k][1] * n[k][2]); tot += 4 * 4 * m + (64 << 20); if (tot > fr) return -1;
         bad = false, same = 0, NL = nl; H = (double *)malloc(NS * sizeof(double)); ok(cudaMalloc(&S, NS * sizeof(double)), "memory");
         for (int k = 0; k < nl; k++) { const size_t q = (size_t)(n[k][0] * n[k][1] * n[k][2]); L[k] = {(int)n[k][0], (int)n[k][1], (int)n[k][2], put(nullptr, q), put(nullptr, q), put(nullptr, q), put(nullptr, q), put(nullptr, q)}; LX[k] = put(nullptr, q), LB[k] = k ? put(nullptr, q) : nullptr, LR[k] = put(nullptr, q); }
         PX = put(nullptr, m), PR = put(nullptr, m), PP = put(nullptr, m), PA_ = put(nullptr, m); HELD = m;
@@ -62,11 +64,11 @@ extern "C" int uwgpu_solve(int nl, const long long (*n)[3], float *const (*w)[5]
     if (!bad) {
         k_apply<<<g, 128>>>(l, x, r, r, 1); ok(cudaMemset(p, 0, 4 * m), "zero");
         for (; j < ncg && !bad; j++) {
-            float *keep = LB[0]; LB[0] = r; cycle(0); LB[0] = keep; q = dot(LX[0], r, (long long)m); if (!j) r0 = q; if (!(q > 0) || q < tol * r0) break;
+            AT("a cycle"); float *keep = LB[0]; LB[0] = r; cycle(0); LB[0] = keep; q = dot(LX[0], r, (long long)m); if (!j) r0 = q; if (!(q > 0) || q < tol * r0) break;
             k_xpay<<<g, 128>>>(p, LX[0], j ? (float)(q / rz) : 0, l); rz = q; k_apply<<<g, 128>>>(l, p, nullptr, ap, 0); const double pap = dot(p, ap, (long long)m); if (!(pap > 0)) break;
             const float a = (float)(q / pap); k_axpy<<<g, 128>>>(x, p, a, ap, r, -a, l);
         }
-        if (!bad) ok(cudaMemcpy(X, x, 4 * m, cudaMemcpyDeviceToHost), "from the card");
+        AT("from the card"); if (!bad) ok(cudaMemcpy(X, x, 4 * m, cudaMemcpyDeviceToHost), "from the card");
     }
-    if (bad) drop(); *left = q / (r0 + 1e-300); return bad ? -1 : j;
+    AT("done"); if (bad) drop(); *left = q / (r0 + 1e-300); return bad ? -1 : j;
 }

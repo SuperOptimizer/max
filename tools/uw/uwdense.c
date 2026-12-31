@@ -137,7 +137,7 @@ int cmd_at(int argc, char **argv)
 /* uw slab NODES NUMBERS OUT.wv --org Z,Y,X --dim NZ,NY,NX --umb FILE --phase DIR --coarse F.f32 --rise N --tail FILE [--sense -1] [--last 1] [--mask FILE] [--hold 32]
    uw pair, uw fill and uw pack of one slab in one go: nothing between them goes over the disk, and v3's phase is unpacked meanwhile.
    --mask: the scroll's mask (blocks of 32 voxels): the slab takes the part of the box in which the mask lies, and nothing outside gets a winding. --hold: where the strip says nothing, the first N planes keep what the slab before says (v3's phase too), so that both go through the same values */
-int cmd_pair(int argc, char **argv), cmd_fill(int argc, char **argv), cmd_slab(int argc, char **argv); int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]); extern int8_t *uw_p; void uw_phase_wait(void);
+void uw_watch(void); int cmd_pair(int argc, char **argv), cmd_fill(int argc, char **argv), cmd_slab(int argc, char **argv); int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]); extern int8_t *uw_p; void uw_phase_wait(void);
 static pthread_t PT; static const char *PD; static int64_t PO[3], PZ[3]; static bool PON;
 void uw_mask(const char *p); bool uw_maskbox(int64_t z0, int64_t z1, int64_t lo[2], int64_t hi[2]);
 static void *phase_(void *v) { (void)v; uw_p = uw_phase(PD, PO, PZ), uw_papyrus(PD, PO); return nullptr; }
@@ -156,5 +156,5 @@ int cmd_slab(int argc, char **argv)
         char *k = argv[i], *v = !strcmp(k, "--org") ? bo[0] : !strcmp(k, "--dim") ? bo[1] : argv[i + 1]; const bool box = !strcmp(k, "--org") || !strcmp(k, "--dim"), both = box || !strcmp(k, "--umb") || !strcmp(k, "--sense");
         if (both) pa[np++] = k, pa[np++] = v; if (box || !strcmp(k, "--tail") || !strcmp(k, "--last")) pk[nk++] = k, pk[nk++] = v; if (both || (strcmp(k, "--tail") && strcmp(k, "--last"))) fi[nf++] = k, fi[nf++] = v;
     }
-    uw_hand = true; if (PD) PON = !pthread_create(&PT, nullptr, phase_, nullptr); int r = cmd_pair(np, pa); if (!r) r = cmd_fill(nf, fi); if (!r) r = cmd_pack(nk, pk); return r;
+    uw_hand = true, uw_watch(); if (PD) PON = !pthread_create(&PT, nullptr, phase_, nullptr); int r = cmd_pair(np, pa); if (!r) r = cmd_fill(nf, fi); if (!r) r = cmd_pack(nk, pk); return r;
 }

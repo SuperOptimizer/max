@@ -390,12 +390,13 @@ static void gather(int64_t o0, int64_t allz, int first, const bool *hit)
     if (first) { int64_t nb = 1; for (int a = 0; a < 3; a++) BO[a] = a ? OB[a] : o0, BN[a] = (2 * (a ? DB[a] : allz) + BV - 1) / BV, nb *= BN[a]; free(BK), BK = xm(48 * (size_t)nb); static bool on; for (int i = 0; i < 256 && !on; i++) pthread_mutex_init(BM + i, nullptr); on = true; }
     for (int64_t z = 0, k = 0;; z += 372 - 64, k++) {
         if (!hit || hit[k]) {
-            if (O[0] != o0 + 2 * z || hit || !PK) O[0] = o0 + 2 * z, look();
+            if (O[0] != o0 + 2 * z || hit || !PK || !OWN_) O[0] = o0 + 2 * z, look();
             if (PK) { CORE[0] = z ? (float)O[0] + 64 : -1e9f, CORE[1] = z + 372 < allz ? (float)(O[0] + 744 - 64) : 1e9f; uw_par_for((PK + 4095) / 4096, own_, nullptr); int *now = PNUM; if (CHG) PNUM = POLD, BSG = -1, uw_par_for((PK + 4095) / 4096, block_, nullptr), PNUM = now, BSG = 1; uw_par_for((PK + 4095) / 4096, block_, nullptr); }
             if (getenv("UW_TIME")) printf("uw pair: blocks from %lld: %.1f s\n", (long long)O[0], sec_()), fflush(stdout);
         }
         if (z + 372 >= allz) break;
     }
+    if (BOXED) free(OWN_), OWN_ = nullptr;
 }
 int cmd_pair(int argc, char **argv);
 int cmd_pair(int argc, char **argv)
@@ -568,7 +569,7 @@ int cmd_quick(int argc, char **argv)
 /* uw loop NODES NUMBERS GRAPH OUT --org --dim --umb FILE [--sense -1] [--mask FILE] [--rounds 6] [--weight .1] [--smooth 1]
    the numbers and the whole scroll's field in turn, until no number changes: the strip's readings on blocks of 16 voxels, the field (uw coarse), what it says of every piece (uw fit), uw quick again. All in one process: OUT.n, OUT.f32 and OUT.rI.n, a round's numbers.
    From the second round on only what the changed pieces touch is gathered again. --mask: nothing is solved outside the scroll. */
-void uw_mask(const char *p); const float *uw_coarse_mem(const char *um, int bv, const int64_t bo[3], const int64_t bn[3], double *BK, float smooth);
+void uw_mask(const char *p), uw_watch(void); const float *uw_coarse_mem(const char *um, int bv, const int64_t bo[3], const int64_t bn[3], double *BK, float smooth);
 static float *ZL, *ZH; static int *NOFP;
 static void fits_(int64_t j, void *v)   /* the strip's nodes from the file, a part each */
 {
@@ -583,7 +584,7 @@ static void span_(int64_t j, void *v)   /* how high and low a piece reaches, and
 int cmd_loop(int argc, char **argv);
 int cmd_loop(int argc, char **argv)
 {
-    if (argc < 6) return fprintf(stderr, "usage: the end of uwvol.c\n"), 2; const char *um = nullptr; int rounds = 6; float smooth = 1; double lam = .1; sec_();
+    if (argc < 6) return fprintf(stderr, "usage: the end of uwvol.c\n"), 2; const char *um = nullptr; int rounds = 6; float smooth = 1; double lam = .1; sec_(), uw_watch();
     for (int i = 6; i + 1 < argc; i += 2) { const char *k = argv[i], *w = argv[i + 1]; if (!strcmp(k, "--org")) three(w, O); else if (!strcmp(k, "--dim")) three(w, D); else if (!strcmp(k, "--sense")) SN = atoi(w); else if (!strcmp(k, "--umb")) umb(w), um = w; else if (!strcmp(k, "--mask")) uw_mask(w); else if (!strcmp(k, "--rounds")) rounds = atoi(w); else if (!strcmp(k, "--weight")) lam = atof(w); else if (!strcmp(k, "--smooth")) smooth = strtof(w, nullptr); else die("what is", k); }
     if (D[0] < 2 || !um) die("--org, --dim and --umb are needed", ""); for (int a = 0; a < 3; a++) D[a] /= 2;
     snprintf(NF, sizeof NF, "%s.nodes", argv[2]); FILE *f = fopen(NF, "rb"); int64_t h[4]; if (!f || fread(h, 8, 4, f) != 4) die("cannot read", NF); fclose(f); PALL = h[0], PH_ = h[3]; const int64_t nc = h[1], allz = D[0], o0 = O[0]; size_t s; PNUM = whole(argv[3], "", 0, &s); if ((int64_t)(s / 4) != nc) die("not this strip's numbers:", argv[3]);
