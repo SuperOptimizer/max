@@ -2,6 +2,7 @@
 (nt_arr reads it; tools/box.sh makes it raw). ZARR: SCROLL/volumes/NAME.zarr under the server's community-uploads/forrest/volcomp. The box is in that level's voxels
 and is widened to whole chunks; OUT/box.txt says where it lies. REFUSED: a box that touches the 3D Ink Detection Prize's reserved regions (the highest-z third of the 13
 Grand Prize volumes and every other scan of those scrolls), PHerc0332 (the test scroll; --test allows it) and the DLS scans of the first five scrolls.
+--reading: the reserved regions may be read (the prize forbids training on them, not reading): only into an OUT with RESERVED in its path, for flat pictures, sections and unrolling, never for a net's training, tuning or labels.
 vcbox.py ZARR LEVEL --list FILE OUT: only the chunks named in FILE (z y x a line, counted in chunks; uw beyond --list writes one), in a zarr of the scan's own size: what is not in it reads 0. Shards that are there already are kept."""
 import json, os, struct, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -10,9 +11,9 @@ B = "https://dl.ash2txt.org/community-uploads/forrest/volcomp/"
 GP = {"PHerc0125": ("20250821151825", 13893), "PHerc0191": ("20250821151635", 12651), "PHerc0211": ("20250821151803", 12944), "PHerc0257": ("20250821151750", 12581), "PHerc0268": ("20251110183117", 9888),
       "PHerc0358": ("20250821151737", 9829), "PHerc0800": ("20250521135224", 16198), "PHerc0813": ("20250821151723", 11328), "PHerc0826": ("20250821151701", 11280), "PHerc1203": ("20250820131727", 12651),
       "PHerc1218": ("20250521120456", 15498), "PHerc1447": ("20250521151220", 16198), "PHerc1545": ("20250821151648", 13974)}
-def allowed(z, lv, z1, test):
+def allowed(z, lv, z1, test, reading=False):
     s, v = z.split("/")[0], z.split("/")[-1]
-    if s in GP and (not v.startswith(GP[s][0]) or z1 << lv > GP[s][1]): return "reserved by the prize"
+    if s in GP and not reading and (not v.startswith(GP[s][0]) or z1 << lv > GP[s][1]): return "reserved by the prize"
     if s in ("PHercParis4", "PHercParis3", "PHerc0332", "PHerc1667", "PHerc0172") and not any(k in v for k in ("0.2m-78keV", "0.2m-137keV", "0.2m-59keV", "11.0m-")): return "a DLS scan, or not known to be an ESRF one"
     if s == "PHerc0332" and not test: return "the test scroll"
 def get(u, a=None, n=None):
@@ -34,11 +35,11 @@ def crc32c(b):
         c ^= x
         for _ in range(8): c = c >> 1 ^ (0x82f63b78 if c & 1 else 0)
     return c ^ 0xffffffff
-def listed(z, lv, lst, out, nt, test):
+def listed(z, lv, lst, out, nt, test, reading):
     U = f"{B}{z}/{lv}"; M = json.loads(get(U + "/zarr.json")); S = M["chunk_grid"]["configuration"]["chunk_shape"][0]; C = M["codecs"][0]["configuration"]["chunk_shape"][0]; K = S // C; ib = K ** 3 * 16 + 4; G, mu, tot, t0 = {}, threading.Lock(), [0, 0], time.time()
     for l in open(lst): c = tuple(map(int, l.split())); G.setdefault(tuple(v // K for v in c), []).append(c)
     if not G: raise SystemExit("no chunks in " + lst)
-    if why := allowed(z, lv, min(max(c[0] for v in G.values() for c in v) * C + C, M["shape"][0]), test): raise SystemExit(f"{z}: {why}")
+    if why := allowed(z, lv, min(max(c[0] for v in G.values() for c in v) * C + C, M["shape"][0]), test, reading): raise SystemExit(f"{z}: {why}")
     os.makedirs(out, exist_ok=True); json.dump(M, open(out + "/zarr.json", "w"))
     def shard(s):
         p = f"{out}/c/{s[0]}/{s[1]}/{s[2]}"; u = f"{U}/c/{s[0]}/{s[1]}/{s[2]}"
@@ -58,14 +59,16 @@ def listed(z, lv, lst, out, nt, test):
 def main():
     a = sys.argv[1:]; nt = 6; test = "--test" in a
     if test: a.remove("--test")
+    if reading := "--reading" in a: a.remove("--reading")
     if "--threads" in a: i = a.index("--threads"); nt = int(a[i + 1]); del a[i:i + 2]
     z, lv = a[0].strip("/"), int(a[1])
-    if a[2] == "--list": return listed(z, lv, a[3], a[4], nt, test)
+    if reading and "RESERVED" not in (a[4] if a[2] == "--list" else a[8]): raise SystemExit("--reading: OUT must have RESERVED in its path")
+    if a[2] == "--list": return listed(z, lv, a[3], a[4], nt, test, reading)
     o = list(map(int, a[2:5])); n = list(map(int, a[5:8])); out = a[8]; U = f"{B}{z}/{lv}"
     M = json.loads(get(U + "/zarr.json")); S = M["chunk_grid"]["configuration"]["chunk_shape"][0]; C = M["codecs"][0]["configuration"]["chunk_shape"][0]; K = S // C; ib = K ** 3 * 16 + 4
     lo = [v // C for v in o]; hi = [min(-(-(p + q) // C), -(-s // C)) for p, q, s in zip(o, n, M["shape"])]
     if min(h - l for h, l in zip(hi, lo)) < 1 or min(o) < 0: raise SystemExit("the box is outside the scan")
-    if why := allowed(z, lv, hi[0] * C, test): raise SystemExit(f"{z} z {lo[0] * C}-{hi[0] * C} at level {lv}: {why}")
+    if why := allowed(z, lv, hi[0] * C, test, reading): raise SystemExit(f"{z} z {lo[0] * C}-{hi[0] * C} at level {lv}: {why}")
     m = [h - l for h, l in zip(hi, lo)]; idx, mu, tot, t0 = {}, threading.Lock(), [0], time.time()
     def index(k):
         b = get(f"{U}/c/{k[0]}/{k[1]}/{k[2]}", -ib); idx[k] = b and struct.unpack(f"<{K ** 3 * 2}Q", b[:-4])
