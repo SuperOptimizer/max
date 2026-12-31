@@ -1,10 +1,49 @@
 """readwind.py DIR Z Y X NZ NY NX [OUT.npz]: a window of a dense winding volume, in cells (2 voxels of the scan named in the README) counted from the scan's first voxel. As a module: W, K = window(DIR, (z, y, x), (nz, ny, nx)).
-W: float32, turns from the centre line outwards, nan outside the scroll. K: uint8, kinds and marks (README). Needs numpy and zstandard.
+W: float32, turns from the centre line outwards, nan outside the scroll. K: uint8, kinds and marks (README). Needs numpy, and zstandard or volcomp_zarr. DIR holds the volume in one of two forms:
+DIR/dense.zarr, or DIR itself: a zarr v3 group of the arrays winding (int32, turns x 256) and kinds (uint8; 5: outside, no winding), whose cell (z, y, x) is that of the scan; chunks of 128^3 in volcomp, shards of 1024^3. volcomp_zarr: github.com/SuperOptimizer/volume-compressor,
+from 1.5.0 on (python/README.md there says how to build it); with it and zarr installed zarr.open_group(...)["winding"][...] reads it as well. src/windzarr.c makes this form out of the other.
 DIR/layers/zNNNNN: 64 planes a file from cell NNNNN on; 8 int64: first plane, planes, rows, columns, chunk (64), steps a turn (256), first voxel y, x; an int64 a chunk (rows of chunks): where its bytes end; the chunks, zstd: the first winding as int32, then for 64^3 cells the
 low and the high bytes of the 16-bit steps from the cell before (along x; a row's first from the row before, a plane's first from the plane before), then the kinds. A chunk without bytes lies outside the scroll."""
-import os, sys
-import numpy as np, zstandard
+import json, os, sys
+import numpy as np
+def crc32c(b, T=[]):
+    if not T:
+        for i in range(256):
+            for _ in range(8): i = i >> 1 ^ (0x82F63B78 if i & 1 else 0)
+            T.append(i)
+    c = 0xFFFFFFFF
+    for x in b: c = T[(c ^ x) & 255] ^ c >> 8
+    return c ^ 0xFFFFFFFF
+def chunk(f, n, i):   # chunk i of the n in an open shard: its bytes; None: it is not there
+    m = os.fstat(f.fileno()).st_size; f.seek(max(0, m - 16 * n - 4)); x = f.read()
+    if len(x) != 16 * n + 4 or crc32c(x[:-4]) != int.from_bytes(x[-4:], "little"): raise ValueError(f"{f.name} is cut short, or its index is damaged")
+    o, l = (int(v) for v in np.frombuffer(x, "<u8", 2, 16 * i))
+    if o == l == 2 ** 64 - 1: return None
+    if o + l > m: raise ValueError(f"{f.name}: a chunk beyond its end")
+    f.seek(o); return f.read(l)
+def zwindow(g, at, size):
+    from volcomp_zarr import decode, decode_typed
+    if not os.path.exists(os.path.join(g, "zarr.json")): raise ValueError(f"{g} is not finished: it has no zarr.json")
+    W = np.full(size, np.nan, "f4"); K = np.full(size, 5, "u1"); J = [json.load(open(os.path.join(g, a, "zarr.json"))) for a in ("winding", "kinds")]; n, s = J[1]["shape"], J[1]["chunk_grid"]["configuration"]["chunk_shape"][0]; b = s // 128
+    if J[0]["shape"] != n or J[0]["chunk_grid"] != J[1]["chunk_grid"]: raise ValueError(f"{g}: two arrays of different grids")
+    lo = [max(0, a) for a in at]; hi = [min(m, a + l) for m, a, l in zip(n, at, size)]
+    if any(l >= h for l, h in zip(lo, hi)): return W, K
+    for c in np.ndindex(*(-(-h // 128) - l // 128 for l, h in zip(lo, hi))):
+        c = [int(v) + l // 128 for v, l in zip(c, lo)]; i = ((c[0] % b) * b + c[1] % b) * b + c[2] % b; r = []
+        for a in ("winding", "kinds"):
+            p = os.path.join(g, a, "c", *(str(v // b) for v in c))
+            if os.path.exists(p):
+                with open(p, "rb") as f: r.append(chunk(f, b ** 3, i))
+            else: r.append(None)
+        if r[0] is None and r[1] is None: continue
+        if r[0] is None or r[1] is None: raise ValueError(f"{g}: chunk {c} is in one of the two arrays only")
+        w = np.frombuffer(decode_typed(r[0], "int32"), "<i4").reshape(128, 128, 128); k = np.frombuffer(decode(r[1]), "u1").reshape(128, 128, 128); p = [max(l, 128 * v) for l, v in zip(lo, c)]; q = [min(h, 128 * v + 128) for h, v in zip(hi, c)]
+        src = tuple(slice(x - 128 * v, y - 128 * v) for x, y, v in zip(p, q, c)); dst = tuple(slice(x - a, y - a) for x, y, a in zip(p, q, at)); K[dst] = k[src]; W[dst] = np.where(k[src] == 5, np.nan, w[src] / 256)
+    return W, K
 def window(d, at, size):
+    for g in (d, os.path.join(d, "dense.zarr")):
+        if os.path.exists(os.path.join(g, "winding", "zarr.json")): return zwindow(g, at, size)
+    import zstandard
     W = np.full(size, np.nan, "f4"); K = np.full(size, 5, "u1"); d = os.path.join(d, "layers"); L = sorted(f for f in os.listdir(d) if f[0] == "z")
     for i, f in enumerate(L):
         p = int(f[1:])
