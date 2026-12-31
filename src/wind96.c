@@ -7,7 +7,7 @@
      wind96 grey SCAN                        the grey between air and papyrus, for LIST
      wind96 time --net .. --p 1024           memory and ms a step on made numbers
      --rim R: the val places' middles stay R voxels inside the boxes kept back (P / 2), --inner N: a score on the middle N^3 of them too: so nets of two crop sizes are judged on the same ground (both with the larger one's R and the smaller one's N)
-     LIST: a line a scroll: NAME SCAN VOLUME LINE SENSE PAPYRUS WEIGHT [HOLD]: the scan's level as a zarr, the volume without .d, the centre line (z y x in voxels), +1 or -1, the grey from which a voxel is papyrus, its share of the crops, a file
+     LIST: a line a scroll: NAME SCAN VOLUME LINE SENSE PAPYRUS WEIGHT [HOLD]: the scan's level as a zarr, the volume (VOLUME.zarr, windzarr's, or VOLUME.d, uw dense's layers), the centre line (z y x in voxels), +1 or -1, the grey from which a voxel is papyrus, its share of the crops, a file
            of boxes z0 y0 x0 z1 y1 x1 in voxels: no crop for training touches one; the val crops lie in them
 
    The volume says W, turns x 256, on cells of 2 voxels: smooth everywhere, rising outwards; a sheet is where W - SENSE angle / 2 pi is whole. The net's answer U is asked for F = W - T, T the angle from the crop's own middle
@@ -22,6 +22,7 @@
 #include <time.h>
 #include <zstd.h>
 #include "cutbox.h"
+#include "windzarr.h"
 #include "net24.h"
 #include "nt_data.h"
 
@@ -35,7 +36,7 @@ static double ru(uint64_t *s) { return (double)(rn(s) >> 11) * 0x1p-53; }
 /* ---- the scrolls ---- */
 typedef struct { int64_t z, nz, ny, nx, oy, ox, cy, cx; int64_t *end; char path[600]; } layer;
 typedef struct { int32_t c[3]; int64_t n; } spot;   /* a chunk of 128 voxels: its corner; the sum of asked cells up to and with it */
-typedef struct { char name[64]; nt_arr *ct; int64_t dim[3]; layer *L; int nl; double (*ln)[3]; int nln, sense, thr; double w; int64_t hold[64][6]; int nh; spot *s; int64_t ns; } scroll;
+typedef struct { char name[64]; nt_arr *ct; int64_t dim[3]; layer *L; int nl; double (*ln)[3]; int nln, sense, thr; double w; int64_t hold[64][6]; int nh; spot *s; int64_t ns; wz z; int zarr; } scroll;
 static scroll V[MAXV]; static int NV;
 static double WS; static int FIXED;
 static int64_t P = 512, RIM, INNER; static double SCALE = .15, GREY = .2, FILLW = 0; static uint64_t SEED = 1;
@@ -73,6 +74,16 @@ static void *index_(void *)
 {
     uint8_t *k = xm(S * S * S);
     int cur = -1; FILE *f = nullptr;
+    if (IX.v->zarr) {   /* eight of 64^3 at a time, out of one of 128^3 */
+        for (int64_t i; (i = atomic_fetch_add(&IX.next, 8)) < IX.n;) for (int64_t j = i; j < i + 8 && j < IX.n; j++) {
+            const int g = wz_chunk(&IX.v->z, IX.at[j][0], IX.at[j][1], IX.at[j][2], S, nullptr, k);
+            if (g < 0) die("a chunk is damaged in", IX.v->z.dir);
+            int32_t n = 0;
+            if (g) for (int o = 0; o < S * S * S; o++) n += asked(k[o]) > 1;
+            IX.cnt[j] = n;
+        }
+        return wz_free(), free(k), nullptr;
+    }
     for (int64_t i; (i = atomic_fetch_add(&IX.next, 1)) < IX.n;) {
         const layer *l = &IX.v->L[IX.at[i][0]];
         if (cur != IX.at[i][0]) { if (f) fclose(f); f = rb(l->path), cur = IX.at[i][0]; }
@@ -101,7 +112,17 @@ static void open_scroll(scroll *v, char *line)
     }
     v->L = xm(sizeof *v->L * MAXL);
     int64_t n = 0;
-    for (int64_t z = 0; z < 60000 && v->nl < MAXL; z++) {   /* (the layers are named by their first plane) */
+    snprintf(p, sizeof p, "%s.zarr/zarr.json", wv);
+    struct stat sz;
+    if (!stat(p, &sz)) {
+        p[strlen(p) - 10] = 0;
+        const char *e = wz_open(p, &v->z);
+        if (e) die(e, p);
+        v->zarr = 1;
+        for (int i = 0; i < 3; i++) if (v->z.n[i] >= (v->dim[i] + 1) / 2 + 2 * S) die("the volume is larger than its scan:", p);
+        n = 8 * ((v->z.n[0] + 127) / 128) * ((v->z.n[1] + 127) / 128) * ((v->z.n[2] + 127) / 128);
+    }
+    for (int64_t z = 0; !v->zarr && z < 60000 && v->nl < MAXL; z++) {   /* (the layers are named by their first plane) */
         layer *l = &v->L[v->nl];
         snprintf(l->path, sizeof l->path, "%s.d/z%05lld", wv, (long long)z);
         struct stat sb;
@@ -112,11 +133,12 @@ static void open_scroll(scroll *v, char *line)
         if (fread(l->end, 8, (size_t)(l->cy * l->cx), f) != (size_t)(l->cy * l->cx)) die("cut short:", l->path);
         fclose(f), v->nl++, n += l->cy * l->cx;
     }
-    if (!v->nl) die("no layers of", wv);
+    if (!v->nl && !v->zarr) die("no layers of", wv);
     /* where there is something to ask: counted once, kept beside the volume */
     IX.v = v, IX.next = 0, IX.n = 0, IX.at = xm(sizeof *IX.at * (size_t)n), IX.cnt = xm(4 * (size_t)n);
+    if (v->zarr) for (int64_t z = 0; z < v->z.n[0]; z += 128) for (int64_t y = 0; y < v->z.n[1]; y += 128) for (int64_t x = 0; x < v->z.n[2]; x += 128) for (int q = 0; q < 8; q++) IX.at[IX.n][0] = (int32_t)(z / S + (q >> 2)), IX.at[IX.n][1] = (int32_t)(y / S + (q >> 1 & 1)), IX.at[IX.n++][2] = (int32_t)(x / S + (q & 1));
     for (int i = 0; i < v->nl; i++) for (int64_t y = 0; y < v->L[i].cy; y++) for (int64_t x = 0; x < v->L[i].cx; x++) IX.at[IX.n][0] = i, IX.at[IX.n][1] = (int32_t)y, IX.at[IX.n++][2] = (int32_t)x;
-    snprintf(p, sizeof p, "%s.d/asked17.i32", wv);
+    snprintf(p, sizeof p, v->zarr ? "%s.zarr/asked17.i32" : "%s.d/asked17.i32", wv);
     f = fopen(p, "rb");
     if (!f || fread(IX.cnt, 4, (size_t)n, f) != (size_t)n) {
         pthread_t t[16];
@@ -129,10 +151,10 @@ static void open_scroll(scroll *v, char *line)
     v->s = xm(sizeof *v->s * (size_t)n);
     int64_t sum = 0;
     for (int64_t i = 0; i < n; i++) if (IX.cnt[i] > S * S * S / 20) {
-        const layer *l = &v->L[IX.at[i][0]];
-        v->s[v->ns] = (spot){{(int32_t)(2 * l->z), (int32_t)(l->oy + 128 * IX.at[i][1]), (int32_t)(l->ox + 128 * IX.at[i][2])}, sum += IX.cnt[i]}, v->ns++;
+        const layer *l = v->zarr ? nullptr : &v->L[IX.at[i][0]];
+        v->s[v->ns] = (spot){{l ? (int32_t)(2 * l->z) : 128 * IX.at[i][0], (int32_t)((l ? l->oy : 0) + 128 * IX.at[i][1]), (int32_t)((l ? l->ox : 0) + 128 * IX.at[i][2])}, sum += IX.cnt[i]}, v->ns++;
     }
-    printf("%s: scan %lld %lld %lld, %d layers, %lld chunks with something to ask of %lld, %d points of the middle line, %d boxes kept back\n", v->name, (long long)v->dim[0], (long long)v->dim[1], (long long)v->dim[2], v->nl, (long long)v->ns, (long long)n, v->nln, v->nh);
+    printf("%s: scan %lld %lld %lld, %d layers%s, %lld chunks with something to ask of %lld, %d points of the middle line, %d boxes kept back\n", v->name, (long long)v->dim[0], (long long)v->dim[1], (long long)v->dim[2], v->nl, v->zarr ? " (one zarr)" : "", (long long)v->ns, (long long)n, v->nln, v->nh);
     free(IX.at), free(IX.cnt), WS += v->w;
 }
 
@@ -148,6 +170,7 @@ static void crop_alloc(crop *c)
 static void labels(const scroll *v, const int64_t lo[3], const int64_t n[3], int32_t *W, uint8_t *K)
 {
     static _Thread_local int32_t *w; static _Thread_local uint8_t *k;
+    if (v->zarr) { if (wz_box(&v->z, lo, n, W, K) < 1) die("a chunk is damaged in", v->z.dir); return; }
     if (!w) w = xm(4 * S * S * S), k = xm(S * S * S);
     memset(K, 5, (size_t)(n[0] * n[1] * n[2]));
     for (int i = 0; i < v->nl; i++) {
