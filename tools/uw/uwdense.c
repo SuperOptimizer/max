@@ -68,7 +68,7 @@ static void kinds_(int64_t z, void *v)
 }
 /* The marks beyond the strip. A plane's directions from the centre line, 720 of them, each with its outermost read cell (the middle one of five neighbours): what lies further out is air and loose ground the strip says nothing of */
 enum { DIRS = 720 }; static double (*UL)[3]; static int UN; static _Atomic int64_t BC[6]; typedef struct { uint8_t **k; int64_t z, ny, nx, oy, ox, zp; uint8_t **g; } beyonds;   /* planes; the first one, cells a plane, the box's first voxel; that plane in the papyrus; the scan's planes or null */
-/* The film round a scroll: a band some five cells thick whose grey is even, where papyrus is a weave. Of the bright cells with only bright ones about them: the grey's spread over 7 x 7 x 7 cells under 11 (papyrus: 14 and more) on more than .55 of 15 x 15,
+/* The film round a scroll: a band some five cells thick whose grey is even, where papyrus is a weave. Of the bright cells with only bright ones about them: the grey's spread over 7 x 7 x 7 cells under 11 (papyrus: mostly 14 and more) on more than .55 of 15 x 15,
    in patches of 100 cells and more; two cells wider in the end, on what is bright. g: the scan's plane, three planes before and three after it there too; to: the film's patch, from 1; 0: none. Returns the number of patches */
 enum { BRIGHT = 85, EVEN = 11, PATCH = 100, DEEP = 60 };
 static void box_(int32_t *a, int32_t *b, int64_t ny, int64_t nx, int r)   /* sums over (2 r + 1)^2 cells, in place; b: a row of sums */
@@ -165,7 +165,7 @@ int cmd_unpack(int argc, char **argv)
     int64_t z = O[0] / 2, first = -1; const int64_t z1 = z + D[0];
     while (z < z1) {
         FILE *f = nullptr; char p[900]; int64_t h[8]; for (int64_t q = first < 0 ? z : first; q > z - S && q >= 0 && !f; q--) { snprintf(p, sizeof p, "%s.d/z%05lld", argv[2], (long long)q); f = fopen(p, "rb"); } if (!f) die("no layer holds a plane asked for of", argv[2]);
-        if (fread(h, 8, 8, f) != 8) die("short:", p); const int64_t cy = (h[2] + S - 1) / S, cx = (h[3] + S - 1) / S, y0 = (O[1] - h[6]) / 2, x0 = (O[2] - h[7]) / 2; int64_t *e = xm(8 * (size_t)(cy * cx + 1)); if (fread(e + 1, 8, (size_t)(cy * cx), f) != (size_t)(cy * cx)) die("short:", p); const int64_t base = 64 + 8 * cy * cx;
+        if (fread(h, 8, 8, f) != 8) die("short:", p); if (h[0] + h[1] <= z) die("no layer holds a plane asked for of", argv[2]); const int64_t cy = (h[2] + S - 1) / S, cx = (h[3] + S - 1) / S, y0 = (O[1] - h[6]) / 2, x0 = (O[2] - h[7]) / 2; int64_t *e = xm(8 * (size_t)(cy * cx + 1)); if (fread(e + 1, 8, (size_t)(cy * cx), f) != (size_t)(cy * cx)) die("short:", p); const int64_t base = 64 + 8 * cy * cx;
         for (int64_t c = 0; c < cy * cx; c++) {
             const int64_t y = c / cx * S - y0, x = c % cx * S - x0; if (y >= D[1] || x >= D[2] || y + S <= 0 || x + S <= 0) continue; const size_t s = (size_t)(e[c + 1] - e[c]); if (!s) continue; uint8_t *zb = xm(s); fseeko(f, base + e[c], SEEK_SET); if (fread(zb, 1, s, f) != s || ZSTD_decompress(b, 3 * M + 4, zb, s) != 3 * M + 4) die("does not unpack:", p); free(zb);
             memcpy(a, b, 4); for (int64_t o = 0; o < (int64_t)M; o++) { const int64_t xx = o % S, yy = o / S % S; const int32_t v = xx ? a[o - 1] : yy ? a[o - S] : o ? a[o - S * S] : a[0]; a[o] = v + (int16_t)(b[4 + o] | b[4 + (int64_t)M + o] << 8); }

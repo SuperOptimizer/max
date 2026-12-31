@@ -16,4 +16,7 @@ for a, b, c in (((0, NZ), (0, NY), (0, NX)), ((60, 131), (33, 100), (70, 203))):
     n = (a[1] - a[0], b[1] - b[0], c[1] - c[0]); uw("unpack", D + "/v", D + "/u", "--org", f"{100 + 2 * a[0]},{40 + 2 * b[0]},{60 + 2 * c[0]}", "--dim", ",".join(str(2 * q) for q in n))
     W = np.fromfile(D + "/u.w.i32", "i4").reshape(n); K = np.fromfile(D + "/u.k.u8", "u1").reshape(n); s = (slice(*a), slice(*b), slice(*c)); e = abs(W.astype("i8") - w[s]).max(); print("largest difference, turns:", e / 65536, "kinds", (K == k[s]).mean()); bad += e > 129 or (K != k[s]).any()
 P = np.stack([rng.uniform(100, 100 + 2 * NZ - 1.1, 5000), rng.uniform(40, 40 + 2 * NY - 1.1, 5000), rng.uniform(60, 60 + 2 * NX - 1.1, 5000)], 1).astype("f4"); P.tofile(D + "/p.f32"); uw("at", D + "/v", D + "/p.f32", D + "/p.out"); r = np.fromfile(D + "/p.out", np.dtype([("w", "f4"), ("k", "u1"), ("e", "3u1")])); i = np.floor((P + .5) / 2).astype(int) - [50, 20, 30]; e = abs(r["w"] - w[tuple(i.T)] / 65536).max(); print("at points:", e); bad += not e < .01 or (r["k"] != k[tuple(i.T)]).any()
+try: r = subprocess.run([U, "unpack", D + "/v", D + "/u", *o(NZ - 20, NZ + 12)], capture_output=True, text=True, timeout=60); ok = r.returncode != 0 and "no layer" in r.stderr   # a window past the last layer: an error, no endless loop
+except subprocess.TimeoutExpired: ok = False
+print("a window past the end is refused:", ok); bad += not ok
 print("uwpack:", "FAIL" if bad else "ok"); sys.exit(int(bad))
