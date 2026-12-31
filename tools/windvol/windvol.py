@@ -41,7 +41,7 @@ def ram():   # GB this machine may use now
         except (OSError, ValueError): pass
     return g
 def run(name, *a, log=None, ok=(0,), keep="w"):
-    t = time.time(); e = dict(os.environ, UW_THREADS=str(N), UW_TIME="1", UW_WATCH="180"); f = open(log, keep) if log else subprocess.PIPE; r = subprocess.run([str(v) for v in a], env=e, stdout=f, stderr=subprocess.STDOUT, text=True)
+    t = time.time(); e = dict(os.environ, UW_THREADS=str(N), UW_TIME="1", UW_WATCH=os.environ.get("UW_WATCH", "1800")); f = open(log, keep) if log else subprocess.PIPE; r = subprocess.run([str(v) for v in a], env=e, stdout=f, stderr=subprocess.STDOUT, text=True)
     s = r.stdout if not log else open(log, errors="replace").read()[-3000:]; tail = [l for l in (s or "").split("\n") if l.strip()][-1:]
     if r.returncode not in ok: raise SystemExit(f"FAILED {name} with {r.returncode}: " + "\n".join((s or "").split("\n")[-12:]))
     say(f"  {name}: {time.time() - t:.0f} s; {(tail or [''])[0][:220]}"); return r.returncode
@@ -111,7 +111,7 @@ def dense():
 def walk(): run("walk", U, "walk", W + "/whole/w", W + "/whole/line.txt", W + "/votes", "--sense", T["sense"], "--every", 8, log=W + "/whole/walk.txt")
 def film():
     r = W + "/whole/rim.txt"; run("list", U, "beyond", W + "/whole/w", "-", "-", "--list", r); L = sorted(set(open(r).read().split("\n")) - {""}); open(r, "w", newline="\n").write("\n".join(L) + "\n")
-    p = subprocess.run([sys.executable, os.path.join(HERE, "..", "vcbox.py"), f"{SC}/volumes/{T['scan']}", str(int(T["level"]) + 1), "--list", r, W + "/whole/rim.zarr", "--threads", "8"], capture_output=True, text=True); s = (p.stdout + p.stderr).strip().split("\n")[-1]; say(" ", s[:200])
+    p = subprocess.run([sys.executable, os.path.join(HERE, "..", "vcbox.py"), f"{SC}/volumes/{T['scan']}", str(int(T["level"]) + 1), "--list", r, W + "/whole/rim.zarr", "--threads", "48"], capture_output=True, text=True); s = (p.stdout + p.stderr).strip().split("\n")[-1]; say(" ", s[:200])
     if p.returncode and not re.search(r"reserved by the prize|test scroll|a DLS scan", s): raise SystemExit("FAILED vcbox.py")
     if p.returncode: open(W + "/nofilm.txt", "w").write(s); return   # the scan may not be read here: no film mark, and the README says so
     run("film", U, "beyond", W + "/whole/w", W + "/whole/line.txt", W + "/votes", "--scan", W + "/whole/rim.zarr", log=W + "/whole/film.txt")

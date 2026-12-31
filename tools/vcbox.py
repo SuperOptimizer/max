@@ -44,7 +44,13 @@ def listed(z, lv, lst, out, nt, test):
         p = f"{out}/c/{s[0]}/{s[1]}/{s[2]}"; u = f"{U}/c/{s[0]}/{s[1]}/{s[2]}"
         if os.path.exists(p) or not (b := get(u, -ib)): return
         e = struct.unpack(f"<{K ** 3 * 2}Q", b[:-4]); I, D, at = [2 ** 64 - 1] * (2 * K ** 3), [], 0; i = [((c[0] % K) * K + c[1] % K) * K + c[2] % K for c in G[s]]
-        for o, n, j in sorted((e[2 * j], e[2 * j + 1], j) for j in i if e[2 * j] != 2 ** 64 - 1): I[2 * j], I[2 * j + 1] = at, n; D.append(get(u, o, n)); at += n
+        R = []   # runs of chunks that lie close together in the shard: one request each
+        for o, n, j in sorted((e[2 * j], e[2 * j + 1], j) for j in i if e[2 * j] != 2 ** 64 - 1):
+            if not R or o > R[-1][1] + (1 << 18) or o + n - R[-1][0] > 1 << 25: R.append([o, o, []])
+            R[-1][1] = o + n; R[-1][2].append((o, n, j))
+        for r, end, L in R:
+            q = get(u, r, end - r)
+            for o, n, j in L: I[2 * j], I[2 * j + 1] = at, n; D.append(q[o - r:o - r + n]); at += n
         os.makedirs(os.path.dirname(p), exist_ok=True); b = struct.pack(f"<{len(I)}Q", *I); open(p + ".part", "wb").write(b"".join(D) + b + struct.pack("<I", crc32c(b))); os.replace(p + ".part", p)
         with mu: tot[0] += at; tot[1] += len(D)
     with ThreadPoolExecutor(nt) as ex: list(ex.map(shard, sorted(G)))
