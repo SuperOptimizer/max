@@ -72,3 +72,35 @@ extern "C" int uwgpu_solve(int nl, const long long (*n)[3], float *const (*w)[5]
     }
     AT("done"); if (bad) drop(); *left = q / (r0 + 1e-300); return bad ? -1 : j;
 }
+
+/* uwalong.c's solve: conjugate gradients with the diagonal alone before them, on a list of links for each unknown (p: where its links begin; g: to whom, how strong; dg: the sum of all its weights, those to fixed ones too) */
+struct tlnk { int to; float w; };
+#define ROW const long long i = (long long)blockIdx.x * 256 + threadIdx.x; if (i >= n) return
+__global__ void t_mul(long long n, const long long *p, const tlnk *g, const float *dg, const float *d, float *y) { ROW; float t = dg[i] * d[i]; const long long e1 = p[i + 1]; for (long long e = p[i]; e < e1; e++) t -= g[e].w * d[g[e].to]; y[i] = t; }
+/* the sums and what follows from them stay on the card, so that a round's steps run without a wait for the processor (another program on the card makes each wait some ms). c: r z, the first of them, the step, the turn */
+__global__ void t_some(const double *s, double *o) { const int t = threadIdx.x; double v = 0; for (int i = t * (NS / 256); i < (t + 1) * (NS / 256); i++) v += s[i]; o[t] = v; }
+__global__ void t_sum(const double *o, double *c, int what, double tol) { if (threadIdx.x) return; double v = 0; for (int i = 0; i < 256; i++) v += o[i]; if (what == 0) c[0] = c[1] = v, c[2] = c[3] = 0; else if (what == 1) c[2] = v > 0 && c[0] > tol * c[1] ? c[0] / v : 0; else c[3] = c[0] > 0 ? v / c[0] : 0, c[0] = v; }
+__global__ void t_step(long long n, const double *c, const float *d, const float *y, const float *dg, float *b, float *r, float *z) { ROW; const float al = (float)c[2]; b[i] += al * d[i]; const float v = r[i] - al * y[i]; r[i] = v; z[i] = v / dg[i]; }
+__global__ void t_dir(long long n, const double *c, const float *z, float *d) { ROW; d[i] = z[i] + (float)c[3] * d[i]; }
+static struct { long long *p; tlnk *g; float *dg, *d, *y, *b, *r, *z; double *s; } TC;   /* s: NS parts of a sum, 256 of those, the four */
+static void tdrop(void) { cudaFree(TC.p), cudaFree(TC.g), cudaFree(TC.dg), cudaFree(TC.d), cudaFree(TC.y), cudaFree(TC.b), cudaFree(TC.r), cudaFree(TC.z), cudaFree(TC.s); TC = {}; }
+static void tdot(const float *a, const float *b, long long n, int what, double tol) { k_dot<<<NS / 256, 256>>>(a, b, n, TC.s); t_some<<<1, 256>>>(TC.s, TC.s + NS); t_sum<<<1, 1>>>(TC.s + NS, TC.s + NS + 256, what, tol); }
+/* round 0 sends where the links begin, the rounds after it only what has changed; steps 0: all of it off the card. r: what is left over; b: the change that is sought. Steps taken, or -1 as above */
+extern "C" int uwgpu_ties(int round, long long n, const long long *p, const void *g, const float *dg, const float *r, float *b, int steps, double tol, double *left, double *first)
+{
+    if (!steps) { if (TC.p) tdrop(); return 0; }
+    static int have = -1; if (have < 0) { int c = 0; const char *e = getenv("UW_GPU"); have = (!e || *e != '0') && cudaGetDeviceCount(&c) == cudaSuccess && c > 0; } if (!have || n < 1) return -1;
+    const size_t f = 4 * (size_t)n, lk = sizeof(tlnk) * (size_t)p[n];
+    if (!round) {
+        size_t fr = 0, al = 0; if (cudaMemGetInfo(&fr, &al) != cudaSuccess || 6 * f + lk + 8 * (size_t)(n + 1) + ((size_t)256 << 20) > fr) return -1; bad = false; ok(cudaMalloc(&TC.s, (NS + 260) * sizeof(double)), "memory"); ok(cudaMalloc(&TC.g, lk + 8), "memory"), ok(cudaMalloc(&TC.p, 8 * (size_t)(n + 1)), "memory");
+        float **q[6] = {&TC.dg, &TC.d, &TC.y, &TC.b, &TC.r, &TC.z}; for (int k = 0; k < 6; k++) ok(cudaMalloc(q[k], f), "memory"); if (!bad) ok(cudaMemcpy(TC.p, p, 8 * (size_t)(n + 1), cudaMemcpyHostToDevice), "to the card");
+    } else if (!TC.p) return -1;
+    AT("ties to the card"); if (!bad) ok(cudaMemcpy(TC.g, g, lk, cudaMemcpyHostToDevice), "to the card"), ok(cudaMemcpy(TC.dg, dg, f, cudaMemcpyHostToDevice), "to the card"), ok(cudaMemcpy(TC.r, r, f, cudaMemcpyHostToDevice), "to the card"), ok(cudaMemset(TC.b, 0, f), "zero"), ok(cudaMemset(TC.d, 0, f), "zero"), ok(cudaMemset(TC.y, 0, f), "zero");
+    const int B = (int)((n + 255) / 256); double *c = TC.s + NS + 256, h[4] = {0}; const double z4[4] = {0};
+    if (!bad) {
+        ok(cudaMemcpy(c, z4, sizeof z4, cudaMemcpyHostToDevice), "zero"); t_step<<<B, 256>>>(n, c, TC.d, TC.y, TC.dg, TC.b, TC.r, TC.z); tdot(TC.r, TC.z, n, 0, tol); t_dir<<<B, 256>>>(n, c, TC.z, TC.d);
+        for (int j = 0; j < steps; j++) { t_mul<<<B, 256>>>(n, TC.p, TC.g, TC.dg, TC.d, TC.y); tdot(TC.d, TC.y, n, 1, tol); t_step<<<B, 256>>>(n, c, TC.d, TC.y, TC.dg, TC.b, TC.r, TC.z); tdot(TC.r, TC.z, n, 2, tol); t_dir<<<B, 256>>>(n, c, TC.z, TC.d); }
+        AT("ties from the card"); ok(cudaMemcpy(h, c, sizeof h, cudaMemcpyDeviceToHost), "from the card"); if (!bad) ok(cudaMemcpy(b, TC.b, f, cudaMemcpyDeviceToHost), "from the card");
+    }
+    AT("done"); *left = h[0], *first = h[1]; if (bad || !(h[0] == h[0])) { tdrop(); return -1; } return steps;
+}

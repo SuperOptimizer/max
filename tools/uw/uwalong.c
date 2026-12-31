@@ -84,7 +84,7 @@ static void tie_(int64_t bz, void *v)
 }
 /* the solve: a list of ties for each bit. Read bits stand still: the steps of a round go over the unread ones alone (MU of them, UI: whose they are), and the ties to read bits are in the sum of the weights (DG) */
 typedef struct { int32_t to; float d, a; } arm; typedef struct { int32_t to; float w; } link; static int64_t *P, M, MU, *P2; static arm *G; static link *G2; static int32_t *UI, *IU; static float *X, *R, *Z, *D, *Y, *DG, *BB; static double *SA, *SB; enum { LOT = 4096 };
-static int ROUND;
+static int ROUND; int uwgpu_ties(int round, long long n, const long long *p, const void *g, const float *dg, const float *r, float *b, int steps, double tol, double *left, double *first);   /* uwgpu.cu */
 static void weigh_(int64_t l, void *v)
 {
     (void)v; for (int64_t c = l * LOT; c < (l + 1) * LOT && c < MU; c++) { const int64_t i = UI[c]; double s = 0, t = 0; link *q = G2 + P2[c];
@@ -111,7 +111,7 @@ static void put_(int64_t bz, void *v)
 void uw_along(uwalong *a)
 {
     const double t0 = now(); A = a; for (int k = 0; k < 3; k++) N[k] = (a->n[k] + B - 1) / B; NB = N[0] * N[1] * N[2]; CNT = xm((size_t)NB), NEED = xm((size_t)NB), FIRST = xm(4 * (size_t)(NB + 1)), BZ = xm(sizeof *BZ * (size_t)N[0]), BN = xm(8 * (size_t)N[0]), TE = xm(sizeof *TE * (size_t)N[0]);
-    const bool ti = getenv("UW_TIME") != nullptr; 
+    const bool ti = getenv("UW_TIME") != nullptr; bool card = true; 
     #define TOOK(s) do { if (ti) printf("uw along: %s: %.1f s\n", s, now() - t0), fflush(stdout); } while (0)
     uw_par_for(N[0], sort_, nullptr); TOOK("papyrus"); uw_par_for(N[0], rim_, nullptr), uw_par_for(N[0], need_, nullptr), uw_par_for(N[0], bits_, nullptr); TOOK("bits"); M = 0; for (int64_t b = 0; b < NB; b++) FIRST[b] = (int32_t)M, M += CNT[b]; FIRST[NB] = (int32_t)M; if (M > 2000000000) die("too many bits"); BT = xm(sizeof *BT * (size_t)M); { int64_t at = 0; for (int64_t z = 0; z < N[0]; z++) memcpy(BT + at, BZ[z], sizeof *BT * (size_t)BN[z]), at += BN[z], free(BZ[z]); if (at != M) die("the bits do not add up"); }
     uw_par_for(N[0], tie_, nullptr); TOOK("ties"); P = xm(8 * (size_t)(M + 2)); int64_t nt = 0; for (int64_t z = 0; z < N[0]; z++) { nt += TE[z].n; for (int64_t e = 0; e < TE[z].n; e++) P[TE[z].e[e].a + 1]++, P[TE[z].e[e].b + 1]++; } for (int64_t i = 0; i < M; i++) P[i + 1] += P[i]; G = xm(sizeof *G * (size_t)P[M]); int64_t *F = xm(8 * (size_t)M); memcpy(F, P, 8 * (size_t)M);
@@ -124,7 +124,15 @@ void uw_along(uwalong *a)
     printf("uw along: %lld bits, %lld of them unread (%lld cells), %lld without any way to a read one, %lld ties; %.1f s\n", (long long)M, (long long)un, (long long)cu, (long long)far, (long long)nt, now() - t0), fflush(stdout);
     IU = xm(4 * (size_t)M), UI = xm(4 * (size_t)un + 4); MU = 0; for (int64_t i = 0; i < M; i++) if (BT[i].read || !had[i]) IU[i] = -1; else IU[i] = (int32_t)MU, UI[MU++] = (int32_t)i;
     const size_t b4 = 4 * (size_t)M, u4 = 4 * (size_t)MU; const int64_t L = (M + LOT - 1) / LOT, LU = (MU + LOT - 1) / LOT; P2 = xm(8 * (size_t)(MU + 2)); uw_par_for(LU, uu_, nullptr); for (int64_t i = 0; i < MU; i++) P2[i + 1] += P2[i]; G2 = xm(sizeof *G2 * (size_t)P2[MU]); R = xm(u4), Z = xm(u4), D = xm(u4), Y = xm(u4), DG = xm(u4), BB = xm(u4); SA = xm(8 * (size_t)LU + 8), SB = xm(8 * (size_t)LU + 8); TOOK("the unread by themselves");
-    for (ROUND = 0; ROUND < a->rounds; ROUND++) { uw_par_for(LU, weigh_, nullptr); memset(BB, 0, u4), memset(D, 0, u4), memset(Y, 0, u4); AL = 0; uw_par_for(LU, step_, nullptr); double rz = all(SB, LU); const double rz0 = rz; BE = 0; uw_par_for(LU, dir_, nullptr); int it = 0; for (; it < a->steps && rz > 1e-6 * rz0; it++) { uw_par_for(LU, mul_, nullptr); const double q = all(SA, LU); if (!(q > 0)) break; AL = (float)(rz / q); uw_par_for(LU, step_, nullptr); const double r2 = all(SB, LU); BE = (float)(r2 / rz), rz = r2; uw_par_for(LU, dir_, nullptr); } uw_par_for(LU, add_, nullptr); if (getenv("UW_TIME")) printf("uw along: round %d: %d steps, left %.2e of %.2e; %.1f s\n", ROUND, it, rz, rz0, now() - t0), fflush(stdout); }
+    for (ROUND = 0; ROUND < a->rounds; ROUND++) {
+        uw_par_for(LU, weigh_, nullptr); memset(BB, 0, u4); double rz = 0, rz0 = 0; int it = card ? uwgpu_ties(ROUND, MU, (const long long *)P2, G2, DG, R, BB, a->steps, 1e-6, &rz, &rz0) : -1; card = it >= 0;
+        if (!card) {   /* the same steps on the processor */
+            memset(BB, 0, u4), memset(D, 0, u4), memset(Y, 0, u4); AL = 0; uw_par_for(LU, step_, nullptr); rz = rz0 = all(SB, LU); BE = 0; uw_par_for(LU, dir_, nullptr);
+            for (it = 0; it < a->steps && rz > 1e-6 * rz0; it++) { uw_par_for(LU, mul_, nullptr); const double q = all(SA, LU); if (!(q > 0)) break; AL = (float)(rz / q); uw_par_for(LU, step_, nullptr); const double r2 = all(SB, LU); BE = (float)(r2 / rz), rz = r2; uw_par_for(LU, dir_, nullptr); }
+        }
+        uw_par_for(LU, add_, nullptr); if (ti) printf("uw along: round %d: %d steps%s, left %.2e of %.2e; %.1f s\n", ROUND, it, card ? " on the card" : "", rz, rz0, now() - t0), fflush(stdout);
+    }
+    double none; uwgpu_ties(0, 0, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, &none, &none);
     free(R), free(Z), free(D), free(Y), free(DG), free(BB), free(P2), free(G2), free(UI), free(IU), free(SA), free(SB);
     { double h[20] = {0}, s = 0; for (int64_t i = 0; i < M; i++) if (!BT[i].read && had[i]) { const float f = X[i] - a->sense * BT[i].th - BT[i].ph; h[((int)floorf((f - floorf(f)) * 20)) % 20] += BT[i].n, s += BT[i].n; } printf("uw along: unread cells likewise:"); for (int q = 0; q < 20; q++) printf(" %.3f", h[q] / s); puts(""); }
     /* what may be taken: a bit about which few ties are broken, whose place in its sheet fits, and that hangs together with read cells over ties that hold */
