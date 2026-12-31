@@ -4,7 +4,7 @@ README.txt and files.tsv of the folder come along with the new lines in them. Ne
 import sys, os, json, re, subprocess, urllib.request, time, hashlib, shutil, math
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import numpy as np, zstandard, tifffile
-import core
+from rise import rise
 B = "https://dl.ash2txt.org/community-uploads/forrest/volcomp/"; H = os.path.dirname(os.path.abspath(__file__)) + "/"; NP = int(os.environ.get("NP", "16"))
 def get(u, f=None, none=False):
     for t in range(9):
@@ -36,6 +36,7 @@ def places(U, W):
     P = sorted(f for f in names(U + "/map/") if re.fullmatch(r"unroll\.map\.\d+", f))
     with ThreadPoolExecutor(3) as ex: L = list(ex.map(lambda f: get(f"{U}/map/{f}", f"{W}/{f}"), P))
     Z = zstandard.ZstdDecompressor(); f = open(W + "/u.map", "wb"); [shutil.copyfileobj(open(x, "rb"), f, 1 << 24) for x in L]; f.close(); [os.remove(x) for x in L]; f = open(W + "/u.map", "rb"); K = json.loads(f.readline()); h, w, bl = K["h"], K["w"], K["block"]
+    print(subprocess.run([H + "uwline", W + "/u.map", W + "/uw-line.txt"], capture_output=True, text=True).stdout.strip().split(": ", 2)[-1], flush=True)   # the strip's own centre line (tools/uw/uwline.c)
     X = np.lib.format.open_memmap(W + "/u.xyz.npy", "w+", "f4", (h, w, 3)); Q = [f.read(n) for n in K["xyz"]]; un = lambda b: np.frombuffer(zstandard.ZstdDecompressor().decompress(b, max_output_size=1 << 31), "u1")
     def one(i):   # as map/readmap.py --turn: the outer end at the left
         q = un(Q[i]).reshape(4, -1).T.copy().view("<i4").reshape(h, -1, 3); q = np.cumsum(np.cumsum(q, 0, dtype="i4"), 1, dtype="i4"); a = np.where((q != 0).any(2, keepdims=True), q / K["scale"], np.nan).astype("f4"); X[:, w - i * bl - a.shape[1]:w - i * bl] = a[:, ::-1]
@@ -56,8 +57,11 @@ def unroll(U, W, O):
     if c: c = np.array([[float(v) for v in l.split()[:3]] for l in c.decode().splitlines() if re.match(r"\s*[-\d.]", l)]); how = "centre-line-z-y-x.txt"   # (voxels of the grid that was solved: cell x 2 - .5)
     else:   # no centre line came with the strip: the middle of its innermost turns, height by height
         z, g = np.asarray(X[:, -1500:, 0]), np.asarray(X[:, -1500:]); ok = z == z; b = (z[ok] * 2 // 256).astype(int); q = g[ok] * 2 - .5; n = np.bincount(b); y, x = (np.bincount(b, q[:, i]) / np.maximum(n, 1) for i in (1, 2)); k = np.flatnonzero(n > 300); s = lambda v: np.convolve(np.pad(v, 4, "edge"), np.ones(9) / 9, "valid"); c = np.stack([k * 256. + 128, s(y[k]), s(x[k])], 1); how = "the middle of the innermost 1,500 columns, height by height"
-    c, F1 = core.line(W, c); own = F1["own"]; how = "the strip's own" if own else how; np.savetxt(W + "/centre.txt", c, "%.1f"); S.update(cz=(c[:, 0] + .5) * 2 ** lv, cy=(c[:, 1] + .5) * 2 ** lv, cx=(c[:, 2] + .5) * 2 ** lv)
-    t = json.loads(subprocess.run([H + "turns", W + "/u.xyz.npy", W + "/centre.txt", "1", W + "/t.raw"], check=True, capture_output=True, text=True).stdout); S["turns"] = t["turns"]; T = np.fromfile(W + "/t.raw", "<i2").reshape(h, w); np.save(W + "/t.npy", T); os.remove(W + "/t.raw")
+    # which line to count round: the one that came with the strip or the strip's own, whichever leaves fewer places where the number does not rise outwards
+    L = [(how, c)] + ([("the strip's own", np.loadtxt(W + "/uw-line.txt"))] if os.path.exists(W + "/uw-line.txt") else []); E = []
+    for i, (_, l) in enumerate(L): np.savetxt(f"{W}/centre{i}.txt", l, "%.1f"); E.append(json.loads(subprocess.run([H + "turns", W + "/u.xyz.npy", f"{W}/centre{i}.txt", "1", f"{W}/t{i}.raw"], check=True, capture_output=True, text=True).stdout))
+    F1 = rise(W, L[-1][1], [f"{W}/t{i}.raw" for i in range(len(L))]); i = min(range(len(L)), key=lambda i: F1[i]["all"]); (how, c), t, own = L[i], E[i], i == 1; os.replace(f"{W}/t{i}.raw", W + "/t.raw"); [os.remove(f"{W}/t{k}.raw") for k in range(len(L)) if k != i]
+    F1 = dict(zip(("came", "own"), F1)); S.update(cz=(c[:, 0] + .5) * 2 ** lv, cy=(c[:, 1] + .5) * 2 ** lv, cx=(c[:, 2] + .5) * 2 ** lv); S["turns"] = t["turns"]; T = np.fromfile(W + "/t.raw", "<i2").reshape(h, w); np.save(W + "/t.npy", T); os.remove(W + "/t.raw")
     lo = np.full(t["turns"] + 1, w); hi = np.zeros(t["turns"] + 1, int)
     for q in range(0, w, 1024):
         v = np.unique(T[:, q:q + 1024])
@@ -85,9 +89,9 @@ def unroll(U, W, O):
                            the whole surface in one file (surface-compressor, github.com/SuperOptimizer/surface-compressor; "surface-compressor decode FILE.sfc FOLDER" gives a tifxyz): {h:,} rows x {w:,} columns, the outer end at the
                            left as in the strips, a point every {every} voxels of the scan's finest level, places right to {e:g} voxel; with it the grade (3 trusted, 2 most likely, 1 bridged) and the wrap of every point
   wraps/w001 .. w{t['turns']:03d}      the same surface as a tifxyz a wrap (x.tif y.tif z.tif in voxels of the finest level, -1: nothing; grade.tif; meta.json), w001 at the core. A wrap is once round the middle of the innermost turns (wraps/centre-z-y-x.txt, voxels
-                           of the finest level{", found from the strip itself" if own else ""}), counted from the ray towards +x, and reaches one point into the next. wraps.tsv: where each lies on the strip, its areas and radius{"." if not odd else ". turns_in_a_row over 1.5: pieces lie doubly there or their turn is a guess (" + ", ".join(odd) + ")."}
+                           of the finest level{", found from the strip itself" if own else ""}), counted from the ray towards +x, and reaches one point into the next. wraps.tsv: where each lies on the strip, its areas and radius. Going outwards the number fails to rise at {F1["own" if own else "came"]["all"]:.2g} % of the steps from sheet to sheet{"" if not odd else "; turns_in_a_row over 1.5: pieces lie doubly there or their turn is a guess (" + ", ".join(odd) + ")"}.
 """
-    return d, txt, dict(name=U, rows=h, columns=w, points=N, turns=t["turns"], wraps=len(R), odd=odd, joins=t["doubtful_joins"], pieces=t["pieces"], over_half=t["steps_over_half"], centre=how, core=F1, doubly=round(100 * sum(r[6] * r[7] for r in R if r[-1] > 1.5) / max(1, sum(r[6] * r[7] for r in R)), 2), sfc_mb=round(n / 1e6, 1), low=low, area=[round(a) for a in A])
+    return d, txt, dict(name=U, rows=h, columns=w, points=N, turns=t["turns"], wraps=len(R), odd=odd, joins=t["doubtful_joins"], pieces=t["pieces"], over_half=t["steps_over_half"], centre=how, no_rise=F1, doubly=round(100 * sum(r[6] * r[7] for r in R if r[-1] > 1.5) / max(1, sum(r[6] * r[7] for r in R)), 2), sfc_mb=round(n / 1e6, 1), low=low, area=[round(a) for a in A])
 def sfc(s, o, err):
     os.makedirs(os.path.dirname(o), exist_ok=True); C = os.environ.get("SFC", H + "surface-compressor"); subprocess.run([C, "encode", s, o, "--error", str(err)], check=True, stdout=subprocess.DEVNULL); r = subprocess.run([os.environ.get("SFCV", C), "verify", o, "--reference", s], check=True, capture_output=True, text=True).stdout; open(os.path.dirname(s) + "/verify.txt", "w").write(r); return err, os.path.getsize(o)
 def sheets(U, W, O):

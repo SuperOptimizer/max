@@ -31,10 +31,11 @@ All in `tools/bench/contest`, for Linux machines with the folders their heads de
 
 **The published surface in two more forms** (`tools/surf`, 30 December 2026): `spiral.py SCROLL/segments/NAME WORK OUT` reads a published strip's map and writes the whole spiral into one file of
 [surface-compressor](https://github.com/SuperOptimizer/surface-compressor) (`SCROLL-NAME.sfc`, places right to .25 voxel in 8 to 9.6 um scans and 1 voxel in 2.4 um scans, with grade and wrap of every point)
-and a tifxyz folder a wrap (`wraps/w001` at the core, `wraps.tsv`). `core.py` first finds a centre line from the strip itself: how often each row goes round each place of its section is counted, and the line is the way up the scroll
-through the places it goes round most. (The published centre lines lie outside the innermost turns over much of the height: on PHerc0139 they miss 3.8 turns on the mean, on PHerc0813's lower part 12.3; the strip's own miss .2 to .3.) `turns.c` then
-counts the wraps: the angle round that line is carried along each unbroken stretch of a row, and the stretches are set by their neighbours. No wrap may hold more than one turn of a row; where one does (`turns_in_a_row` in `wraps.tsv`), pieces lie doubly
-or their turn is a guess, and the README names it. PHerc0139: .1 % of the surface. Every point lies in one wrap, those on the ray where a wrap ends in two. A set of sheets has its folders already and gets the one file.
+and a tifxyz folder a wrap (`wraps/w001` at the core, `wraps.tsv`). The published centre lines leave the innermost turns at part of the heights, and a turn that does not go round
+the line is not counted. `uw line` (tools/uw/uwline.c) therefore finds a second line from the strip itself, `turns.c` counts the wraps round both, and `rise.py` judges them: going outwards along rays, the next sheet must have a higher number. The better one is taken and
+published with the wraps (`centre-z-y-x.txt`), the share of failing steps in the README (PHerc0172: .33 % round the published line, .30 % round its own; PHerc1447's upper part 6.1 and 4.6 %, much of it the strip's own disorder). (A strip's rows run obliquely,
+so turns must be counted in sections at a fixed height; a first version that counted along the rows chose worse lines.) `turns.c` carries the angle along each unbroken stretch of a row and sets the stretches by their neighbours.
+Every point lies in one wrap, those on the ray where a wrap ends in two. A set of sheets has its folders already and gets the one file.
 
 `tools/bench/p3` holds the programs under them; they began with PHercParis3 and carry its name.
 `tools/unroll`, `src/spfit.c` (a spiral fit) and `tools/stack` (flat stacks instead of a spiral) are older or other ways. None of the published strips comes from them.
