@@ -24,6 +24,7 @@
 #include "uwout.h"
 #include "uwgrid.h"
 #include "uwpar.h"
+#include "uwalong.h"
 enum { C = 4 };   /* half-resolution cells a grid cell */
 typedef struct { long long id; int g[3]; int64_t o[3]; int s, used; float off; const char *dir; float *phi; uint8_t *b, *fg; float *cm, *vm; } ftile;
 typedef struct { ftile *T; int n, S, H; int no[3]; int *at; int64_t *oy, *ox; } fset;
@@ -960,12 +961,13 @@ int cmd_polar(int argc, char **argv)
 
 /* ---- uw fill: a dense winding with holes made whole ----
    uw fill A.w.i32 OUT --org Z,Y,X --dim NZ,NY,NX --umb FILE [--smooth 1] [--rounds 5] [--hard 2] [--cg 30] [--hide R,COUNT[,SEED]]
-      [--phase FILE.i8] [--sense -1] [--coarse C.f32] [--rise ROUNDS]
+      [--phase FILE.i8] [--sense -1] [--coarse C.f32] [--rise ROUNDS] [--along 1]
    --phase: v3's phase on the same cells (uw unvote; or a folder of slabs as for uw pair --slabs): where the strip has nothing and the field knows the whole turn, the sheet is laid where the phase has it, twice over. --coarse: uw coarse's field, a weak hold in blocks without a reading.
    --rise: eased until it rises outwards, by the slopes the sheets have. OUT.k.u8: 1 read, 2 filled, 3 read but over half a turn off, 4 by phase; +16 eased, +32 falls outwards all the same, +64 all but flat.
    A: uw paint's, cells of 2 voxels, turns x 65536, INT32_MIN: none. The winding is one smooth field that grows outwards, so a hole is filled as a spline is: on blocks of 4 cells the field's slope (in the frame turned with the angle
    about the centre line) is carried through the holes as a membrane, then the field whose steps come nearest to these slopes is laid through what was read, robustly: what cannot be right (a patch a turn off) is overruled by its surroundings.
    At full size the field takes up what was read as it stands, where that lies within half a turn; what is left of the difference fades into the holes. OUT.w.i32: a value in every cell. OUT.k.u8: 1 read, 2 filled, 3 read otherwise (over half a turn away).
+   --along 1 (needs a folder of slabs as --phase): papyrus the strip did not read first takes its winding from the read papyrus it hangs together with (uwalong.c): kind 7; air and what is torn are filled after it, from both.
    --hide: COUNT balls of R cells of what was read are kept back and foretold: how good the filling is. */
 static int32_t *FW; static uint8_t *FK; static int64_t FD[3]; static double FO[3]; static float *FT_, *FA, *FG[3], *FU, LAM = 1; static int FREE1, FBV = 2 * C; static _Atomic int64_t FC[8];
 static uint8_t *MB; static int64_t (*BR)[2];   /* blocks within the scroll's mask; null: all. Nothing crosses its edge, nothing is solved outside. BR: a row's first such block and the one past its last */
@@ -1072,7 +1074,7 @@ static void frest_z(int64_t z, void *v)
     (void)v; int64_t n[4] = {0}; float *l = xa(4 * (size_t)FD[2]);
     for (int64_t y = 0; y < FD[1]; y++) { fline(z, y, l); for (int64_t x = 0; x < FD[2]; x++) {
         const int64_t i = (z * FD[1] + y) * FD[2] + x; const bool ph = FK[i] == 4; if (MB && !MB[(z / C * N[1] + y / C) * N[2] + x / C]) { FW[i] = 0, FK[i] = 5, n[0]++; continue; } if (FW[i] == INT32_MIN) { FW[i] = 0, FK[i] = 2, n[2]++; continue; }
-        const int64_t d = FW[i] - llrint(65536. * l[x]); if (d < 32768 && d > -32768) FW[i] = (int32_t)d, FK[i] = FK[i] == 7 ? 7 : ph ? 4 : 1, n[1]++; else FW[i] = 0, FK[i] = 3, n[3]++;
+        const int64_t d = FW[i] - llrint(65536. * l[x]); if (d < 32768 && d > -32768) FW[i] = (int32_t)d, FK[i] = FK[i] >= HELD ? FK[i] : ph ? 4 : 1, n[1]++; else FW[i] = 0, FK[i] = 3, n[3]++;
     } }
     free(l);
     for (int k = 0; k < 4; k++) atomic_fetch_add(&FC[k], n[k]);
@@ -1097,7 +1099,7 @@ static void fback_z(int64_t z, void *v)   /* does it grow outwards everywhere? *
     for (int k = 0; k < 4; k++) atomic_fetch_add(&FC[4 + k], n[k]);
 }
 /* v3's phase as a witness of where a sheet lies that the strip lacks: the whole turn is the field's, so nothing is counted by it. Only where the field is near enough to say which */
-int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]);
+int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]); uint8_t *uw_papyrus(const char *dir, const int64_t o[3], int64_t at[3], int64_t dim[3]);
 static int8_t *FP; static int FSN = -1; static float FSNAP = .3f;
 static void fsnap_z(int64_t z, void *v)
 {
@@ -1129,22 +1131,53 @@ static void frise_z(int64_t z, void *v)   /* v: mark; null: count */
     } }
     for (int k = 0; k < 3; k++) atomic_fetch_add(&FQ[k], n[k]);
 }
-static void fease_z(int64_t z, void *v)
+static int64_t *FEN; static uint32_t *FEL;   /* the marked cells of each row, one colour after the other: the three low bits say along which axes both neighbours lie in the scroll, the rest where in the row it is. Neither changes while one round eases */
+static void felist_z(int64_t z, void *v)   /* v: write; null: count */
 {
-    const int col = *(int *)v; const int64_t st[3] = {FD[1] * FD[2], FD[2], 1};
-    for (int64_t y = 0; y < FD[1]; y++) for (int64_t sx = 0; sx < FSX; sx++) if (FS[(z * FD[1] + y) * FSX + sx]) for (int64_t x = sx * 64 + ((z + y + col) & 1); x < sx * 64 + 64 && x < FD[2]; x += 2) {
-        const int64_t i = z * st[0] + y * st[1] + x, p[3] = {z, y, x}; if (x % 8 < 2 && x + 8 <= FD[2]) { uint64_t m; memcpy(&m, FK + i - x % 8, 8); if (!(m & 0x1010101010101010ull)) { x += 6; continue; } } if (!(FK[i] & 16)) continue; int64_t s = 0; int n = 0;
-        for (int k = 0; k < 3; k++) if (p[k] && p[k] + 1 < FD[k] && (FK[i - st[k]] & 15) != 5 && (FK[i + st[k]] & 15) != 5) s += (int64_t)FW[i - st[k]] + FW[i + st[k]], n += 2; if (n) FW[i] = (int32_t)llround((double)s / n);   /* (at the rim along the rim) */
+    const int64_t st[3] = {FD[1] * FD[2], FD[2], 1};
+    for (int64_t y = 0; y < FD[1]; y++) {
+        int64_t *e = FEN + 2 * (z * FD[1] + y), n[2] = {0}; uint32_t *l[2] = {v ? FEL + e[0] : nullptr, v ? FEL + e[1] : nullptr};
+        for (int64_t sx = 0; sx < FSX; sx++) if (FS[(z * FD[1] + y) * FSX + sx]) for (int64_t x = sx * 64; x < sx * 64 + 64 && x < FD[2]; x++) {
+            const int64_t i = z * st[0] + y * st[1] + x, p[3] = {z, y, x}; if (!(x % 8) && x + 8 <= FD[2]) { uint64_t m; memcpy(&m, FK + i, 8); if (!(m & 0x1010101010101010ull)) { x += 7; continue; } } if (!(FK[i] & 16)) continue; const int c = (int)((z + y + x) & 1);
+            if (!v) { n[c]++; continue; } uint32_t o = 0; for (int k = 0; k < 3; k++) if (p[k] && p[k] + 1 < FD[k] && (FK[i - st[k]] & 15) != 5 && (FK[i + st[k]] & 15) != 5) o |= 1u << k; l[c][n[c]++] = (uint32_t)x << 3 | o;
+        }
+        if (!v) e[0] = n[0], e[1] = n[1];
     }
+}
+static void ferow(int64_t z, int64_t y, int c)
+{
+    const int64_t P = FD[1] * FD[2], X = FD[2], *e = FEN + 2 * (z * FD[1] + y) + c; int32_t *w = FW + z * P + y * X;
+    for (const uint32_t *l = FEL + e[0], *end = FEL + e[1]; l < end; l++) {   /* (at the rim along the rim; halves are rounded away from 0) */
+        const int64_t i = *l >> 3; const uint32_t o = *l & 7; int64_t s = 0; if (o == 7) { s = (int64_t)w[i - P] + w[i + P] + w[i - X] + w[i + X] + w[i - 1] + w[i + 1]; w[i] = (int32_t)(s < 0 ? (2 * s - 6) / 12 : (2 * s + 6) / 12); continue; }
+        int m = 0; if (o & 1) s += (int64_t)w[i - P] + w[i + P], m += 2; if (o & 2) s += (int64_t)w[i - X] + w[i + X], m += 2; if (o & 4) s += (int64_t)w[i - 1] + w[i + 1], m += 2; if (m) w[i] = (int32_t)(s < 0 ? (2 * s - m) / (2 * m) : (2 * s + m) / (2 * m));
+    }
+}
+/* eight passes, one colour after the other, a tile of 8 planes by 32 rows at a time, so that it stays in the cache: a tile lies one plane and one row further back with every pass, so each cell finds its neighbours just as pass after pass over the whole would leave them.
+   A line of tiles along y is one thread's; it stays behind the line before it. */
+enum { PASS = 8, TZ = 8, TY = 32 }; static int64_t *FGO; static pthread_mutex_t FGM = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t FGC = PTHREAD_COND_INITIALIZER;
+static void fease_t(int64_t a, void *v)
+{
+    (void)v; const int64_t n = (FD[1] + PASS - 1 + TY - 1) / TY;
+    for (int64_t b = 0; b < n; b++) {
+        if (a) { pthread_mutex_lock(&FGM); while (FGO[a - 1] <= b) pthread_cond_wait(&FGC, &FGM); pthread_mutex_unlock(&FGM); }
+        for (int q = 0; q < PASS; q++) for (int64_t z = a * TZ - q; z < (a + 1) * TZ - q; z++) if (z >= 0 && z < FD[0]) for (int64_t y = b * TY - q; y < (b + 1) * TY - q; y++) if (y >= 0 && y < FD[1]) ferow(z, y, q & 1);
+        pthread_mutex_lock(&FGM); FGO[a] = b + 1; pthread_cond_broadcast(&FGC); pthread_mutex_unlock(&FGM);
+    }
+}
+static void fease(int64_t M)
+{
+    int one = 1; const int64_t R = 2 * FD[0] * FD[1], T = (FD[0] + PASS - 1 + TZ - 1) / TZ; FEN = xa(8 * (size_t)(R + 1)); pf(FD[0], M, felist_z, nullptr); int64_t s = 0; for (int64_t r = 0; r <= R; r++) { const int64_t n = FEN[r]; FEN[r] = s, s += n; }
+    FEL = xa(4 * (size_t)(s + 1)); pf(FD[0], M, felist_z, &one); FGO = xa(8 * (size_t)T); pf(T, M, fease_t, nullptr); free(FGO), free(FEL), free(FEN);
 }
 static void frise(double t0, int rounds)
 {
-    const int64_t M = FD[0] * FD[1] * FD[2]; int one = 1; int64_t was = 0; FSX = (FD[2] + 63) / 64, FS = xa((size_t)(FD[0] * FD[1] * FSX));
+    const int64_t M = FD[0] * FD[1] * FD[2]; int one = 1; int64_t was = 0; double tm = 0, te = 0; FSX = (FD[2] + 63) / 64, FS = xa((size_t)(FD[0] * FD[1] * FSX));
     for (int it = 0; it <= rounds; it++) {
-        for (int k = 0; k < 4; k++) FQ[k] = 0; FALL_ = !it; pf(FD[0], M, frise_z, it < rounds ? &one : nullptr); if (!it) was = FQ[1];
+        const double t = now(); for (int k = 0; k < 4; k++) FQ[k] = 0; FALL_ = !it; pf(FD[0], M, frise_z, it < rounds ? &one : nullptr); tm += now() - t; if (!it) was = FQ[1];
         if (!FQ[2] || it == rounds || it % 10 == 0) printf("uw fill: eased %d times: falls outwards %lld cells (%.6f, %.6f before), too flat %lld; %.1f s\n", it, (long long)FQ[1], (double)FQ[1] / (double)(M - FC[0]), (double)was / (double)(M - FC[0]), (long long)FQ[2], now() - t0), fflush(stdout);
-        if (!FQ[2] || it == rounds) break; for (int q = 0; q < 8; q++) { int col = q & 1; pf(FD[0], M, fease_z, &col); }
+        if (!FQ[2] || it == rounds) break; const double e = now(); fease(M); te += now() - e;
     }
+    if (te > 0) printf("uw fill: looked where it falls: %.1f s, eased: %.1f s\n", tm, te);
 }
 static float *FCO; static int64_t FCH[8];
 static float fcoarse(int64_t z, int64_t y, int64_t x)   /* the whole scroll's field (uw coarse) at a block's middle */
@@ -1234,18 +1267,28 @@ int cmd_coarse(int argc, char **argv)
     printf("uw coarse: %s: the reading over .1 turn away on %.4f, .25 on %.4f, .5 on %.4f; %.1f s in all\n", p, off[1] / off[0], off[2] / off[0], off[3] / off[0], now() - t0); return 0;
 }
 int cmd_fill(int argc, char **argv);
-/* the last planes of the slab before, in this one's box (uwdense.c), and how many of the first planes are held to them where the strip says nothing: kind 7 until uw pack gives them their own again */
+/* the last planes of the slab before, in this one's box (uwdense.c), and how many of the first planes are held to them where the strip says nothing: kind HELD until uw pack gives them their own again */
 extern const int32_t *uw_tw; extern const uint8_t *uw_tk; extern int64_t uw_tn; static int HOLD;
-static void fhold_z(int64_t z, void *v) { (void)v; if (z >= HOLD || z >= uw_tn) return; const int64_t P = FD[1] * FD[2]; int32_t *w = FW + z * P; uint8_t *k = FK + z * P; int64_t n = 0; for (int64_t i = 0; i < P; i++) if (w[i] == INT32_MIN && uw_tw[z * P + i] != INT32_MIN) w[i] = uw_tw[z * P + i], k[i] = 7, n++; atomic_fetch_add(&FC[6], n); }
-extern bool uw_hand; extern int32_t *uw_w; extern uint8_t *uw_k; extern int8_t *uw_p;
+static void fhold_z(int64_t z, void *v) { (void)v; if (z >= HOLD || z >= uw_tn) return; const int64_t P = FD[1] * FD[2]; int32_t *w = FW + z * P; uint8_t *k = FK + z * P; int64_t n = 0; for (int64_t i = 0; i < P; i++) if (w[i] == INT32_MIN && uw_tw[z * P + i] != INT32_MIN) w[i] = uw_tw[z * P + i], k[i] = HELD, n++; atomic_fetch_add(&FC[6], n); }
+/* what the slab before says by the sheet itself holds here too, and is as good as read for the rest of that sheet */
+static void fsheet_z(int64_t z, void *v) { (void)v; if (z >= HOLD || z >= uw_tn) return; const int64_t P = FD[1] * FD[2]; int64_t n = 0; for (int64_t i = 0; i < P; i++) if (FW[z * P + i] == INT32_MIN && (uw_tk[z * P + i] & 15) == 7) FW[z * P + i] = uw_tw[z * P + i], n++; atomic_fetch_add(&FC[6], n); }
+static void fseven_z(int64_t z, void *v) { (void)v; if (z >= HOLD || z >= uw_tn) return; const int64_t P = FD[1] * FD[2]; for (int64_t i = 0; i < P; i++) if (!FK[z * P + i] && (uw_tk[z * P + i] & 15) == 7 && FW[z * P + i] == uw_tw[z * P + i]) FK[z * P + i] = 7; }
+/* at the very core the sheets are knotted, and what they say of one another is not sure (PHerc0139: beside agreeing ends a tenth is off there, elsewhere a fiftieth): the winding stays, but as kind 4 */
+enum { CORE = 100 };   /* cells */
+static void fcore_z(int64_t z, void *v)
+{
+    (void)v; double cy, cx; axis(FO[0] + 2. * (double)z + .5, &cy, &cx); cy = (cy - FO[1] - .5) / 2, cx = (cx - FO[2] - .5) / 2; int64_t n = 0; for (int64_t y = (int64_t)fmax(0, cy - CORE); y < FD[1] && (double)y < cy + CORE; y++) for (int64_t x = (int64_t)fmax(0, cx - CORE); x < FD[2] && (double)x < cx + CORE; x++) { uint8_t *k = FK + (z * FD[1] + y) * FD[2] + x; if ((*k & 15) == 7 && hypot((double)y - cy, (double)x - cx) < CORE) *k = (uint8_t)((*k & 0xf0) | 4), n++; }
+    atomic_fetch_add(&FQ[3], n);
+}
+extern bool uw_hand; extern int32_t *uw_w; extern uint8_t *uw_k; extern int8_t *uw_p; const uint8_t *uw_sheet[2]; int64_t uw_sheeto[2][3], uw_sheetn[2][3];   /* a slab's papyrus, for uw_along */
 int cmd_fill(int argc, char **argv)
 {
-    long long a, b, c, hr = 0, hn = 0, hs = 1; const char *um = nullptr, *ph = nullptr, *co = nullptr; int rise = 0; IT = 5, HARD = 2, NCG = 30;
+    long long a, b, c, hr = 0, hn = 0, hs = 1; const char *um = nullptr, *ph = nullptr, *co = nullptr; int rise = 0, along = 0; IT = 5, HARD = 2, NCG = 30;
     for (int i = 4; i + 1 < argc; i += 2) {
         const char *k = argv[i], *v = argv[i + 1];
         if (!strcmp(k, "--org") && sscanf(v, "%lld,%lld,%lld", &a, &b, &c) == 3) FO[0] = (double)a, FO[1] = (double)b, FO[2] = (double)c;
         else if (!strcmp(k, "--dim") && sscanf(v, "%lld,%lld,%lld", &a, &b, &c) == 3) FD[0] = a / 2, FD[1] = b / 2, FD[2] = c / 2;
-        else if (!strcmp(k, "--phase")) ph = v; else if (!strcmp(k, "--sense")) FSN = atoi(v); else if (!strcmp(k, "--coarse")) co = v; else if (!strcmp(k, "--rise")) rise = atoi(v); else if (!strcmp(k, "--mask")) { if (!MA) uw_mask(v); } else if (!strcmp(k, "--hold")) HOLD = atoi(v);
+        else if (!strcmp(k, "--phase")) ph = v; else if (!strcmp(k, "--sense")) FSN = atoi(v); else if (!strcmp(k, "--coarse")) co = v; else if (!strcmp(k, "--rise")) rise = atoi(v); else if (!strcmp(k, "--along")) along = atoi(v); else if (!strcmp(k, "--mask")) { if (!MA) uw_mask(v); } else if (!strcmp(k, "--hold")) HOLD = atoi(v);
         else if (!strcmp(k, "--umb")) um = v; else if (!strcmp(k, "--smooth")) LAM = (float)atof(v); else if (!strcmp(k, "--rounds")) IT = atoi(v); else if (!strcmp(k, "--hard")) HARD = atoi(v); else if (!strcmp(k, "--cg")) NCG = atoi(v);
         else if (!strcmp(k, "--hide") && sscanf(v, "%lld,%lld,%lld", &hr, &hn, &hs) >= 2) ; else return fprintf(stderr, "uw fill: what is %s %s\n", k, v), 2;
     }
@@ -1256,7 +1299,7 @@ int cmd_fill(int argc, char **argv)
     for (int64_t z = 0; z < FD[0]; z++) if (fread(FW + z * P, 4, (size_t)P, f) != (size_t)P) return fprintf(stderr, "uw fill: %s is too short\n", argv[2]), 1;
     fclose(f);
 there:
-    if (uw_hand && ph) FP = uw_p; else if (ph && !strstr(ph, ".i8")) { const int64_t o[3] = {(int64_t)FO[0], (int64_t)FO[1], (int64_t)FO[2]}; FP = uw_phase(ph, o, FD); }
+    if (uw_hand && ph) FP = uw_p; else if (ph && !strstr(ph, ".i8")) { const int64_t o[3] = {(int64_t)FO[0], (int64_t)FO[1], (int64_t)FO[2]}; FP = uw_phase(ph, o, FD); if (along) uw_sheet[0] = uw_papyrus(ph, o, uw_sheeto[0], uw_sheetn[0]); }
     else if (ph) { FP = xa((size_t)M); if (!(f = fopen(ph, "rb"))) return fprintf(stderr, "uw fill: no %s\n", ph), 1; for (int64_t z = 0; z < FD[0]; z++) if (fread(FP + z * P, 1, (size_t)P, f) != (size_t)P) return fprintf(stderr, "uw fill: %s is too short\n", ph), 1; fclose(f); }
     if (co && !FCO) { if (!(f = fopen(co, "rb")) || fread(FCH, 8, 8, f) != 8) return fprintf(stderr, "uw fill: no %s\n", co), 1; const size_t m = (size_t)(FCH[5] * FCH[6]); FCO = xa(4 * m * (size_t)FCH[4]); for (int64_t z = 0; z < FCH[4]; z++) if (fread(FCO + (size_t)z * m, 4, m, f) != m) return fprintf(stderr, "uw fill: %s is too short\n", co), 1; fclose(f); }
     /* what is kept back */
@@ -1270,6 +1313,10 @@ there:
     for (int k = 0; k < 3; k++) N[k] = (FD[k] + C - 1) / C;
     NC = N[0] * N[1] * N[2]; const size_t nb = 4 * (size_t)NC; FT_ = xa(nb), FA = xa(nb), FU = xa(nb), X = xa(nb), RH = xa(nb); for (int k = 0; k < 3; k++) FG[k] = xa(nb);
     SZ = xa(8 * (size_t)N[0]), EC = xa(8 * (size_t)N[0]), EN = xa(8 * (size_t)N[0]);
+    if (along) {   /* papyrus between and beside read cells: by its own sheet, before anything is filled */
+        if (HOLD && uw_tw) pf(FD[0], M, fsheet_z, nullptr), FC[6] = 0; uwalong a = {.w = FW, .k = FK, .phase = FP, .sense = (float)FSN, .rounds = along > 1 ? along : 6, .steps = 40, .axis = axis}; for (int k = 0; k < 3; k++) a.n[k] = FD[k], a.o[k] = FO[k]; bool any = false; for (int q = 0; q < 2; q++) { a.pap[q] = uw_sheet[q]; any |= uw_sheet[q] != nullptr; for (int k = 0; k < 3; k++) a.at[q][k] = uw_sheeto[q][k], a.pn[q][k] = uw_sheetn[q][k]; }
+        if (!any) return fprintf(stderr, "uw fill: --along needs a slab's papyrus (--phase DIR)\n"), 1; uw_along(&a); if (HOLD && uw_tw) pf(FD[0], M, fseven_z, nullptr);
+    }
     if (MA) MB = xa((size_t)NC), pf(N[0], NC, mblock_z, nullptr); BR = xa(sizeof *BR * (size_t)(N[0] * N[1])), pf(N[0], NC, brow_z, nullptr); if (HOLD && uw_tw) pf(FD[0], M, fhold_z, nullptr), printf("uw fill: %lld cells of the first %d planes held to the slab before\n", (long long)FC[6], HOLD), FC[6] = 0;
     for (int pass = 0; pass < (ph ? 3 : 1); pass++) {
         if (pass) { FC[0] = FC[3] = 0; pf(FD[0], M, fsnap_z, nullptr); printf("uw fill: v3's phase on %.4f of all cells, open to it and in the scroll, taken on %.4f of those; %.1f s\n", (double)FC[0] / (double)M, (double)FC[3] / (double)(FC[0] + 1), now() - t0); FC[0] = FC[3] = 0; }
@@ -1282,11 +1329,13 @@ there:
     TICK("solved"); pf(FD[0], M, frest_z, nullptr); TICK("what is left over"); fnear(); TICK("where"); for (int s = 0; s < 16; s++) { int col = s & 1; pf(FD[0], M, ffade_z, &col); } TICK("faded"); free(FR); pf(FD[0], M, fsum_z, nullptr); if (!rise) pf(FD[0], M, fback_z, nullptr);
     const double Mi = (double)(M - FC[0]); printf("uw fill: %.4f of the box in the scroll; of those cells %.4f read, %.4f filled, %.5f read otherwise; %.1f s\n", Mi / (double)M, (double)FC[1] / Mi, (double)FC[2] / Mi, (double)FC[3] / Mi, now() - t0); if (!rise) printf("uw fill: falls outwards: %.5f of the read, %.5f of the filled\n", (double)FC[5] / (double)(FC[4] + 1), (double)FC[7] / (double)(FC[6] + 1));
     if (rise) frise(t0, rise);
+    if (along) FQ[3] = 0, pf(FD[0], M, fcore_z, nullptr), printf("uw fill: %lld cells by their sheet within %d of the centre line: not sure, kind 4\n", (long long)FQ[3], CORE);
     if (hn) {
-        int64_t k[4] = {0}, bad = 0, h0 = -1, in = 0, out = 0; const int lim[3] = {6554, 16384, 32768};
+        int64_t k[4] = {0}, ks[4] = {0}, bad = 0, h0 = -1, in = 0, out = 0; const int lim[3] = {6554, 16384, 32768};
         #define ENDB if (h0 >= 0 && 2 * out > in) bad++;
-        BALL(if (h != h0) { ENDB h0 = h, in = out = 0; } if (*t != INT32_MIN) { const int64_t d = llabs((int64_t)*w - *t); k[3]++, in++, out += d > 32768; for (int q = 0; q < 3; q++) k[q] += d < lim[q]; }) ENDB
+        BALL(if (h != h0) { ENDB h0 = h, in = out = 0; } if (*t != INT32_MIN) { const int64_t d = llabs((int64_t)*w - *t); k[3]++, in++, out += d > 32768; const bool sh = (FK[w - FW] & 15) == 7; ks[3] += sh; for (int q = 0; q < 3; q++) k[q] += d < lim[q], ks[q] += sh && d < lim[q]; }) ENDB
         printf("uw fill: kept back, %lld balls %lld voxels across: %lld cells, %.4f foretold within .1 turn, %.4f within .25, %.4f within .5; %lld balls mostly over half a turn off\n", hn, 4 * hr, (long long)k[3], (double)k[0] / (double)k[3], (double)k[1] / (double)k[3], (double)k[2] / (double)k[3], (long long)bad);
+        if (ks[3]) printf("uw fill: of these by their sheet %lld cells, %.4f within .1 turn, %.4f within .25, %.4f within .5\n", (long long)ks[3], (double)ks[0] / (double)ks[3], (double)ks[1] / (double)ks[3], (double)ks[2] / (double)ks[3]);
     }
     if (uw_hand) { uw_k = FK; free(MB), MB = nullptr, free(BR), free(FP), free(FS), free(FT_), free(FA), free(FU), free(X), X = nullptr, free(RH), free(SZ), free(EC), free(EN), free(H), free(hc); for (int k = 0; k < 3; k++) free(FG[k]); printf("uw fill: %.1f s in all\n", now() - t0); return 0; }
     if ((f = fopen(argv[2], "rb"))) {   /* how far that moved what was read */
