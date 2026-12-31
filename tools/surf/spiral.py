@@ -4,6 +4,7 @@ README.txt and files.tsv of the folder come along with the new lines in them. Ne
 import sys, os, json, re, subprocess, urllib.request, time, hashlib, shutil, math
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import numpy as np, zstandard, tifffile
+import core
 B = "https://dl.ash2txt.org/community-uploads/forrest/volcomp/"; H = os.path.dirname(os.path.abspath(__file__)) + "/"; NP = int(os.environ.get("NP", "16"))
 def get(u, f=None, none=False):
     for t in range(9):
@@ -28,7 +29,7 @@ def wrap(a):
     for i, e in ((2, "x"), (1, "y"), (0, "z")):
         v = np.where(m, X[..., i] * S["mul"] - .5, -1).astype("f4"); bb[0].append(float(v[m].min())); bb[1].append(float(v[m].max())); tifffile.imwrite(f"{o}/{e}.tif", v, rowsperstrip=64, **TIF)
     tifffile.imwrite(o + "/grade.tif", g, rowsperstrip=64, **TIF); u = (S["pt"] * 1e-4) ** 2; A = [round(float((g == q).sum()) * u, 2) for q in (3, 2, 1)]; p = X * S["mul"]; cz = np.interp(p[..., 0][m], S["cz"], S["cy"]); cx = np.interp(p[..., 0][m], S["cz"], S["cx"]); D = np.hypot(p[..., 1][m] - cz, p[..., 2][m] - cx)
-    q = np.zeros(m.shape, "f4"); q[m] = S["every"] / (2 * np.pi * np.maximum(D, 10)); hold = float(np.percentile(q.sum(1)[m.any(1)], 98))
+    q = np.full(m.shape, np.nan, "f4"); q[m] = np.arctan2(p[..., 1][m] - cz, p[..., 2][m] - cx) / (2 * np.pi); q = np.diff(q, axis=1); q = np.abs(np.nansum(q - np.round(q), 1)); q = q[m.any(1)]; hold = float(np.percentile(q, 98))   # how far round a row goes in this wrap: at most once, unless pieces lie doubly
     json.dump(dict(format="tifxyz", type="seg", uuid=f"{J['scroll']}-{w}", name=w, scale=[1 / S["every"]] * 2, bbox=[[round(x, 3) for x in y] for y in bb], area_cm2=round(A[0] + A[1], 2), area_bridged_cm2=A[2], wrap=k, wraps=S["turns"], volume=S["volume"], voxel_um=S["um0"], strip=J["name"], strip_rows=[r0, r1], strip_columns=[c0, c1], **({"reserved": "holds the top third of a prize scroll: nobody should train on it"} if "RESERVED" in J["name"] else {})), open(o + "/meta.json", "w"))
     return [w, k, c0, c1, r0, r1, c1 - c0, r1 - r0, *A, round(float(np.median(D)) * S["um0"] / 1000, 2), round(hold, 2)]
 def places(U, W):
@@ -48,14 +49,14 @@ def places(U, W):
 def unroll(U, W, O):
     sc, _, nm = U.split("/"); F = names(U + "/"); d = f"{O}/{U}"; on = os.path.exists(W + "/whole.tifxyz/meta.json"); os.makedirs(d, exist_ok=on)   # (on: broken off while the one file was being written; everything else lies there)
     J = json.loads(get(U + "/strip.json", none=True) or b"{}"); J.update(scroll=sc, name=nm)
-    if on: X = np.load(W + "/u.xyz.npy", mmap_mode="r"); h, w = X.shape[:2]
+    if on or os.path.exists(W + "/u.g.npy"): X = np.load(W + "/u.xyz.npy", mmap_mode="r"); h, w = X.shape[:2]   # (there from a run before)
     else: X, h, w = places(U, W)
     scan = J.get("scan") or "https://dl.ash2txt.org/community-uploads/forrest/volcomp/PHercParis3/volumes/20260427095331-2.400um-0.2m-78keV-masked.zarr/2"; lv = int(scan.rstrip("/").split("/")[-1]); vol = scan.split("/volumes/")[1].split(".zarr")[0]; um0 = float(re.search(r"-([\d.]+)um", vol)[1]); every = 8 * 2 ** lv; S = dict(mul=2 * 2 ** lv, every=every, um0=um0, pt=um0 * every, volume=vol)
     c = get(U + "/centre-line-z-y-x.txt", none=True)
     if c: c = np.array([[float(v) for v in l.split()[:3]] for l in c.decode().splitlines() if re.match(r"\s*[-\d.]", l)]); how = "centre-line-z-y-x.txt"   # (voxels of the grid that was solved: cell x 2 - .5)
     else:   # no centre line came with the strip: the middle of its innermost turns, height by height
         z, g = np.asarray(X[:, -1500:, 0]), np.asarray(X[:, -1500:]); ok = z == z; b = (z[ok] * 2 // 256).astype(int); q = g[ok] * 2 - .5; n = np.bincount(b); y, x = (np.bincount(b, q[:, i]) / np.maximum(n, 1) for i in (1, 2)); k = np.flatnonzero(n > 300); s = lambda v: np.convolve(np.pad(v, 4, "edge"), np.ones(9) / 9, "valid"); c = np.stack([k * 256. + 128, s(y[k]), s(x[k])], 1); how = "the middle of the innermost 1,500 columns, height by height"
-    np.savetxt(W + "/centre.txt", c, "%.1f"); S.update(cz=(c[:, 0] + .5) * 2 ** lv, cy=(c[:, 1] + .5) * 2 ** lv, cx=(c[:, 2] + .5) * 2 ** lv)
+    c, F1 = core.line(W, c); own = F1["own"]; how = "the strip's own" if own else how; np.savetxt(W + "/centre.txt", c, "%.1f"); S.update(cz=(c[:, 0] + .5) * 2 ** lv, cy=(c[:, 1] + .5) * 2 ** lv, cx=(c[:, 2] + .5) * 2 ** lv)
     t = json.loads(subprocess.run([H + "turns", W + "/u.xyz.npy", W + "/centre.txt", "1", W + "/t.raw"], check=True, capture_output=True, text=True).stdout); S["turns"] = t["turns"]; T = np.fromfile(W + "/t.raw", "<i2").reshape(h, w); np.save(W + "/t.npy", T); os.remove(W + "/t.raw")
     lo = np.full(t["turns"] + 1, w); hi = np.zeros(t["turns"] + 1, int)
     for q in range(0, w, 1024):
@@ -65,7 +66,8 @@ def unroll(U, W, O):
     if on: R = [[q[0], *map(int, q[1:8]), *map(float, q[8:])] for q in (l.split("\t") for l in open(d + "/wraps/wraps.tsv").read().splitlines()[1:])]; [os.remove(f"{d}/{f}") for f in os.listdir(d) if ".sfc" in f]
     else:
         with ProcessPoolExecutor(NP) as ex: R = list(ex.map(wrap, A))
-    odd = [r[0] for r in R if r[-1] > 1.9]; open(d + "/wraps/wraps.tsv", "w").write(rows([["wrap", "number", "column0", "column1", "row0", "row1", "columns", "rows", "trusted_cm2", "likely_cm2", "bridged_cm2", "radius_mm", "turns_in_a_row"]] + R))
+    np.savetxt(d + "/wraps/centre-z-y-x.txt", np.column_stack([S["cz"], S["cy"], S["cx"]]), "%.0f")
+    odd = [r[0] for r in R if r[-1] > 1.5]; open(d + "/wraps/wraps.tsv", "w").write(rows([["wrap", "number", "column0", "column1", "row0", "row1", "columns", "rows", "trusted_cm2", "likely_cm2", "bridged_cm2", "radius_mm", "turns_in_a_row"]] + R))
     # the whole
     s = W + "/whole.tifxyz"; os.makedirs(s, exist_ok=on); mul = S["mul"]; g = np.load(W + "/u.g.npy", mmap_mode="r"); no = 0
     def plane(i, e):
@@ -82,10 +84,10 @@ def unroll(U, W, O):
   {sc}-{nm}.sfc
                            the whole surface in one file (surface-compressor, github.com/SuperOptimizer/surface-compressor; "surface-compressor decode FILE.sfc FOLDER" gives a tifxyz): {h:,} rows x {w:,} columns, the outer end at the
                            left as in the strips, a point every {every} voxels of the scan's finest level, places right to {e:g} voxel; with it the grade (3 trusted, 2 most likely, 1 bridged) and the wrap of every point
-  wraps/w001 .. w{t['turns']:03d}      the same surface as a tifxyz a wrap (x.tif y.tif z.tif in voxels of the finest level, -1: nothing; grade.tif; meta.json), w001 at the core. A wrap is once round the centre line, counted from the ray towards +x,
-                           and reaches one point into the next. wraps.tsv: where each lies on the strip, its areas and radius{"." if not odd else ". turns_in_a_row over 1.9: loose pieces there whose turn is a guess (" + ", ".join(odd) + ")."}
+  wraps/w001 .. w{t['turns']:03d}      the same surface as a tifxyz a wrap (x.tif y.tif z.tif in voxels of the finest level, -1: nothing; grade.tif; meta.json), w001 at the core. A wrap is once round the middle of the innermost turns (wraps/centre-z-y-x.txt, voxels
+                           of the finest level{", found from the strip itself" if own else ""}), counted from the ray towards +x, and reaches one point into the next. wraps.tsv: where each lies on the strip, its areas and radius{"." if not odd else ". turns_in_a_row over 1.5: pieces lie doubly there or their turn is a guess (" + ", ".join(odd) + ")."}
 """
-    return d, txt, dict(name=U, rows=h, columns=w, points=N, turns=t["turns"], wraps=len(R), odd=odd, joins=t["doubtful_joins"], pieces=t["pieces"], over_half=t["steps_over_half"], centre=how, sfc_mb=round(n / 1e6, 1), low=low, area=[round(a) for a in A])
+    return d, txt, dict(name=U, rows=h, columns=w, points=N, turns=t["turns"], wraps=len(R), odd=odd, joins=t["doubtful_joins"], pieces=t["pieces"], over_half=t["steps_over_half"], centre=how, core=F1, doubly=round(100 * sum(r[6] * r[7] for r in R if r[-1] > 1.5) / max(1, sum(r[6] * r[7] for r in R)), 2), sfc_mb=round(n / 1e6, 1), low=low, area=[round(a) for a in A])
 def sfc(s, o, err):
     os.makedirs(os.path.dirname(o), exist_ok=True); C = os.environ.get("SFC", H + "surface-compressor"); subprocess.run([C, "encode", s, o, "--error", str(err)], check=True, stdout=subprocess.DEVNULL); r = subprocess.run([os.environ.get("SFCV", C), "verify", o, "--reference", s], check=True, capture_output=True, text=True).stdout; open(os.path.dirname(s) + "/verify.txt", "w").write(r); return err, os.path.getsize(o)
 def sheets(U, W, O):
@@ -111,9 +113,17 @@ def sheets(U, W, O):
                            {h:,} rows x {wide:,} columns, places right to {e:g} voxel; its channel sheet and sheets-in-one.tsv tell which sheet lies where
 """
     return d, txt, dict(name=U, rows=h, columns=wide, points=n, sheets=len(D), sfc_mb=round(z / 1e6, 1))
+def fresh(W, d):
+    shutil.rmtree(d, ignore_errors=True); shutil.rmtree(W + "/whole.tifxyz", ignore_errors=True); os.path.exists(W + "/u.g.npy") or (shutil.rmtree(W, ignore_errors=True), os.makedirs(W))
+def without(L, sc, nm):
+    """the README's lines less what an earlier run of this program put in"""
+    k = next((i for i, l in enumerate(L) if l.strip().removeprefix("- ").startswith(f"{sc}-{nm}.sfc")), None)
+    if k is None: return L
+    if L[k].startswith("- "): return L[:k] + L[k + 1:]
+    e = next(i for i in range(k, k + 8) if "wraps.tsv: where each lies" in L[i] or "tell which sheet lies where" in L[i]); return L[:k] + L[e + 1:]
 def main(U, W, O):
-    t0 = time.time(); U = U.strip("/"); W = f"{W}/{U.replace('/', '_')}"; os.path.exists(W + "/whole.tifxyz/meta.json") and os.path.exists(f"{O}/{U}/wraps/wraps.tsv") or (shutil.rmtree(W, ignore_errors=True), shutil.rmtree(f"{O}/{U}", ignore_errors=True), os.makedirs(W)); d, txt, R = (sheets if "/max-sheets" in U else unroll)(U, W, O)
-    F = names(U + "/"); r = next(f for f in ("README.txt", "README.md") if f in F); a = get(f"{U}/{r}").decode(); L = a.split("\n"); i = next((k for k, l in enumerate(L) if re.match(r"#*\s*(FILES|Files)\b", l)), None); new = txt.strip("\n").split("\n")
+    t0 = time.time(); U = U.strip("/"); W = f"{W}/{U.replace('/', '_')}"; os.path.exists(W + "/whole.tifxyz/meta.json") and os.path.exists(f"{O}/{U}/wraps/wraps.tsv") or fresh(W, f"{O}/{U}"); d, txt, R = (sheets if "/max-sheets" in U else unroll)(U, W, O)
+    F = names(U + "/"); r = next(f for f in ("README.txt", "README.md") if f in F); a = get(f"{U}/{r}").decode(); L = without(a.split("\n"), U.split("/")[0], U.split("/")[2]); i = next((k for k, l in enumerate(L) if re.match(r"#*\s*(FILES|Files)\b", l)), None); new = txt.strip("\n").split("\n")
     if r.endswith(".md"): new = ["- " + " ".join(x.strip() for x in "\n".join(new).split("\n"))]
     L = L[:i + 1] + new + L[i + 1:] if i is not None else L + ["", "FILES ADDED ON 31 DECEMBER 2026"] + new
     open(f"{d}/{r}", "w", encoding="utf-8", newline="\n").write("\n".join(L)); f = get(U + "/files.tsv", none=True); sha = lambda p: hashlib.file_digest(open(p, "rb"), "sha256").hexdigest(); N = sorted(os.path.relpath(os.path.join(p, x), d).replace("\\", "/") for p, _, q in os.walk(d) for x in q if x != "files.tsv")
@@ -122,6 +132,6 @@ def main(U, W, O):
         with ThreadPoolExecutor(NP) as ex: s = dict(zip(N, ex.map(lambda x: sha(f"{d}/{x}"), N)))
         n = len(hd); R["files_head"] = hd; size = next(i for i, c in enumerate(q[-1]) if c.isdigit()); hx = next(i for i, c in enumerate(q[-1]) if re.fullmatch(r"[0-9a-f]{64}", c)); nam = next(i for i in range(n) if i not in (size, hx))
         for x in N: l = [""] * n; l[nam] = x; l[size] = str(os.path.getsize(f"{d}/{x}")); l[hx] = s[x]; new[x] = l
-        body = [l for l in (q if q[0][size].isdigit() else q[1:]) if l[nam] not in new] + list(new.values()); open(d + "/files.tsv", "w").write(rows(([] if q[0][size].isdigit() else [hd]) + body))
+        body = [l for l in (q if q[0][size].isdigit() else q[1:]) if l[nam] not in new and not l[nam].startswith("wraps/")] + list(new.values()); open(d + "/files.tsv", "w").write(rows(([] if q[0][size].isdigit() else [hd]) + body))
     R.update(readme=r, has_files=bool(f), files=len(N), mb=round(sum(os.path.getsize(f"{d}/{x}") for x in N) / 1e6), seconds=round(time.time() - t0)); shutil.copy(W + "/verify.txt", f"{O}/{U.replace('/', '_')}.verify.txt"); shutil.rmtree(W); open(f"{O}/{U.replace('/', '_')}.json", "w").write(json.dumps(R)); print("DONE", json.dumps(R), flush=True)
 if __name__ == "__main__": main(*sys.argv[1:4])

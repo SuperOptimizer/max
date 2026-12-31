@@ -1,8 +1,8 @@
 /* turns: how often a laid strip has gone round the scroll at each of its points.   turns XYZ.npy CENTRE.txt UM OUT.i16 [--cut DEG (0)]
    XYZ.npy: readmap.py's places, float32 (rows, columns, 3), z y x in cells of 2 voxels (voxel = 2 cell - .5), nan where nothing lies, columns as asked for. CENTRE: lines "z y x" in voxels. UM: a voxel.
    OUT.i16: rows x columns of int16: the number of the turn, 1 the innermost; 0 where nothing lies. A turn is once round the centre line from the ray at DEG (0: +x, towards +y) to itself.
-   The angle is carried from point to point over the strip (4 neighbours, steps under half a turn), so the strip's own order counts and a jump of the count between two pieces does not break it. Pieces that nothing joins are set by all their
-   neighbours over the gaps, along rows by the angle that the gap would take at that distance from the centre, along columns by the same angle. Prints: turns, points, pieces, how many joins were guesses and how many neighbours differ by more than half a turn (they should not). */
+   The angle is carried from point to point (steps under half a turn) along each unbroken stretch of a row, so the strip's own order counts and a jump of the count between two pieces does not break it. The stretches are set by all their
+   neighbours, along rows over the gaps by the angle that the gap would take at that distance from the centre, along columns by the same angle. Prints: turns, points, pieces, how many joins were guesses and how many neighbours differ by more than half a turn (they should not). */
 #include <fcntl.h>
 #include <math.h>
 #include <stdint.h>
@@ -23,15 +23,17 @@ int main(int argc, char **argv)
     const int hl = (uint8_t)h[6] == 1 ? 10 + ((uint8_t)h[8] | (uint8_t)h[9] << 8) : 12 + (int)*(const uint32_t *)(h + 8); char hd[1024] = {0}; memcpy(hd, h + 10, (size_t)(hl - 10 < 1000 ? hl - 10 : 1000)); const char *s = strstr(hd, "'shape'"); long long a, b, c;
     if (!strstr(hd, "<f4") || !s || sscanf(strchr(s, '('), "(%lld, %lld, %lld)", &a, &b, &c) != 3 || c != 3 || hl + a * b * 12 != sz) die("not (rows, columns, 3) of float32:", hd);
     const int64_t R = a, C = b, N = R * C; const float *X = (const float *)(h + hl); static double cz[1 << 16], cy[1 << 16], cx[1 << 16]; int nc = 0; FILE *g = fopen(argv[2], "r"); if (!g) die("cannot open", argv[2]); char line[512]; while (nc < 1 << 16 && fgets(line, sizeof line, g)) if (sscanf(line, "%lf %lf %lf", cz + nc, cy + nc, cx + nc) == 3) nc++; fclose(g); if (nc < 1) die("no centre line in", argv[2]);
-    float *T = malloc((size_t)N * 4), *D = malloc((size_t)N * 4); int32_t *L = calloc((size_t)N, 4); int64_t *Q = malloc((size_t)N * 8); if (!T || !D || !L || !Q) die("no memory", "");
+    float *T = malloc((size_t)N * 4), *D = malloc((size_t)N * 4); int32_t *L = calloc((size_t)N, 4); if (!T || !D || !L) die("no memory", "");
 #pragma omp parallel for schedule(dynamic, 16)
     for (int64_t r = 0; r < R; r++) { int k = 0; for (int64_t i = r * C; i < (r + 1) * C; i++) {
         const float *p = X + 3 * i; if (!(p[0] == p[0])) { T[i] = NAN; continue; } const double z = 2 * p[0] - .5; while (k + 2 < nc && cz[k + 1] < z) k++; while (k > 0 && cz[k] > z) k--; double w = nc > 1 ? (z - cz[k]) / (cz[k + 1] - cz[k]) : 0; w = w < 0 ? 0 : w > 1 ? 1 : w; const int m = nc > 1 ? k + 1 : k;
         const double y = 2 * p[1] - .5 - (cy[k] + w * (cy[m] - cy[k])), x = 2 * p[2] - .5 - (cx[k] + w * (cx[m] - cx[k])); double t = atan2(y, x) / (2 * M_PI) - cut; T[i] = (float)(t - floor(t)); D[i] = (float)sqrt(x * x + y * y);
     } }
-    /* pieces, each with its own running angle */
-    int32_t nl = 0; int64_t *S = nullptr, *B = nullptr; const int64_t off[4] = {1, -1, C, -C};
-    for (int64_t i0 = 0; i0 < N; i0++) if (T[i0] == T[i0] && !L[i0]) { if (!(nl & (nl + 1))) S = realloc(S, sizeof *S * (size_t)(2 * nl + 4)), B = realloc(B, sizeof *B * (size_t)(2 * nl + 4)); L[i0] = ++nl; int64_t q0 = 0, q1 = 0; Q[q1++] = i0; while (q0 < q1) { const int64_t i = Q[q0++], x = i % C; for (int e = 0; e < 4; e++) { if ((e == 0 && x == C - 1) || (e == 1 && !x)) continue; const int64_t j = i + off[e]; if (j < 0 || j >= N || L[j] || !(T[j] == T[j])) continue; T[j] += roundf(T[i] - T[j]); L[j] = L[i]; Q[q1++] = j; } } S[nl - 1] = q1, B[nl - 1] = i0; }
+    /* pieces: the unbroken stretches of a row, each with its own running angle. (Never over the whole surface at once: where the centre line goes through the sheet the count depends on the way taken, and the jump that must lie somewhere
+       would run across the rows; so it lies between two rows) */
+    int32_t nl = 0; int64_t *S = nullptr;
+    for (int64_t r = 0; r < R; r++) for (int64_t x = 0; x < C;) { int64_t i = r * C + x; if (!(T[i] == T[i])) { x++; continue; } if (!(nl & (nl + 1))) { S = realloc(S, sizeof *S * (size_t)(2 * nl + 4)); if (!S) die("no memory", ""); } L[i] = ++nl; int64_t n = 1;
+        for (x++; x < C && T[i + 1] == T[i + 1]; x++, i++, n++) { float d = T[i + 1] - T[i]; d -= roundf(d); T[i + 1] = T[i] + d; L[i + 1] = nl; } S[nl - 1] = n; }
     int64_t pts = 0; int32_t big = 0; for (int32_t l = 0; l < nl; l++) { pts += S[l]; if (S[l] > S[big]) big = l; }
     /* which way it grows: the turn number rises away from the centre */
     double sn = 0, st = 0, sd = 0, stt = 0, std_ = 0; for (int64_t i = 0; i < N; i += 7) if (L[i] == big + 1) sn++, st += T[i], sd += D[i], stt += (double)T[i] * T[i], std_ += (double)T[i] * D[i]; const double slope = (sn * std_ - st * sd) / fmax(1e-9, sn * stt - st * st); const float sg = slope < 0 ? -1 : 1;
@@ -42,7 +44,7 @@ int main(int argc, char **argv)
     int32_t *O = calloc((size_t)nl, 4); int64_t guess = 0; double hs[256] = {0}; for (int64_t i = 0; i + 1 < N; i += 13) if (L[i] && L[i] == L[i + 1] && (i + 1) % C) { const float *q = X + 3 * i; const double d = 2 * sqrt((q[3] - q[0]) * (double)(q[3] - q[0]) + (q[4] - q[1]) * (double)(q[4] - q[1]) + (q[5] - q[2]) * (double)(q[5] - q[2])); hs[d < 63.9 ? (int)(d * 4) : 255]++; }
     double ht = 0, hc = 0, step = 8; for (int i = 0; i < 256; i++) ht += hs[i]; for (int i = 0; i < 256; i++) if ((hc += hs[i]) >= ht / 2) { step = (i + .5) / 4; break; }
     vote *V = nullptr; int64_t vc = 0, nv = 0;
-    for (int e = 0; e < 2; e++) for (int64_t u = 0; u < (e ? C : R); u++) { int64_t k = -1; for (int64_t v = 0; v < (e ? R : C); v++) { const int64_t i = e ? v * C + u : u * C + v; if (!L[i]) continue; if (k >= 0 && L[k] != L[i]) {
+    for (int e = 0; e < 2; e++) for (int64_t u = 0; u < (e ? C : R); u++) { int64_t k = -1; for (int64_t v = 0; v < (e ? R : C); v++) { const int64_t i = e ? v * C + u : u * C + v; if (!L[i]) continue; if (k >= 0 && L[k] != L[i] && (!e || !(u & 7) || S[L[i] - 1] < 64 || S[L[k] - 1] < 64)) {
         const int64_t gap = e ? (i - k) / C : i - k; const double d = fmax(30, .5 * (D[k] + D[i])), want = T[k] + (e ? 0 : w * step * (double)gap / (2 * M_PI * d)), t = want - T[i]; const int32_t m = (int32_t)lround(t); const double c = fabs(t - m); const int f = L[k] < L[i];
         if (nv == vc) { V = realloc(V, sizeof *V * (size_t)(vc = vc ? 2 * vc : 1 << 16)); if (!V) die("no memory", ""); } V[nv++] = (vote){f ? L[k] - 1 : L[i] - 1, f ? L[i] - 1 : L[k] - 1, f ? m : -m, (float)((1 - 1.6 * c) / (3 + (double)gap))}; } k = i; } }
     qsort(V, (size_t)nv, sizeof *V, byk); int64_t n = 0; for (int64_t i = 0; i < nv;) { int64_t j = i; double sum = 0; for (; j < nv && V[j].a == V[i].a && V[j].b == V[i].b && V[j].k == V[i].k; j++) sum += V[j].w; V[n] = V[i], V[n++].w = (float)sum, i = j; }
