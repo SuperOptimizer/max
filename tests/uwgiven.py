@@ -1,6 +1,6 @@
 """uwgiven.py UW DIR [SENSE -1]: patches known to be good (uw given) in the solve of a made scroll whose turn numbers are known, with holes, wrong ties and one ring where every tie of the strip counts a turn too many over a gap in the strip, so that without the patches all that lies outside it gets a wrong number.
-Patches with an absolute number, with numbers relative to one another, with none, over more than a turn, off the sheet, and where there is no strip: every one must come out where it was given and with its number, through uw given, pair, quick, loop, dense and cut; patches that contradict each other must stop the run."""
-import os, subprocess, sys
+Patches with an absolute number, with numbers relative to one another, with none, over more than a turn, off the sheet, and where there is no strip: every one must come out where it was given and with its number, through uw given, pair, quick, loop, dense and cut; patches that contradict each other must stop the run, or, with --aside, be set aside (one that leads from sheet to sheet) or lose the places where they touch another; those lie in zip files and on another grid."""
+import os, subprocess, sys, zipfile
 import numpy as np
 U, D = os.path.abspath(sys.argv[1]), sys.argv[2]; os.makedirs(D, exist_ok=True); SN = int(sys.argv[3]) if len(sys.argv) > 3 else -1; rng = np.random.default_rng(3); ok = True
 NZ, NY, NX = 744, 896, 896; CY, CX, R0, SP, TURNS = 452., 446., 60., 13., 22; P2 = 2 * np.pi; ZERO = 7   # (ZERO: what the numbers given as absolute are ahead of the model's)
@@ -37,8 +37,10 @@ def tif(p, a):
     a = np.ascontiguousarray(a, "<f4"); h, w = a.shape; b = a.tobytes(); e = [(256, 4, w), (257, 4, h), (258, 3, 32), (259, 3, 1), (262, 3, 1), (273, 4, 8), (277, 3, 1), (278, 4, h), (279, 4, len(b)), (339, 3, 3)]
     with open(p, "wb") as f: f.write(b"II*\0" + np.uint32(8 + len(b)).tobytes() + b + np.uint16(len(e)).tobytes() + b"".join(np.array([t, y], "<u2").tobytes() + np.array([1, v], "<u4").tobytes() for t, y, v in e) + b"\0\0\0\0")
 def rtif(p, t): b = open(p, "rb").read(); w, h = np.frombuffer(b, "<u4", 2, int.from_bytes(b[4:8], "little") + 2 + 8)[0], None; d = {int(np.frombuffer(b, "<u2", 1, o)[0]): int(np.frombuffer(b, "<u4", 1, o + 8)[0]) for o in [int.from_bytes(b[4:8], "little") + 2 + 12 * i for i in range(int(np.frombuffer(b, "<u2", 1, int.from_bytes(b[4:8], "little"))[0]))]}; return np.frombuffer(b, t, d[256] * d[257], d[273]).reshape(d[257], d[256])
-def patch(d, name, S0, S1, z0, z1, off=0., step=5., tilt=0., back=False, gap=None):
+def patch(d, name, S0, S1, z0, z1, off=0., step=5., tilt=0., back=False, gap=None, bump=None, put=None):
     n = max(3, int(P2 * (R0 + SP * (S0 + S1) / 2) * (S1 - S0) / step)); q = np.linspace(S0, S1, n); zz = np.arange(z0, z1, step); a, b = np.meshgrid(q, zz); X = at(a, b, off + tilt * (a - S0) / (S1 - S0)); T = turn(a, at(a, b)); X, T = (X[:, ::-1], T[:, ::-1]) if back else (X, T);   # (back: the grid runs the other way round the scroll)
+    if bump: X = at(a, b, off + tilt * (a - S0) / (S1 - S0) + bump[2] * np.exp(-((a - bump[0]) / .012) ** 2 - ((b - bump[1]) / 14) ** 2))   # (pressed on the sheet beside it)
+    if put is not None: X = X @ put[:, :3].T + put[:, 3]   # (on another grid)
     os.makedirs(f"{d}/{name}", exist_ok=True)
     if gap: X[:, (q > gap[0]) & (q < gap[1])] = -1   # (in two pieces)
     for i, c in enumerate("zyx"): tif(f"{d}/{name}/{c}.tif", X[..., i])
@@ -70,6 +72,16 @@ for l in open(D + "/turns/given.tsv").read().strip().split("\n")[1:]:
 ALL = open(D + "/all.txt", "w"); [ALL.write(f"{k} abs {v[1][0, 0] + ZERO}\n") for k, v in M.items() if k != "split"]; ALL.close(); E1 = D + "/q"; uw("given", "-", G1, D + "/all.txt", E1, *B); uw("pair", E1, "-", D + "/qg", *O, *B); uw("quick", D + "/qg.g", D + "/qg.n", "--given", E1)
 uw("loop", E1, D + "/qg.n", D + "/qg.g", D + "/ql", *O, *B, "--rounds", "2"); uw("slab", E1, D + "/ql.n", D + "/qv.wv", *O, *B, "--coarse", D + "/ql.f32", "--rise", "10", "--last", "1"); uw("cut", D + "/qv.wv", D + "/umb.txt", D + "/qturns", "--sense", str(SN), "--given", E1, D + "/ql.n")
 c = [l.split("\t") for l in open(D + "/qturns/given.tsv").read().strip().split("\n")[1:]]; top = max(float(l[10]) for l in c); good = all(l[0] == "split" or int(l[3]) == M[l[0]][1][0, 0] + ZERO for l in c) and top < .15; ok &= good; print(f"patches alone: {len(c)} parts, {top} voxels off in the volume at the most{'' if good else '   WRONG'}")
+# many patches as a program makes them, in zip files, on another grid (stretched along z, shifted): what contradicts goes aside, and the run goes on
+G2 = D + "/many"; os.makedirs(G2, exist_ok=True); [os.remove(f"{G2}/{f}") for f in os.listdir(G2) if f.endswith(".zip")]; A = np.array([[1.004, 2e-4, 0, -30], [0, 1, 1e-4, .4], [0, 0, .999, 1.5]]); V = np.linalg.inv(A[:, :3]); put = np.c_[V, -V @ A[:, 3]]; np.savetxt(D + "/map.txt", A)
+B2 = D + "/loose"; Q = {k: patch(B2, k, *a, put=put, **b) for k, a, b in (("near", (7.9, 8.6, 480, 660), {}), ("ramp", (8.05, 8.45, 500, 620), dict(tilt=13.)), ("beside", (8.9, 9.6, 480, 660), {}), ("under", (13.9, 14.5, 100, 400), {}), ("press", (14.95, 15.4, 120, 380), dict(bump=(15.2, 250, -12.5))), ("alone", (18.2, 18.6, 80, 300), {}))}
+for i, (f, k) in enumerate((("a.zip", ("near", "ramp", "press")), ("b.zip", ("beside", "under", "alone")))):
+    with zipfile.ZipFile(f"{G2}/{f}", "w", zipfile.ZIP_DEFLATED if i else zipfile.ZIP_STORED) as o: [o.write(f"{B2}/{n}/{c}", f"some/{n}/{c}") for n in k for c in ("x.tif", "y.tif", "z.tif", "meta.json")]
+t = uw("given", D + "/s", G2, "-", D + "/m", *B, "--map", D + "/map.txt", "--aside", "1"); print(t.strip()[-700:]); W = {l.split("\t")[0]: l.rstrip("\n").split("\t") for l in open(D + "/m.aside").read().strip().split("\n")[1:]}
+uw("pair", D + "/m", "-", D + "/mg", *O, *B); uw("quick", D + "/mg.g", D + "/mg.n", "--given", D + "/m"); q = np.fromfile(D + "/mg.n", "i4"); T = {l[1]: l for l in (l.split("\t") for l in open(D + "/m.given").read().strip().split("\n")[1:])}; a3 = check("many patches", q[:nc]); i = NS < RING; base = int(np.median((q[:nc][N["comp"]] + N["m"] - I[have])[i])); out_ = int(np.median((q[:nc][N["comp"]] + N["m"] - I[have])[~i]))
+g = set(W) == {"ramp", "press"} and W["ramp"][4] == "1.0000" and 0 < float(W["press"][4]) < .05 and set(T) == {"near", "beside", "under", "press", "alone"}
+for k, l in T.items(): x = np.array([float(v) for v in l[9:12]]); r = np.hypot(x[1] - CY, x[2] - CX); w = Q[k][1]; have_ = q[int(l[7])]; s_ = np.linspace(0, TURNS, 200001); s_ = s_[np.linalg.norm(at(s_, x[0]) - x, axis=-1).argmin()]; e = have_ - turn(s_, x[None])[0] - (base if s_ < RING else out_); g &= e == 0; print(f"{k:6} number {have_}, {e} turns off")
+ok &= bool(g) and a3[0] < .02; print("many patches:", "the ramp is set aside, the pressed one stands without its bump, all others stand" if g else f"WRONG: {W}")
 # contradictions, each by itself
 def bad(name, table, want, **k): global ok; t = uw("given", D + "/s", f"{D}/{name}", table, D + "/bad", *B, fail=True); hit = "CONTRADICTION" in t and want in t; ok &= hit; print(f"{name}: {'stopped' if hit else 'NOT SEEN'}: " + ([l for l in t.split(chr(10)) if 'CONTRADICTION' in l] + [t[-300:]])[0])
 def table(name, t): p = f"{D}/{name}.txt"; open(p, "w").write(t); return p
