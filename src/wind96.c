@@ -4,7 +4,9 @@
      wind96 train LIST OUT --net W0,..W5/D0,..D5/U0,..U4 [--p 512] [--steps 20000] [--lr 1e-3] [--warmup 300] [--seed 1] [--workers 6] [--save 1000] [--every 500 (a score on the val places)] [--valn 12] [--from CKPT] [--ema .999]
                    [--scale .15] [--grey .2] [--fillw 0: the weight of cells whose turn is unsure: by v3's phase, or filled] [--minutes 0] [--loss FAR,D2,D6,D16,D48,STEP (.1,1,.5,.25,.1,1)] [--phase 1] [--opt adamw|muon [--alr 3e-4]] [--solve 0] [--fixed N: the same N crops over and over: can it learn them at all]
      wind96 dry LIST OUT N [the same] [--places 1: the val places]        no net: the first N crops, their figures, and OUT/crop-K.{u8,f32,w8}
+     wind96 grey SCAN                        the grey between air and papyrus, for LIST
      wind96 time --net .. --p 1024           memory and ms a step on made numbers
+     --rim R: the val places' middles stay R voxels inside the boxes kept back (P / 2), --inner N: a score on the middle N^3 of them too: so nets of two crop sizes are judged on the same ground (both with the larger one's R and the smaller one's N)
      LIST: a line a scroll: NAME SCAN VOLUME LINE SENSE PAPYRUS WEIGHT [HOLD]: the scan's level as a zarr, the volume without .d, the centre line (z y x in voxels), +1 or -1, the grey from which a voxel is papyrus, its share of the crops, a file
            of boxes z0 y0 x0 z1 y1 x1 in voxels: no crop for training touches one; the val crops lie in them
 
@@ -36,7 +38,7 @@ typedef struct { int32_t c[3]; int64_t n; } spot;   /* a chunk of 128 voxels: it
 typedef struct { char name[64]; nt_arr *ct; int64_t dim[3]; layer *L; int nl; double (*ln)[3]; int nln, sense, thr; double w; int64_t hold[64][6]; int nh; spot *s; int64_t ns; } scroll;
 static scroll V[MAXV]; static int NV;
 static double WS; static int FIXED;
-static int64_t P = 512; static double SCALE = .15, GREY = .2, FILLW = 0; static uint64_t SEED = 1;
+static int64_t P = 512, RIM, INNER; static double SCALE = .15, GREY = .2, FILLW = 0; static uint64_t SEED = 1;
 static FILE *rb(const char *p) { FILE *f = fopen(p, "rb"); if (!f) die("cannot read", p); return f; }
 static void centre(const scroll *v, double z, double *cy, double *cx)
 {
@@ -167,6 +169,8 @@ static void labels(const scroll *v, const int64_t lo[3], const int64_t n[3], int
         if (f) fclose(f);
     }
 }
+/* has the scroll a box kept back that a val crop fits into (small ones are only never trained on) */
+static int tested(const scroll *v) { for (int i = 0; i < v->nh; i++) { const int64_t *h = v->hold[i]; if (h[3] - h[0] >= P + 2 && h[4] - h[1] >= P + 2 && h[5] - h[2] >= P + 2) return 1; } return 0; }
 static int touches(const scroll *v, const int64_t b[6], int inside)   /* does the box touch a held one (inside: lie in one) */
 {
     for (int i = 0; i < v->nh; i++) {
@@ -185,7 +189,7 @@ static void crop_make(uint64_t i, int val, crop *c)
         double u = ru(&r) * WS; int s = 0;
         while (s < NV - 1 && (u -= V[s].w) >= 0) s++;
         const scroll *v = &V[s];
-        if (val && !v->nh) continue;
+        if (val && !tested(v)) continue;
         double sc[3], ctr[3]; const double one = 1 + SCALE, all = val ? 1 : pow(one, 2 * ru(&r) - 1);   /* source voxels a voxel of the crop */
         for (int k = 0; k < 3; k++) sc[k] = val || SCALE <= 0 ? 1 : all * pow(1 + SCALE / 3, 2 * ru(&r) - 1);
         const int fl = val ? 0 : (int)(rn(&r) & 15);   /* mirrors of z, y, x; 8: y and x swapped */
@@ -194,7 +198,7 @@ static void crop_make(uint64_t i, int val, crop *c)
         while (a < b) { const int64_t m = (a + b) / 2; if ((double)v->s[m].n > pick) b = m; else a = m + 1; }
         for (int k = 0; k < 3; k++) ctr[k] = v->s[a].c[k] + 128 * ru(&r);
         int64_t lo[3], n[3], box[6]; double o[3];
-        if (val) for (int k = 0; k < 3; k++) for (int h = 0; h < v->nh; h++) if (ctr[k] >= (double)v->hold[h][k] && ctr[k] < (double)v->hold[h][3 + k]) ctr[k] = fmin(fmax(ctr[k], (double)(v->hold[h][k] + P / 2)), (double)(v->hold[h][3 + k] - P / 2));   /* (brought in from the box's rim) */
+        if (val) for (int k = 0; k < 3; k++) for (int h = 0; h < v->nh; h++) if (ctr[k] >= (double)v->hold[h][k] && ctr[k] < (double)v->hold[h][3 + k]) ctr[k] = fmin(fmax(ctr[k], (double)(v->hold[h][k] + (RIM ? RIM : P / 2))), (double)(v->hold[h][3 + k] - (RIM ? RIM : P / 2)));   /* (brought in from the box's rim) */
         for (int k = 0; k < 3; k++) o[k] = floor(ctr[k] - .5 * sc[k] * (double)P), lo[k] = (int64_t)o[k], n[k] = (int64_t)ceil(sc[k] * (double)(P - 1)) + 2, box[k] = lo[k], box[3 + k] = lo[k] + n[k];
         if (touches(v, box, val) != val) continue;
         const size_t N = (size_t)(n[0] * n[1] * n[2]);
@@ -398,17 +402,17 @@ static nt feed(const crop *c, nt ax[3][2])
 /* the answer against the labels: of pairs of asked cells d cells apart along an axis, the share over half a turn off (and over a quarter), d of 4 (.15 mm), 16 (.6), 64 (2.4 mm); then of cells the share over half a turn from the crop's middle value; then how much of the turns asked for it keeps */
 typedef struct { double n[3], q[3], h[3], cn, ch, xx, xy; } tally;
 static int fcmp(const void *a, const void *b) { const float x = *(const float *)a, y = *(const float *)b; return (x > y) - (x < y); }
-static void judge(const crop *c, const float *U, tally *t)
+static void judge(const crop *c, const float *U, int64_t in, tally *t)   /* in: the middle in^3 cells alone */
 {
-    static const int D[3] = {4, 16, 64}; const int64_t Q = P / 4; float *r = xm(4 * (size_t)(c->in + 1)); int64_t n = 0;
-    for (int64_t i = 0; i < Q * Q * Q; i++) if (c->w[i] == 100 && n <= c->in) r[n++] = U[i] - c->f[i];
+    static const int D[3] = {4, 16, 64}; const int64_t Q = P / 4, A = (Q - in) / 2, B = A + in; float *r = xm(4 * (size_t)(c->in + 1)); int64_t n = 0;
+    for (int64_t z = A; z < B; z++) for (int64_t y = A; y < B; y++) for (int64_t x = A; x < B; x++) { const int64_t i = (z * Q + y) * Q + x; if (c->w[i] == 100 && n <= c->in) r[n++] = U[i] - c->f[i]; }
     if (!n) { free(r); return; }
     qsort(r, (size_t)n, 4, fcmp); const float m = r[n / 2]; free(r);
     const int64_t st[3] = {Q * Q, Q, 1};
-    for (int64_t z = 0; z < Q; z++) for (int64_t y = 0; y < Q; y++) for (int64_t x = 0; x < Q; x++) {
+    for (int64_t z = A; z < B; z++) for (int64_t y = A; y < B; y++) for (int64_t x = A; x < B; x++) {
         const int64_t i = (z * Q + y) * Q + x, p[3] = {z, y, x}; if (c->w[i] != 100) continue;
         t->cn++, t->ch += fabsf(U[i] - c->f[i] - m) > .5f;
-        for (int k = 0; k < 3; k++) for (int d = 0; d < 3; d++) if (p[k] + D[d] < Q) { const int64_t j = i + D[d] * st[k]; if (c->w[j] != 100) continue; const float a = U[j] - U[i], b = c->f[j] - c->f[i], e = fabsf(a - b); t->n[d]++, t->q[d] += e > .25f, t->h[d] += e > .5f; if (d == 1) t->xx += (double)b * b, t->xy += (double)a * b; }
+        for (int k = 0; k < 3; k++) for (int d = 0; d < 3; d++) if (p[k] + D[d] < B) { const int64_t j = i + D[d] * st[k]; if (c->w[j] != 100) continue; const float a = U[j] - U[i], b = c->f[j] - c->f[i], e = fabsf(a - b); t->n[d]++, t->q[d] += e > .25f, t->h[d] += e > .5f; if (d == 1) t->xx += (double)b * b, t->xy += (double)a * b; }
     }
 }
 static void say(FILE *f, const tally *t)
@@ -417,14 +421,37 @@ static void say(FILE *f, const tally *t)
     fprintf(f, "\t%.2f\t%.3f", 100 * t->ch / fmax(t->cn, 1), t->xy / fmax(t->xx, 1e-9));
 }
 
+/* the grey between air and papyrus: the cut that parts the greys of 400 blocks of 64^3 strewn over the scan best (Otsu; voxels of 0 are masked and left out) */
+static int grey(const char *path)
+{
+    nt_arr *a = nt_arr_open(path);
+    if (!a) die(nt_data_error(), path);
+    int64_t d[3], h[256] = {0}; nt_arr_shape(a, d);
+    uint8_t *b = xm(S * S * S); uint64_t r = 7;
+    for (int got = 0, t = 0; got < 400 && t < 4000; t++) {
+        int64_t o[3], n = 0;
+        for (int i = 0; i < 3; i++) o[i] = d[i] > S ? (int64_t)(ru(&r) * (double)(d[i] - S)) : 0;
+        if (nt_arr_read(a, (int64_t[]){o[0], o[1], o[2], S, S, S}, NT_D_U8, b)) die(nt_data_error(), path);
+        for (int i = 0; i < S * S * S; i++) n += b[i] > 0;
+        if (n * 10 < S * S * S * 9) continue;
+        for (int i = 0; i < S * S * S; i++) h[b[i]]++;
+        got++;
+    }
+    double n = 0, m = 0, c = 0, q = 0, best = -1; int at = 0;
+    for (int i = 1; i < 256; i++) n += (double)h[i], m += (double)h[i] * i;
+    for (int i = 1; i < 255; i++) { c += (double)h[i], q += (double)h[i] * i; if (c > 0 && c < n) { const double e = q / c - (m - q) / (n - c), v = c * (n - c) * e * e; if (v > best) best = v, at = i + 1; } }
+    return printf("%d\n", at), 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3) return fprintf(stderr, "usage: the head of src/wind96.c\n"), 2;
+    if (!strcmp(argv[1], "grey")) return grey(argv[2]);
     const int dry = !strcmp(argv[1], "dry"), tm = !strcmp(argv[1], "time"); int a0 = tm ? 2 : dry ? 5 : 4;
     const char *net = "8,24,40,64,80,96/1,1,2,2,2,2/0,1,1,1,1", *from = nullptr; int64_t steps = 20000, warm = 300, save = 1000, every = 500, valn = 12, workers = 6; double lr = 1e-3, ema = .999, minutes = 0; int places = 0, muon = 0; double alr = 3e-4;
     for (int i = a0; i + 1 < argc; i += 2) {
         const char *k = argv[i], *v = argv[i + 1];
-        if (!strcmp(k, "--net")) net = v; else if (!strcmp(k, "--p")) P = atoll(v); else if (!strcmp(k, "--steps")) steps = atoll(v); else if (!strcmp(k, "--lr")) lr = atof(v); else if (!strcmp(k, "--warmup")) warm = atoll(v);
+        if (!strcmp(k, "--net")) net = v; else if (!strcmp(k, "--p")) P = atoll(v); else if (!strcmp(k, "--rim")) RIM = atoll(v); else if (!strcmp(k, "--inner")) INNER = atoll(v); else if (!strcmp(k, "--steps")) steps = atoll(v); else if (!strcmp(k, "--lr")) lr = atof(v); else if (!strcmp(k, "--warmup")) warm = atoll(v);
         else if (!strcmp(k, "--seed")) SEED = (uint64_t)atoll(v); else if (!strcmp(k, "--workers")) workers = atoll(v); else if (!strcmp(k, "--save")) save = atoll(v); else if (!strcmp(k, "--every")) every = atoll(v); else if (!strcmp(k, "--valn")) valn = atoll(v);
         else if (!strcmp(k, "--from")) from = v; else if (!strcmp(k, "--ema")) ema = atof(v); else if (!strcmp(k, "--scale")) SCALE = atof(v); else if (!strcmp(k, "--grey")) GREY = atof(v); else if (!strcmp(k, "--fillw")) FILLW = atof(v); else if (!strcmp(k, "--loss")) { if (sscanf(v, "%lf,%lf,%lf,%lf,%lf,%lf", LW, LW + 1, LW + 2, LW + 3, LW + 4, &STEPW) != 6) die("--loss FAR,D2,D6,D16,D48,STEP, not", v); } else if (!strcmp(k, "--solve")) SOLVE = atoi(v); else if (!strcmp(k, "--fixed")) FIXED = atoi(v); else if (!strcmp(k, "--phase")) PHW = atof(v); else if (!strcmp(k, "--opt")) muon = !strcmp(v, "muon"); else if (!strcmp(k, "--alr")) alr = atof(v); else if (!strcmp(k, "--minutes")) minutes = atof(v); else if (!strcmp(k, "--places")) places = atoi(v);
         else die("what is", k);
@@ -468,7 +495,7 @@ int main(int argc, char **argv)
     else {
         char q[1200]; snprintf(q, sizeof q, "%s/train.tsv", argv[3]), lf = fopen(q, "a"), snprintf(q, sizeof q, "%s/val.tsv", argv[3]), vf = fopen(q, "a"); if (!lf || !vf) die("cannot write into", argv[3]);
         LD.cap = (uint64_t)workers + 3, LD.head = LD.next = (uint64_t)s0, LD.c = calloc(LD.cap, sizeof *LD.c); for (uint64_t i = 0; i < LD.cap; i++) crop_alloc(&LD.c[i]);
-        int any = 0; for (int i = 0; i < NV; i++) any |= V[i].nh > 0; if (!any) valn = 0;
+        int any = 0; for (int i = 0; i < NV; i++) any |= tested(&V[i]); if (!any) valn = 0;
         vc = calloc((size_t)valn + 1, sizeof *vc); for (int i = 0; i < valn; i++) crop_alloc(&vc[i]), crop_make((uint64_t)i, 1, &vc[i]);
         for (int i = 0; i < workers; i++) { pthread_t t; pthread_create(&t, nullptr, worker, nullptr), pthread_detach(t); }
         if (valn) printf("%lld val places ready, %.0f s\n", (long long)valn, now() - T0), fflush(stdout);
@@ -498,19 +525,20 @@ int main(int argc, char **argv)
             const double e = now(), ms = (e - fmax(f->b, last)) * 1e3, wait = (f->b - f->a) * 1e3; last = e; if (!isfinite(f->loss) || !isfinite(f->gn)) die("loss or gradient not finite", nullptr);
             if (tm) { printf("step %lld loss %.4f, %.0f ms\n", n, (double)f->loss, ms), fflush(stdout); continue; }
             fprintf(lf, "%lld\t%.4f\t%.0f\t%.0f\t%.3g\t%s\t%lld\t%lld\t%lld", n, (double)f->loss, ms, wait, (double)f->gn, V[c->scr].name, (long long)c->o[0], (long long)c->o[1], (long long)c->o[2]); for (int i = 0; i < 7; i++) fprintf(lf, "\t%.4f", (double)f->pt[i]);
-            if (f->sc) { tally t = {0}; judge(c, U, &t), say(lf, &t); } fputc('\n', lf);
+            if (f->sc) { tally t = {0}; judge(c, U, Q, &t), say(lf, &t); } fputc('\n', lf);
             sum += f->loss, sn++; if (n % 50 == 0) fflush(lf), printf("step %lld loss %.4f, %.0f ms, waited %.0f\n", n, sum / sn, ms, wait), fflush(stdout), sum = sn = 0;
             pthread_mutex_lock(&LD.mu), c->ready = 0, LD.head++, pthread_cond_broadcast(&LD.cv), pthread_mutex_unlock(&LD.mu);
         }
         if (up = !rest, tm) continue;
         if ((s + 1) % save == 0 || stop) if (nt_save_opt(tmp, &o) || rename(tmp, p)) die("cannot write", p);
         if (valn && ((s + 1) % every == 0 || stop)) {
-            tally t = {0}, *tv = calloc((size_t)NV, sizeof *tv); nt *q = PR.p; PR.p = av;
-            for (int i = 0; i < valn; i++) { nt_step_begin(); nt y2 = wind_net(feed(&vc[i], ax), ax); nt_out(y2, U); nt_step_end(); judge(&vc[i], U, &t), judge(&vc[i], U, &tv[vc[i].scr]); }
+            tally t = {0}, *tv = calloc((size_t)NV, sizeof *tv), *ti = calloc((size_t)NV, sizeof *ti); nt *q = PR.p; PR.p = av;
+            for (int i = 0; i < valn; i++) { nt_step_begin(); nt y2 = wind_net(feed(&vc[i], ax), ax); nt_out(y2, U); nt_step_end(); judge(&vc[i], U, Q, &t), judge(&vc[i], U, Q, &tv[vc[i].scr]); if (INNER) judge(&vc[i], U, INNER / 4, &ti[vc[i].scr]); }
             PR.p = q; fprintf(vf, "%lld", (long long)s + 1), say(vf, &t), fputc('\n', vf), fflush(vf);
             printf("== val at %lld: wrong by over half a turn at .15 mm %.1f %%, .6 mm %.1f, 2.4 mm %.1f; kept %.2f of the turns\n", (long long)s + 1, 100 * t.h[0] / fmax(t.n[0], 1), 100 * t.h[1] / fmax(t.n[1], 1), 100 * t.h[2] / fmax(t.n[2], 1), t.xy / fmax(t.xx, 1e-9)), fflush(stdout);
             for (int v = 0; NV > 1 && v < NV; v++) if (tv[v].n[0] > 0) printf("   %s: %.1f %%, %.1f, %.1f; kept %.2f\n", V[v].name, 100 * tv[v].h[0] / tv[v].n[0], 100 * tv[v].h[1] / fmax(tv[v].n[1], 1), 100 * tv[v].h[2] / fmax(tv[v].n[2], 1), tv[v].xy / fmax(tv[v].xx, 1e-9)), fflush(stdout);
-            free(tv);
+            for (int v = 0; INNER && v < NV; v++) if (ti[v].n[0] > 0) printf("   %s, the middle %lld: %.2f %%, %.2f; kept %.3f (%.0f pairs)\n", V[v].name, (long long)INNER, 100 * ti[v].h[0] / ti[v].n[0], 100 * ti[v].h[1] / fmax(ti[v].n[1], 1), ti[v].xy / fmax(ti[v].xx, 1e-9), ti[v].n[1]), fflush(stdout);
+            free(tv), free(ti);
         }
         if (stop) break;
     }
