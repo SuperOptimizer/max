@@ -351,6 +351,7 @@ int cmd_sync(int argc, char **argv);   /* uwsync.c */
 int cmd_wraps(int argc, char **argv);  /* uwwraps.c */
 int cmd_wrapdist(int argc, char **argv);   /* uwdist.c */
 int cmd_flat(int argc, char **argv);   /* uwflat.c */
+int cmd_lay(int argc, char **argv);    /* uwlay.c */
 int cmd_ink(int argc, char **argv);    /* uwflat.c */
 int cmd_judge(int argc, char **argv);  /* uwjudge.c */
 int cmd_field(int argc, char **argv), cmd_polar(int argc, char **argv), cmd_sheets(int argc, char **argv), cmd_join(int argc, char **argv), cmd_solve(int argc, char **argv);   /* uwsheets.c */   /* uwfield.c */
@@ -390,6 +391,7 @@ int main(int argc, char **argv)
     if (argc >= 2 && !strcmp(argv[1], "wraps")) return cmd_wraps(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "wrapdist")) return cmd_wrapdist(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "flat")) return cmd_flat(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "lay")) return cmd_lay(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "ink")) return cmd_ink(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "layers")) return cmd_ink(argc, argv);   /* uwflat.c: ink_layers */
     if (argc >= 2 && !strcmp(argv[1], "judge")) return cmd_judge(argc, argv);
@@ -428,6 +430,6 @@ int main(int argc, char **argv)
     if (argc >= 2 && !strcmp(argv[1], "fill")) return cmd_fill(argc, argv);
     if (argc >= 2 && (!strcmp(argv[1], "box") || !strcmp(argv[1], "dump"))) return cmd_box(argc, argv);   /* (dump: volwarp's name for it, for tools/unroll with VOLWARP=uw) */
     if (argc >= 2 && !strcmp(argv[1], "score")) return cmd_score(argc, argv);
-    fprintf(stderr, "usage: uw box|score|sync|field|polar|sheets|wraps|wrapdist|flat|ink|layers|judge|trace|tdown ... (see uw.c, uwsync.c, uwwraps.c, uwdist.c, uwflat.c, uwjudge.c, uwtrace.c, uwtdown.c)\n");
+    fprintf(stderr, "usage: uw box|score|sync|field|polar|sheets|wraps|wrapdist|flat|lay|ink|layers|judge|trace|tdown ... (see uw.c, uwsync.c, uwwraps.c, uwdist.c, uwflat.c, uwjudge.c, uwtrace.c, uwtdown.c)\n");
     return 2;
 }

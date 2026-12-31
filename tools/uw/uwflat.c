@@ -1,6 +1,6 @@
 /* uw flat WRDIR OUTDIR --ct ZARR [--native 4] [--wraps K0:K1] [--decim 2] [--chunk 1024] [--ramp 256] [--fibre 20] [--fibre-v 0]
            [--fibres ZARR [--fibre-scale 4]] [--iters 20] [--cg 40] [--tol 1e-4] [--ostep 4] [--depth 8] [--crop K0:K1[,K0:K1..]]
-           [--max-edge 3] [--no-render]
+           [--max-edge 3] [--no-render | --map-only]
    The whole scroll as one continuous surface, flattened with low distortion and straight fibres, rendered from the CT.
 
    1. Surface: the wraps of `uw wraps` (WRDIR/wNNN: tifxyz in level-0 voxels, --native per CT-level voxel; NNN = U + 500) joined end
@@ -83,7 +83,7 @@ static void parfor_g(long n, int nt, long grain, pf_fn f, void *ctx)
 static void parfor(long n, int nt, pf_fn f, void *ctx) { parfor_g(n, nt, 16384, f, ctx); }
 
 /* ---- files ---- */
-static float *tiff_read_f32(const char *path, int *w, int *h)   /* a baseline little-endian TIFF, uncompressed float32, in strips */
+float *tiff_read_f32(const char *path, int *w, int *h)   /* a baseline little-endian TIFF, uncompressed float32, in strips */
 {
     FILE *f = fopen(path, "rb");
     if (!f) return nullptr;
@@ -2159,7 +2159,7 @@ int cmd_flat(int argc, char **argv)
     if (argc < 4) {
         fprintf(stderr, "usage: uw flat WRDIR OUTDIR --ct ZARR [--native 4] [--wraps K0:K1] [--decim 2] [--chunk 1024] [--ramp 256] [--fibre 20] [--fibre-v 0]\n"
                         "               [--fibres ZARR [--fibre-scale 4]] [--iters 20] [--cg 40] [--tol 1e-4] [--ostep 4] [--depth 8] [--crop K0:K1[,..]]\n"
-                        "               [--max-edge 3] [--no-render] [-v]\n");
+                        "               [--max-edge 3] [--no-render | --map-only] [-v]\n");
         return 2;
     }
     const double T0 = fl_now();
@@ -2272,7 +2272,8 @@ int cmd_flat(int argc, char **argv)
     dist_where(log, "before", m, uvB, &S);
     dist_where(log, "flat", m, m->uv, &S);
     free(uvB);
-    if (fhas(argc, argv, "--no-render") || !ctp) {
+    const int map_only = fhas(argc, argv, "--map-only");
+    if (fhas(argc, argv, "--no-render") || (!ctp && !map_only)) {
         fprintf(log, "time: strip %.1f s, fibres %.1f s, flatten %.1f s; peak RSS %.2f GB\n", T1 - T0, T2 - T1, T3 - T2, fl_rss_gb());
         uw_end(log, lp);
         return 0;
@@ -2323,6 +2324,12 @@ int cmd_flat(int argc, char **argv)
         free(buf), free(z);
     }
     free(so), free(sl);
+    if (map_only) {
+        fprintf(log, "map: %ld x %ld, a point every %.2f CT voxels, the first at u %.3f v %.3f\n", ow, oh, os, u0, v0);
+        fprintf(log, "time: strip %.1f s, fibres %.1f s, flatten %.1f s; peak RSS %.2f GB\n", T1 - T0, T2 - T1, T3 - T2, fl_rss_gb());
+        uw_end(log, lp);
+        return 0;
+    }
     const double T4 = fl_now();
     zarr *ct = zarr_open(ctp);
     if (!ct) return fprintf(stderr, "uw flat: cannot open %s\n", ctp), 1;
