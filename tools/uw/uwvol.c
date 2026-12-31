@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <zstd.h>
 #include "uwout.h"
 #include "uwpar.h"
@@ -330,6 +331,17 @@ static void lay_(int64_t b, void *v)
 static char NF[900]; static int CUT; static const char *SLABS; static int64_t PALL;
 /* the nodes of the window that O and D name, with 16 voxels round it, out of the file, in its order: columns, then rows */
 static snode *ALLN; static int64_t *PAT; static bool PCNT; enum { PB = 1 << 18 };
+/* uw slab: one process for a slab, what uw pair makes goes on to uw fill and that to uw pack in memory */
+bool uw_hand; int32_t *uw_w; uint8_t *uw_k; int8_t *uw_p; 
+static snode **SB; static int64_t *SBN; enum { SBJ = 64 };
+static void some_(int64_t j, void *v)   /* of the strip's nodes only those of the one window, read side by side */
+{
+    (void)v; const float lo = (float)O[0] - 16, hi = (float)(O[0] + 2 * D[0]) + 16; int64_t a = PALL * j / SBJ, n = 0, cap = 1 << 16; const int64_t b = PALL * (j + 1) / SBJ; enum { Q = 1 << 15 }; snode *B = xm(sizeof *B * Q), *S = xm(sizeof *S * (size_t)cap);
+    FILE *f = fopen(NF, "rb"); if (!f) die("cannot read", NF); fseeko(f, 32 + a * (int64_t)sizeof(snode), SEEK_SET);
+    for (; a < b; a += Q) { const size_t m = (size_t)(b - a < Q ? b - a : Q); if (fread(B, sizeof *B, m, f) != m) die("short:", NF); for (size_t i = 0; i < m; i++) if (B[i].p[0] >= lo && B[i].p[0] < hi) { if (n == cap && !(S = realloc(S, sizeof *S * (size_t)(cap *= 2)))) die("no memory", ""); S[n++] = B[i]; } }
+    fclose(f), free(B); SB[j] = S, SBN[j] = n;
+}
+static void none_(int64_t z, void *v) { int32_t *w = (int32_t *)v + z * D[1] * D[2]; for (int64_t i = 0; i < D[1] * D[2]; i++) w[i] = INT32_MIN; }
 static void all_(void)   /* the strip's nodes stay in memory: every window looks through them */
 {
     FILE *f = fopen(NF, "rb"); if (!f) die("cannot read", NF); fseeko(f, 32, SEEK_SET); ALLN = xm(sizeof *ALLN * (size_t)PALL); PAT = xm(8 * (size_t)(PALL / PB + 2));
@@ -341,9 +353,12 @@ static void pick_(int64_t b, void *v)
 }
 static void pick(void)
 {
-    static int64_t cap; const int64_t nb = (PALL + PB - 1) / PB; if (!ALLN) all_();
+    static int64_t cap; const int64_t nb = (PALL + PB - 1) / PB;
+    if (uw_hand) { SB = xm(sizeof *SB * SBJ), SBN = xm(8 * SBJ); uw_par_for(SBJ, some_, nullptr); PK = 0; for (int j = 0; j < SBJ; j++) PK += SBN[j]; PN = xm(sizeof *PN * (size_t)(PK + 1)); int64_t at = 0; for (int j = 0; j < SBJ; j++) memcpy(PN + at, SB[j], sizeof *PN * (size_t)SBN[j]), at += SBN[j], free(SB[j]); goto cols; }
+    if (!ALLN) all_();
     PCNT = true, PAT[0] = 0, uw_par_for(nb, pick_, nullptr); for (int64_t b = 0; b < nb; b++) PAT[b + 1] += PAT[b]; PK = PAT[nb];
     if (PK > cap) { free(PN), cap = PK + PK / 8; PN = xm(sizeof *PN * (size_t)cap); } PCNT = false, uw_par_for(nb, pick_, nullptr);
+cols:
     free(PCOL), PCOL = nullptr, PMAXC = -1; if (!PK) return; if (PK >= INT32_MAX / (SUB * SUB)) die("too many nodes in one window", "");
     PMAXC = PN[PK - 1].c; PCOL = xm(8 * (size_t)(PMAXC + 3)); for (int64_t i = 0; i < PK; i++) PCOL[PN[i].c + 1]++; for (int c = 0; c <= PMAXC; c++) PCOL[c + 1] += PCOL[c]; PCOL[PMAXC + 2] = PCOL[PMAXC + 1];
 }
@@ -354,8 +369,10 @@ static void out_(void)
     if (out < all / 2) PSG = -1, out = all - out; printf("uw pair: %lld nodes to begin with, %.4f of them face outwards\n", (long long)PK, out / all);
 }
 int cmd_pair(int argc, char **argv);
+static double sec_(void) { static struct timespec a; static bool on; struct timespec b; clock_gettime(CLOCK_MONOTONIC, &b); if (!on) a = b, on = true; return (double)(b.tv_sec - a.tv_sec) + 1e-9 * (double)(b.tv_nsec - a.tv_nsec); }
 int cmd_pair(int argc, char **argv)
 {
+    sec_();
     if (argc < 5) return fprintf(stderr, "usage: the head of uwvol.c\n"), 2;
     for (int i = 5; i + 1 < argc; i += 2) if (!strcmp(argv[i], "--org")) three(argv[i + 1], O); else if (!strcmp(argv[i], "--dim")) three(argv[i + 1], D); else if (!strcmp(argv[i], "--sense")) SN = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--umb")) umb(argv[i + 1]); else if (!strcmp(argv[i], "--cut")) CUT = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--pct")) PCT = strtof(argv[i + 1], nullptr); else if (!strcmp(argv[i], "--rule")) RULEW = strtof(argv[i + 1], nullptr); else if (!strcmp(argv[i], "--blocks")) BV = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--slabs")) SLABS = argv[i + 1]; else die("what is", argv[i]);
     if (D[0] < 2 || !nu) die("--org, --dim and --umb are needed", ""); for (int a = 0; a < 3; a++) D[a] /= 2;
@@ -403,9 +420,11 @@ int cmd_pair(int argc, char **argv)
         snprintf(p, sizeof p, "%s.g", argv[4]); FILE *o = uw_new(p, "wb"); fprintf(o, "uwv1 %lld %lld\n", (long long)nc, (long long)m), fwrite(num, 4, (size_t)nc, o), fwrite(PE, sizeof *PE, (size_t)m, o), uw_end(o, p);
         printf("uw pair: %lld nodes see the next sheet outwards; %lld links between %lld pieces, %lld of them in one body: %s\n", (long long)across, (long long)m, (long long)nc, (long long)cn[best], p); return 0;
     }
-    PW = xm(4 * M); for (size_t i = 0; i < M; i++) PW[i] = INT32_MIN;
-    uw_par_for((PK + 4095) / 4096, own_, nullptr), uw_par_for((PK + 4095) / 4096, lay_, nullptr); int64_t has = 0; for (size_t i = 0; i < M; i++) has += PW[i] != INT32_MIN;
+    if (getenv("UW_TIME")) printf("uw pair: nodes there: %.1f s\n", sec_()), fflush(stdout);
+    PW = xm(4 * M); uw_par_for(D[0], none_, PW);
+    uw_par_for((PK + 4095) / 4096, own_, nullptr); if (getenv("UW_TIME")) printf("uw pair: whose cell: %.1f s\n", sec_()), fflush(stdout); uw_par_for((PK + 4095) / 4096, lay_, nullptr); if (getenv("UW_TIME")) printf("uw pair: laid: %.1f s\n", sec_()), fflush(stdout); int64_t has = 0; for (size_t i = 0; i < M; i += 101) has += PW[i] != INT32_MIN; has *= 101;
     const double n = (double)PC_[2]; printf("uw pair: outwards of a point the next sheet is one turn on %.4f, more %.4f (a sheet between is missing), less %.4f, none in reach %.4f; %.4f of all cells have a winding\n", (double)PC_[6] / n, (double)PC_[4] / n, (double)PC_[5] / n, (double)PC_[3] / n, (double)has / (double)M);
+    if (uw_hand) { uw_w = (int32_t *)PW; free(OWN_), free(PN), free(PCOL); return 0; }
     snprintf(p, sizeof p, "%s.w.i32", argv[4]); FILE *o = uw_new(p, "wb"); for (size_t i = 0; i < M; i += (size_t)(D[1] * D[2])) fwrite((const void *)(PW + i), 4, (size_t)(D[1] * D[2]), o); uw_end(o, p); return 0;
 }
 /* ---- uw quick ---- */

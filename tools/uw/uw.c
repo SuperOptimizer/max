@@ -354,7 +354,7 @@ int cmd_keep(int argc, char **argv), cmd_unkeep(int argc, char **argv), cmd_soun
 int cmd_trace(int argc, char **argv);  /* uwtrace.c */
 int cmd_tdown(int argc, char **argv);  /* uwtdown.c */
 int cmd_vote(int argc, char **argv);  /* uwvote.c */
-int cmd_fill(int argc, char **argv), cmd_coarse(int argc, char **argv), cmd_fit(int argc, char **argv), cmd_pack(int argc, char **argv), cmd_unpack(int argc, char **argv), cmd_at(int argc, char **argv);   /* uwfield.c */
+int cmd_fill(int argc, char **argv), cmd_coarse(int argc, char **argv), cmd_fit(int argc, char **argv), cmd_pack(int argc, char **argv), cmd_unpack(int argc, char **argv), cmd_at(int argc, char **argv), cmd_slab(int argc, char **argv);   /* uwfield.c, uwdense.c */
 int cmd_unvote(int argc, char **argv), cmd_quick(int argc, char **argv), cmd_pair(int argc, char **argv), cmd_strip(int argc, char **argv), cmd_paint(int argc, char **argv);   /* uwvol.c */
 int main(int argc, char **argv)
 {
@@ -387,6 +387,7 @@ int main(int argc, char **argv)
     if (argc >= 2 && !strcmp(argv[1], "paint")) return cmd_paint(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "at")) return cmd_at(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "pack")) return cmd_pack(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "slab")) return cmd_slab(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "unpack")) return cmd_unpack(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "fit")) return cmd_fit(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "coarse")) return cmd_coarse(argc, argv);
