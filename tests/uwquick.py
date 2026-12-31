@@ -16,4 +16,13 @@ for t in range(40):
     from scipy.sparse import vstack
     s = linprog(np.r_[np.zeros(n), w], vstack([A, B]).tocsr(), np.r_[-e["k"], e["k"][q]].astype("f8"), bounds=[(None, None)] * n + [(0, None)] * m, method="highs"); assert s.status == 0; ok = abs(s.fun - c) < 1e-3 * max(1, s.fun); bad += not ok; near += "0 patches moved" not in r.stdout
     if not ok: print(f"graph {t}: {n} pieces, {m} links: {c:.2f}, the best is {s.fun:.2f}")
-print(f"40 graphs, on {near} of them the cuts bettered the merging:", "all as good as can be" if not bad else f"{bad} NOT the best"); sys.exit(bad > 0)
+# rules that must hold (-1e10) beside links that weigh more in all than such a rule may be weighed against: they are made lighter, all alike, and the answer still holds every rule and is the best of those that do
+for t in range(6):
+    n, m = 60, 240; true = rng.integers(0, 12, n); a = rng.integers(0, n, m); b = (a + rng.integers(1, 9, m)) % n; e = np.zeros(m, [("a", "i4"), ("b", "i4"), ("k", "i4"), ("w", "f4")]); e["a"], e["b"] = a, b; e["k"] = true[b] - true[a] + np.where(rng.random(m) < .3, rng.integers(-3, 4, m), 0); e["w"] = np.round(rng.uniform(1, 60, m)) * 4e6; must = np.arange(m) < 12; e["w"][must] = -1e10; e["k"][must] = true[b[must]] - true[a[must]]
+    with open(D + "/h.g", "wb") as f: f.write(b"uwv1 %d %d\n" % (n, m)); np.zeros(n, "i4").tofile(f); e.tofile(f)
+    r = subprocess.run([U, "quick", D + "/h.g", D + "/h.n"], capture_output=True, text=True)
+    if r.returncode: sys.exit(r.stdout + r.stderr)
+    x = np.fromfile(D + "/h.n", "i4"); d = x[b] - x[a]; q = np.flatnonzero(~must); w = e["w"][q] / 4e6; c = float((w * abs(d - e["k"])[q]).sum()); j = np.arange(len(q)); o = np.ones(len(q)); B = coo_matrix((np.r_[o, -o, -o, -o, o, -o], (np.r_[j, j, j, j + len(q), j + len(q), j + len(q)], np.r_[b[q], a[q], n + j, b[q], a[q], n + j])), (2 * len(q), n + len(q))); h = np.flatnonzero(must); i = np.arange(len(h)); A = coo_matrix((np.r_[-np.ones(len(h)), np.ones(len(h))], (np.r_[i, i], np.r_[b[h], a[h]])), (len(h), n + len(q)))
+    s = linprog(np.r_[np.zeros(n), w], vstack([A, B]).tocsr(), np.r_[-e["k"][h], e["k"][q], -e["k"][q]].astype("f8"), bounds=[(None, None)] * n + [(0, None)] * len(q), method="highs"); assert s.status == 0; ok = abs(s.fun - c) < 1e-3 * max(1, s.fun) and (d[h] >= e["k"][h]).all(); bad += not ok
+    if not ok: print(f"heavy graph {t}: {c:.2f}, the best is {s.fun:.2f}, rules held: {(d[h] >= e['k'][h]).all()}")
+print(f"40 graphs and 6 heavy ones, on {near} of them the cuts bettered the merging:", "all as good as can be" if not bad else f"{bad} NOT the best"); sys.exit(bad > 0)
