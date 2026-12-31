@@ -1082,8 +1082,8 @@ static void ffade_z(int64_t z, void *v)
     const int col = *(int *)v; const int64_t st[3] = {FD[1] * FD[2], FD[2], 1};
     for (int64_t y = 0; y < FD[1]; y++) for (int64_t sx = 0; sx < FRX; sx++) if (FR[(z * FD[1] + y) * FRX + sx]) for (int64_t x = sx * 64 + ((z + y + col) & 1); x < sx * 64 + 64 && x < FD[2]; x += 2) {
         const int64_t i = (z * FD[1] + y) * FD[2] + x, p[3] = {z, y, x}; if (FK[i] != 2 && FK[i] != 3) continue;
-        int64_t s = 0; for (int k = 0; k < 3; k++) { if (p[k]) s += FW[i - st[k]]; if (p[k] + 1 < FD[k]) s += FW[i + st[k]]; }
-        FW[i] = (int32_t)(s / 6);
+        int64_t s = 0; if (z && y && x && z + 1 < FD[0] && y + 1 < FD[1] && x + 1 < FD[2]) s = (int64_t)FW[i - st[0]] + FW[i + st[0]] + FW[i - st[1]] + FW[i + st[1]] + FW[i - 1] + FW[i + 1]; else for (int k = 0; k < 3; k++) { if (p[k]) s += FW[i - st[k]]; if (p[k] + 1 < FD[k]) s += FW[i + st[k]]; }
+        if (s) FW[i] = (int32_t)(s / 6); else if (FW[i]) FW[i] = 0;
     }
 }
 static void fsum_z(int64_t z, void *v) { (void)v; float *l = xa(4 * (size_t)FD[2]); for (int64_t y = 0; y < FD[1]; y++) { fline(z, y, l); int32_t *w = FW + (z * FD[1] + y) * FD[2]; const uint8_t *k = FK + (z * FD[1] + y) * FD[2]; for (int64_t x = 0; x < FD[2]; x++) if (k[x] == 5) w[x] = INT32_MIN; else w[x] += (int32_t)lrint(65536. * l[x]); } free(l); }
@@ -1278,7 +1278,8 @@ there:
         if (co) pf(N[0], NC, fcoarse_z, nullptr);
         fcore(t0, mean, wm), medge();
     }
-    pf(FD[0], M, frest_z, nullptr); fnear(); for (int s = 0; s < 16; s++) { int col = s & 1; pf(FD[0], M, ffade_z, &col); } free(FR); pf(FD[0], M, fsum_z, nullptr); if (!rise) pf(FD[0], M, fback_z, nullptr);
+    #define TICK(s) do { if (getenv("UW_TIME")) printf("uw fill: %s: %.1f s\n", s, now() - t0), fflush(stdout); } while (0)
+    TICK("solved"); pf(FD[0], M, frest_z, nullptr); TICK("what is left over"); fnear(); TICK("where"); for (int s = 0; s < 16; s++) { int col = s & 1; pf(FD[0], M, ffade_z, &col); } TICK("faded"); free(FR); pf(FD[0], M, fsum_z, nullptr); if (!rise) pf(FD[0], M, fback_z, nullptr);
     const double Mi = (double)(M - FC[0]); printf("uw fill: %.4f of the box in the scroll; of those cells %.4f read, %.4f filled, %.5f read otherwise; %.1f s\n", Mi / (double)M, (double)FC[1] / Mi, (double)FC[2] / Mi, (double)FC[3] / Mi, now() - t0); if (!rise) printf("uw fill: falls outwards: %.5f of the read, %.5f of the filled\n", (double)FC[5] / (double)(FC[4] + 1), (double)FC[7] / (double)(FC[6] + 1));
     if (rise) frise(t0, rise);
     if (hn) {
