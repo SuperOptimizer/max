@@ -841,7 +841,8 @@ static double fbest(qlev *l, int s)   /* moves the best set of pieces by s; the 
         if (p < 0) FU[b] -= p, FU[a] += p, q += p, p = 0; else if (q < 0) FU[a] -= q, FU[b] += q, p += q, q = 0; FC_[j] += q > 0 ? q : 0, FC_[r] += p > 0 ? p : 0;
     } }
     for (int64_t i = 0; i < n; i++) if (FU[i]) { FT[i] = FU[i] > 0 ? 1 : 2, FP[i] = -2, FD_[i] = 1, fpush((int)i); if (FU[i] > 0) base += FU[i]; }
-    int *orph = xm(4 * (size_t)n + 4); int64_t no = 0; while (FQN) {
+    int *orph = xm(4 * (size_t)n + 4); int64_t no = 0, turns = 0; while (FQN) {
+        if (!(++turns & 1023)) atomic_store(&uw_at, "quick: the smallest cut"), atomic_fetch_add(&uw_beat, 1);   /* one thread, for minutes with many pieces: the watch is to know that it works */
         const int i = FQ_[FQC]; if (FP[i] == -1) { FT[i] &= 3, FQC = (FQC + 1) % (n + 1), FQN--; continue; } const int t = FT[i] & 3; int64_t mid = -1;
         for (int64_t j = l->at[i]; j < l->at[i + 1]; j++) {
             const int64_t r = fback(j); if ((t == 1 ? FC_[j] : FC_[r]) <= 0) continue; const int b = l->to[j]; if (FP[b] == -1) FT[b] = (uint8_t)((FT[b] & 4) | t), FP[b] = (int)(r - l->at[b]), FTS[b] = FTS[i], FD_[b] = FD_[i] + 1, fpush(b); else if ((FT[b] & 3) != t) { mid = t == 1 ? j : r; break; } else if (FTS[b] <= FTS[i] && FD_[b] > FD_[i] + 1 && FP[b] >= 0) FP[b] = (int)(r - l->at[b]), FTS[b] = FTS[i], FD_[b] = FD_[i] + 1;
