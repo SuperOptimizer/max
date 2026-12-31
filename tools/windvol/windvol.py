@@ -1,18 +1,19 @@
-"""windvol.py ROOT SCROLL [PART] [--uw PROGRAM] [--slide DIR] [--threads N] [--ram GB] [--parts 1..4] [--rate MB/s] [--day YYYYMMDD] [--anyway] [--note TEXT] [--until STEP] [--keep GB]
+"""windvol.py ROOT SCROLL [PART] [--uw PROGRAM] [--slide DIR] [--threads N] [--ram GB] [--parts 1..4] [--rate MB/s] [--day YYYYMMDD] [--anyway] [--note TEXT] [--until STEP] [--keep GB] [--given DIR [--given-scale F]]
 A dense winding volume (a winding for every place of a scroll) from what lies on dl.ash2txt.org: the flat strip and the votes of its winding net. From nothing to a folder ready to be uploaded, on Linux or Windows:
   fetch   the strip's map and lists, the votes (dphi, pap); every hash checked        mask    where the scroll is, from the votes (votemask.py)
   slide   does the ink agree with the count of turns? (--slide: the folder with slide.py; without it: not tried). A slip in every ink map there is: it ends here, code 3; --anyway goes on and the README says so
   numbers uw line, strip, pair, quick, loop: one number for every node of the strip    dense   uw dense --along 1: the cells, slab by slab, begun again where it stood if it hangs
   walk    uw walk: how well do numbers hold along the sheets?      film    uw beyond with the scan at the cells' size: film round the scroll is no papyrus (not where vcbox.py refuses the scan)
+  cut     with --given, or --cut: the volume's surfaces, a tifxyz a turn (ROOT/SCROLL-PART/turns; not packed), and the report on the patches, turns/given.tsv
   pics    three planes coloured by wrap                             pack    ROOT/out/SCROLL/representations/predictions/windings/dense-9.6um-DAY[-RESERVED][-NOT-FOR-TRAINING]: layers, centre line, README, readwind.py, files.tsv
 What each scroll needs stands in windvol.tsv beside this file. PART: whole, lower or reserved, if a scroll has two. ROOT/SCROLL-PART is the work folder; a step that has ended is not done again (ROOT/SCROLL-PART/times.tsv).
---ram: how much memory it may take (else what is free: in a rented container that may be the whole machine's, so say it there); the next slab's strip is laid beside a slab where two fit; a slab is cut in 2, 3 or 4 parts where it does not fit whole (--parts sets it). --keep: so much of the disk stays free (GB), or it does not begin. It never uploads and never deletes: its last line is "READY folder size". Needs uw, Python with numpy, scipy, Pillow, zstandard, and curl; a card with 3 GB free makes one part of `uw dense` faster and is not needed."""
+--ram: how much memory it may take (else what is free: in a rented container that may be the whole machine's, so say it there); the next slab's strip is laid beside a slab where two fit; a slab is cut in 2, 3 or 4 parts where it does not fit whole (--parts sets it). --keep: so much of the disk stays free (GB), or it does not begin. --given: patches known to be good, a tifxyz folder each, held as they are; DIR/given.txt says what number each has, if it is known (docs/unroll.md, "Patches known to be good"); --given-scale: their coordinates times F are voxels of the strip's level. It never uploads and never deletes: its last line is "READY folder size". Needs uw, Python with numpy, scipy, Pillow, zstandard, and curl; a card with 3 GB free makes one part of `uw dense` faster and is not needed."""
 import argparse, collections, concurrent.futures as cf, glob, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); BASE = "https://dl.ash2txt.org/community-uploads/forrest/volcomp/"; EXE = ".exe" if os.name == "nt" else ""
 A = argparse.ArgumentParser(); A.add_argument("root"); A.add_argument("scroll"); A.add_argument("part", nargs="?"); A.add_argument("--uw", default=os.path.join(HERE, "..", "..", "out", "uw" + EXE)); A.add_argument("--slide"); A.add_argument("--threads", type=int, default=0)
-A.add_argument("--ram", type=float, default=0); A.add_argument("--parts", type=int, default=0); A.add_argument("--rate", type=float, default=0); A.add_argument("--day", default=time.strftime("%Y%m%d", time.gmtime())); A.add_argument("--anyway", action="store_true"); A.add_argument("--note", default=""); A.add_argument("--until", default="pack"); A.add_argument("--keep", type=float, default=5)
-STEPS = ("fetch", "mask", "slide", "numbers", "dense", "walk", "film", "pics", "pack")
+A.add_argument("--ram", type=float, default=0); A.add_argument("--parts", type=int, default=0); A.add_argument("--rate", type=float, default=0); A.add_argument("--day", default=time.strftime("%Y%m%d", time.gmtime())); A.add_argument("--anyway", action="store_true"); A.add_argument("--note", default=""); A.add_argument("--until", default="pack"); A.add_argument("--keep", type=float, default=5); A.add_argument("--given"); A.add_argument("--given-scale", type=float, default=1); A.add_argument("--cut", action="store_true")
+STEPS = ("fetch", "mask", "slide", "numbers", "dense", "walk", "film", "cut", "pics", "pack")
 def table(p): L = [l.split("\t") for l in open(p, encoding="utf-8").read().split("\n") if l and l[0] != "#"]; return [dict(zip(L[0], r + [""] * 99)) for r in L[1:]]
 def say(*a): print(time.strftime("%H:%M:%S", time.gmtime()), *a, flush=True)
 def sha(p):
@@ -91,16 +92,18 @@ def box():   # the boxes for the numbers and for the slabs; in how many parts mu
     c = max(a[2][1] * a[2][2] for a in s) / 4e9; m = [1 + 14.3 * c * k for k in (372, 220, 168, 144)]; g = O.ram or .9 * ram(); n = O.parts or next((k + 1 for k in range(4) if m[k] <= g), 4)   # GB, measured: 14.3 bytes a cell at the peak
     return o, d, p, q, m[n - 1], n
 c3 = lambda v: ",".join(map(str, v))
+NODES = lambda: W + "/whole/" + ("P" if O.given else "S")   # the strip's nodes, with the given patches among them
 def numbers():
     o, d, p, q, m, _ = box(); w = W + "/whole/"; L = w + "line.txt"; X = ["--umb", L, "--sense", T["sense"]]; P = ["--org", c3(p), "--dim", c3(q)]
-    run("strip", U, "strip", W + "/unroll.map", L, "-", w + "S", "--org", c3(o), "--dim", c3(d), "--sense", T["sense"], log=w + "strip.log")
-    run("pair", U, "pair", w + "S", "-", w + "H", *P, *X, "--cut", 40, "--slabs", W + "/votes", log=w + "pair.log"); run("quick", U, "quick", w + "H.g", w + "H.n", "--held", w + "H.held", log=w + "quick.log")
+    run("strip", U, "strip", W + "/unroll.map", L, "-", w + "S", "--org", c3(o), "--dim", c3(d), "--sense", T["sense"], log=w + "strip.log"); K = NODES()
+    if O.given: t = O.given + "/given.txt"; run("given", U, "given", w + "S", O.given, t if os.path.exists(t) else "-", K, *X, "--scale", O.given_scale, log=w + "given.log"); [say("  " + l) for l in [l for l in open(w + "given.log").read().split("\n") if l][-2:]]
+    run("pair", U, "pair", K, "-", w + "H", *P, *X, "--cut", 40, "--slabs", W + "/votes", log=w + "pair.log"); run("quick", U, "quick", w + "H.g", w + "H.n", "--held", w + "H.held", log=w + "quick.log")
     g, h = open(w + "H.g", "rb").read(), open(w + "H.held", "rb").read(); i = g.index(b"\n"); _, n, k = g[:i].split(); open(w + "F.g", "wb").write(b"uwv1 %d %d\n" % (int(n), int(k) + len(h) // 16) + g[i + 1:] + h)   # the links kept back for the check belong to the count as well
-    run("quick, with the links kept back", U, "quick", w + "F.g", w + "N1.n"); run("loop", U, "loop", w + "S", w + "N1.n", w + "F.g", w + "L", *P, *X, "--mask", W + "/mask32", "--rounds", 6, "--weight", ".1", "--smooth", 1, log=w + "loop.log")
+    run("quick, with the links kept back", U, "quick", w + "F.g", w + "N1.n"); run("loop", U, "loop", K, w + "N1.n", w + "F.g", w + "L", *P, *X, "--mask", W + "/mask32", "--rounds", 6, "--weight", ".1", "--smooth", 1, log=w + "loop.log")
 def dense():
     o, d, _, _, m, n = box(); w = W + "/whole/"; say(f"  slabs in {n} part{'s' * (n > 1)}, {m:.0f} GB of memory each")
     for t in range(8):
-        r = run("dense", U, "dense", w + "S", w + "L.n", w + "w", "--org", c3(o), "--dim", c3([744] + d[1:]), "--all", W + "/votes", "--umb", w + "line.txt", "--sense", T["sense"], "--phase", W + "/votes", "--coarse", w + "L.f32", "--rise", 10, "--mask", W + "/mask32", "--hold", 32, "--along", 1, "--tail", w + "tail", *(["--parts", n] if n > 1 else []), *(["--ahead", int(O.ram >= 2 * m + 8)] if O.ram else []), log=w + "dense.log", ok=(0, 75, 137, 139, -9, -11), keep="a")
+        r = run("dense", U, "dense", NODES(), w + "L.n", w + "w", "--org", c3(o), "--dim", c3([744] + d[1:]), "--all", W + "/votes", "--umb", w + "line.txt", "--sense", T["sense"], "--phase", W + "/votes", "--coarse", w + "L.f32", "--rise", 10, "--mask", W + "/mask32", "--hold", 32, "--along", 1, "--tail", w + "tail", *(["--parts", n] if n > 1 else []), *(["--ahead", int(O.ram >= 2 * m + 8)] if O.ram else []), log=w + "dense.log", ok=(0, 75, 137, 139, -9, -11), keep="a")
         if r == 0: return
         if r != 75 or "out of memory" in open(w + "dense.log", errors="replace").read()[-2000:]:   # the slab in hand found less memory than there was before: again in a minute, every second time in smaller parts; what is done stays done
             n = min(4, n + t % 2); say(f"  no memory for the slab in hand: once more, in {n} part{'s' * (n > 1)}"); time.sleep(60)
@@ -112,6 +115,9 @@ def film():
     if p.returncode and not re.search(r"reserved by the prize|test scroll|a DLS scan", s): raise SystemExit("FAILED vcbox.py")
     if p.returncode: open(W + "/nofilm.txt", "w").write(s); return   # the scan may not be read here: no film mark, and the README says so
     run("film", U, "beyond", W + "/whole/w", W + "/whole/line.txt", W + "/votes", "--scan", W + "/whole/rim.zarr", log=W + "/whole/film.txt")
+def cut():
+    if not (O.given or O.cut): say("  no --given, no --cut: no surfaces"); return
+    w = W + "/whole/"; run("cut", U, "cut", w + "w", w + "line.txt", W + "/turns", "--sense", T["sense"], "--um", T["um"], *(["--given", NODES(), w + "L.n"] if O.given else []), log=w + "cut.log"); [say("  " + l) for l in [l for l in open(w + "cut.log").read().split("\n") if "uw cut:" in l][-45:]]
 def pics():
     import wraps
     s = slabs(); a, b = s[0][1][0], s[-1][1][0] + s[-1][2][0]; os.makedirs(W + "/pics", exist_ok=True); [say(" ", wraps.wraps(U, W + "/whole/w", W + "/votes", W + "/whole/line.txt", int(T["sense"]), z, f"{W}/pics/wraps-z{z:05d}")) for z in (int(a + (b - a) * f) // 2 * 2 for f in (.15, .5, .85))]
@@ -120,12 +126,12 @@ def pack():
     n = f"dense-9.6um-{O.day}" + ("-RESERVED" if "RESERVED" in T["strip"] else "") + ("-NOT-FOR-TRAINING" if T["train"] == "no" else ""); D = f"{O.root}/out/{SC}/representations/predictions/windings/{n}"; os.makedirs(D + "/layers", exist_ok=True); L = sorted(f for f in os.listdir(W + "/whole/w.d") if f[0] == "z")
     for f in L:
         if not os.path.exists(f"{D}/layers/{f}"): os.link(f"{W}/whole/w.d/{f}", f"{D}/layers/{f}")
-    shutil.copy(W + "/whole/line.txt", D + "/centre-line-z-y-x.txt"); shutil.copy(os.path.join(HERE, "..", "readwind.py"), D + "/readwind.py"); [shutil.copy(f, D) for f in glob.glob(W + "/pics/*.png")]; [shutil.copy(f, D) for f in (W + "/never-train.tsv",) if os.path.exists(f)]
+    shutil.copy(W + "/whole/line.txt", D + "/centre-line-z-y-x.txt"); shutil.copy(os.path.join(HERE, "..", "readwind.py"), D + "/readwind.py"); [shutil.copy(f, D) for f in glob.glob(W + "/pics/*.png")]; [shutil.copy(f, D) for f in (W + "/never-train.tsv", *([W + "/turns/given.tsv"] if O.given else [])) if os.path.exists(f)]
     open(D + "/README.txt", "w", encoding="utf-8", newline="\n").write(readme.text(W, T, O.day, O.note)); F = sorted(os.path.relpath(os.path.join(d, f), D).replace(os.sep, "/") for d, _, fs in os.walk(D) for f in fs if f != "files.tsv")
     with cf.ThreadPoolExecutor(min(N, 8)) as p: H = list(p.map(lambda f: sha(f"{D}/{f}"), F))
     open(D + "/files.tsv", "w", newline="\n").write("path\tbytes\tsha256\n" + "".join(f"{f}\t{os.path.getsize(f'{D}/{f}')}\t{h}\n" for f, h in zip(F, H))); say(f"READY {D} {len(L)} layers {sum(os.path.getsize(f'{D}/{f}') for f in F) / 1e9:.2f} GB")
 if __name__ == "__main__":
-    O = A.parse_args(); O.root = os.path.abspath(O.root).replace(os.sep, "/"); R = [r for r in table(HERE + "/windvol.tsv") if r["scroll"] == O.scroll and (not O.part or r["part"] == O.part)]
+    O = A.parse_args(); O.root = os.path.abspath(O.root).replace(os.sep, "/"); O.given = O.given and os.path.abspath(O.given).replace(os.sep, "/"); R = [r for r in table(HERE + "/windvol.tsv") if r["scroll"] == O.scroll and (not O.part or r["part"] == O.part)]
     if len(R) != 1: raise SystemExit(f"{len(R)} rows in windvol.tsv for {O.scroll} {O.part or ''}: " + ", ".join(r["part"] for r in R))
     T = R[0]; SC = T["scroll"]; N = O.threads or int(os.environ.get("CORES", 0)) or len(os.sched_getaffinity(0) if hasattr(os, "sched_getaffinity") else range(os.cpu_count())); U = os.path.abspath(O.uw); W = f"{O.root}/{SC}-{T['part']}"; os.makedirs(W, exist_ok=True); f = W + "/times.tsv"; done = {l.split("\t")[0] for l in open(f)} if os.path.exists(f) else set()
     if T["votes"] == "-": raise SystemExit(f"{SC}: no votes on the server: a new reading by its winding net comes first")

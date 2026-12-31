@@ -13,6 +13,7 @@ def text(W, T, day, note="", look="nobody has looked at its planes yet"):
     J = json.loads(read(W + "/slide/SLIDE.json") or "{}").get("nets", {}); slide = "; ".join(("the small net's map" if k == "small" else "the three readers' map") + ": " + re.sub(r"^.*?, (small|three): ", "", v["line"]) for k, v in J.items()) or "not tried"; slipped = read(W + "/slipped.txt").strip()
     own = "\n".join("  " + l for l in [x for x in (T.get("note", ""), note) if x and x != "-"] + ([f"THE COUNT OF TURNS IS LIKELY WRONG in a part of this scroll: every ink map shows a slip at {slipped}"] if slipped else []) + ([f"The film or tube round the scroll was not marked: the scan was not read for this volume ({read(W + '/nofilm.txt').strip().split(': ')[-1]}). Bright cells at the rim may be no papyrus"] if os.path.exists(W + "/nofilm.txt") else []))
     head = (f"RESERVED. This {'holds' if T['part'] == 'whole' else 'lies in'} the top third of a Grand Prize scroll of the Vesuvius Challenge. Whoever enters that prize may not train on that third, nor on anything made from it.\n\n" if "RESERVED" in T["strip"] else "") + ("NOT FOR TRAINING. Nets that read windings are judged on this scroll: do not teach them with it.\n\n" if T["train"] == "no" else "")
+    given = read(W + '/turns/given.tsv').strip().split(chr(10))[1:]; GIV = f"""\n  0  given: {len(given)} patches known to be good were laid down first and held as they are; everything else gave way to them (given.tsv: which, their numbers, how far the volume is from them, how much gave way)""" if given else ''
     return f"""{SC}{', the part below the top third' if T['part'] == 'lower' else ', the top third' if T['part'] == 'reserved' else ''}: a winding for every place of the scroll (dense winding volume, cells of {2 * UM:.1f} um)
 
 {head}Made by a program, {D}. PRELIMINARY: checked by figures; {look}.
@@ -23,7 +24,7 @@ WHAT IT IS. For each cell inside the scroll one number W: how many turns it lies
   The number of the wrap a papyrus cell belongs to is round(W {S} a), with a between -1/2 and 1/2; it is cut open where a jumps, there the sheet goes on in the next number.
   The written face (recto) is the inner side of the papyrus that has one number.
 
-KINDS (value & 7)
+KINDS (value & 7){GIV}
   1  read: the published flat strip says so
   7  papyrus the strip did not read, but that hangs together with read papyrus: the value is carried on along its own sheet
   4  v3's phase says where in its turn it lies, its whole turn comes from the surroundings: not sure. Also all of kind 7 within 100 cells of the centre line
@@ -34,7 +35,7 @@ KINDS (value & 7)
 MARKS (added to the kind)
   8  papyrus beyond the outermost read cell   16  eased, so that W grows outwards   32  W falls outwards all the same: wrong there   64  hardly grows   128  beyond the outermost read cell of its direction: a guess
 
-{'FOR TRAINING' if T['train'] != 'no' and "RESERVED" not in T['strip'] else 'WHAT TO TRUST'}. Papyrus of kinds 1 and 7 without the marks 32 and 128. Leave out kinds 2, 3, 4, 5 and 6: on papyrus they are often a turn off. Air has a smooth value that means no sheet.
+{'FOR TRAINING' if T['train'] != 'no' and "RESERVED" not in T['strip'] else 'WHAT TO TRUST'}. Papyrus of kinds {'0, ' if given else ''}1 and 7 without the marks 32 and 128. Leave out kinds 2, 3, 4, 5 and 6: on papyrus they are often a turn off. Air has a smooth value that means no sheet.
   THE VERY CORE IS NOT SOLVED. Within some 100 cells of the centre line the sheets are knotted; papyrus that was not read is kind 4 there. The mark 32 shows only a part of what is wrong. The limit of 100 cells was chosen on another scroll (PHerc0139).{(chr(10) + '  never-train.tsv: places kept for testing nets (z, y, x in voxels).') if os.path.exists(W + '/never-train.tsv') else ''}
 
 HOW TO READ IT. python readwind.py . Z Y X NZ NY NX OUT.npz   (cells; numpy and zstandard)

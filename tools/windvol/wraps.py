@@ -18,5 +18,5 @@ def wraps(uw, vol, votes, line, sense, z, out):
     N = np.rint(np.where(q == 5, 0, w) - sense * np.arctan2(yy - cy, xx - cx) / (2 * np.pi)).astype(int); im = C[N % 7]; im[np.isin(q, (2, 3, 4))] = 95; im[~pap] = 0; im[pap & ((k & 32) > 0)] = 255; at = np.argwhere(pap)
     if not len(at): return f"z {z}: no papyrus"
     a, b = at.min(0), at.max(0) + 1; Image.fromarray(im[a[0]:b[0], a[1]:b[1]]).save(out + ".png"); r = 330; c = np.pad(im, ((r, r), (r, r), (0, 0)))[max(0, int(cy)):int(cy) + 2 * r, max(0, int(cx)):int(cx) + 2 * r]; Image.fromarray(c).resize((c.shape[1] * 2, c.shape[0] * 2), 0).save(out + "-core.png")
-    ok = pap & np.isin(q, (1, 7)); return f"z {z}: papyrus {int(pap.sum())} cells, kinds {({int(v): round(float((q[pap] == v).mean()), 4) for v in np.unique(q[pap])})}, falls outwards {float(((k[pap] & 32) > 0).mean()):.4f}, wraps {N[ok].min() if ok.any() else '-'} to {N[ok].max() if ok.any() else '-'}"
+    ok = pap & np.isin(q, (0, 1, 7)); return f"z {z}: papyrus {int(pap.sum())} cells, kinds {({int(v): round(float((q[pap] == v).mean()), 4) for v in np.unique(q[pap])})}, falls outwards {float(((k[pap] & 32) > 0).mean()):.4f}, wraps {N[ok].min() if ok.any() else '-'} to {N[ok].max() if ok.any() else '-'}"
 if __name__ == "__main__": print(wraps(*sys.argv[1:5], int(sys.argv[5]), int(sys.argv[6]), sys.argv[7]))

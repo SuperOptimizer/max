@@ -668,6 +668,45 @@ static double qcycle(qlev *L, bool any, const char *say, double tot)
     for (int l = 0; l < nl; l++) { free(L[l].up), L[l].up = nullptr; if (l) free(L[l].e), free(L[l].at), free(L[l].to), free(L[l].k), free(L[l].w), free(L[l].side), free(L[l].c), L[l].at = nullptr; }
     const double c = qcost(L); printf("uw quick: %s, %d levels: off by weight %.4f\n", say, nl, c / tot); return c;
 }
+/* ---- the best answer there is ----
+   What a link costs is convex in the difference of its two numbers. So "which pieces should go s turns up together" is a smallest cut (Boykov and Kolmogorov's search trees, in whole numbers), and an answer that neither s = 1 nor s = -1 betters is the best of all, not only of those near it (Murota).
+   The merging above comes close in little time; what it cannot leave is a wrong step of many pieces that hold on to one another */
+static int64_t *FC_, FQN, FQC; static int *FP, *FR, *FD_, *FTS, *FQ_; static uint8_t *FT; static int64_t *FU; static int FTIME;   /* arcs' room, parents (an arc of its own; -1 none, -2 the terminal), an arc's back arc's place in its node, how far from the root, when that was known, the queue; tree: 1 up, 2 stays; what a terminal still gives or takes */
+static void fpush(int i) { if (FT[i] & 4) return; FT[i] |= 4; FQ_[(FQC + FQN++) % (QL->n + 1)] = i; }
+static int64_t fback(int64_t j) { return QL->at[QL->to[j]] + FR[j]; }
+static double fbest(qlev *l, int s)   /* moves the best set of pieces by s; the cost it saves */
+{
+    const double U = 1024; const int64_t n = l->n, na = l->at[n]; memset(FC_, 0, 8 * (size_t)na), memset(FU, 0, 8 * (size_t)n), memset(FT, 0, (size_t)n), memset(FTS, 0, 4 * (size_t)n), memset(FD_, 0, 4 * (size_t)n); FQN = FQC = 0, FTIME = 0; int64_t base = 0, flow = 0;
+    for (int64_t a = 0; a < n; a++) { FP[a] = -1; for (int64_t j = l->at[a]; j < l->at[a + 1]; j++) {   /* each link once, from its a: side 0 has it on both sides, the rules on one each */
+        const int b = l->to[j]; if (l->side[j] == 1 || (l->side[j] == 0 && fback(j) < j)) continue; const int d = l->c[b] - l->c[a]; const float w = l->side[j] ? -l->w[j] : l->w[j]; const double f = lcost(w, l->k[j], d); int64_t p = llrint(U * (lcost(w, l->k[j], d + s) - f)), q = llrint(U * (lcost(w, l->k[j], d - s) - f)); const int64_t r = fback(j);   /* p: only b goes, q: only a */
+        if (p < 0) FU[b] -= p, FU[a] += p, q += p, p = 0; else if (q < 0) FU[a] -= q, FU[b] += q, p += q, q = 0; FC_[j] += q > 0 ? q : 0, FC_[r] += p > 0 ? p : 0;
+    } }
+    for (int64_t i = 0; i < n; i++) if (FU[i]) { FT[i] = FU[i] > 0 ? 1 : 2, FP[i] = -2, FD_[i] = 1, fpush((int)i); if (FU[i] > 0) base += FU[i]; }
+    int *orph = xm(4 * (size_t)n + 4); int64_t no = 0; while (FQN) {
+        const int i = FQ_[FQC]; if (FP[i] == -1) { FT[i] &= 3, FQC = (FQC + 1) % (n + 1), FQN--; continue; } const int t = FT[i] & 3; int64_t mid = -1;
+        for (int64_t j = l->at[i]; j < l->at[i + 1]; j++) {
+            const int64_t r = fback(j); if ((t == 1 ? FC_[j] : FC_[r]) <= 0) continue; const int b = l->to[j]; if (FP[b] == -1) FT[b] = (uint8_t)((FT[b] & 4) | t), FP[b] = (int)(r - l->at[b]), FTS[b] = FTS[i], FD_[b] = FD_[i] + 1, fpush(b); else if ((FT[b] & 3) != t) { mid = t == 1 ? j : r; break; } else if (FTS[b] <= FTS[i] && FD_[b] > FD_[i] + 1 && FP[b] >= 0) FP[b] = (int)(r - l->at[b]), FTS[b] = FTS[i], FD_[b] = FD_[i] + 1;
+        }
+        if (mid < 0) { FT[i] &= 3, FQC = (FQC + 1) % (n + 1), FQN--; continue; }
+        FTIME++; const int b = l->to[mid], a = l->to[fback(mid)]; int64_t f = FC_[mid]; int x = a; for (; FP[x] != -2; x = l->to[l->at[x] + FP[x]]) { const int64_t r = fback(l->at[x] + FP[x]); if (FC_[r] < f) f = FC_[r]; } if (FU[x] < f) f = FU[x]; for (x = b; FP[x] != -2; x = l->to[l->at[x] + FP[x]]) if (FC_[l->at[x] + FP[x]] < f) f = FC_[l->at[x] + FP[x]]; if (-FU[x] < f) f = -FU[x];
+        FC_[mid] -= f, FC_[fback(mid)] += f, flow += f; no = 0; for (x = a; FP[x] != -2;) { const int64_t j = l->at[x] + FP[x], r = fback(j); const int up = l->to[j]; FC_[r] -= f, FC_[j] += f; if (!FC_[r]) FP[x] = -3, orph[no++] = x; x = up; } FU[x] -= f; if (!FU[x]) FP[x] = -3, orph[no++] = x;
+        for (x = b; FP[x] != -2;) { const int64_t j = l->at[x] + FP[x], r = fback(j); const int up = l->to[j]; FC_[j] -= f, FC_[r] += f; if (!FC_[j]) FP[x] = -3, orph[no++] = x; x = up; } FU[x] += f; if (!FU[x]) FP[x] = -3, orph[no++] = x;
+        while (no) {   /* pieces cut off from their root look for another way to it; without one they are free, and those that hung on them look in turn */
+            x = orph[--no]; const int tx = FT[x] & 3; int64_t bj = -1; int bd = INT32_MAX; for (int64_t j = l->at[x]; j < l->at[x + 1]; j++) { const int y = l->to[j]; if (FP[y] == -1 || (FT[y] & 3) != tx || (tx == 1 ? FC_[fback(j)] : FC_[j]) <= 0) continue; int d = 0, z = y; bool root = true; for (;; z = l->to[l->at[z] + FP[z]]) { if (FTS[z] == FTIME) { d += FD_[z]; break; } if (FP[z] < 0) { root = FP[z] == -2; if (root) FTS[z] = FTIME, FD_[z] = 1, d++; break; } d++; } if (!root) continue; if (d < bd) bd = d, bj = j; for (z = y; FTS[z] != FTIME; z = l->to[l->at[z] + FP[z]]) FTS[z] = FTIME, FD_[z] = d--; }
+            if (bj >= 0) { FP[x] = (int)(bj - l->at[x]), FTS[x] = FTIME, FD_[x] = bd + 1; continue; }
+            for (int64_t j = l->at[x]; j < l->at[x + 1]; j++) { const int y = l->to[j]; if (FP[y] == -1 || (FT[y] & 3) != tx) continue; if ((tx == 1 ? FC_[fback(j)] : FC_[j]) > 0) fpush(y); if (FP[y] >= 0 && l->to[l->at[y] + FP[y]] == x) FP[y] = -3, orph[no++] = y; } FP[x] = -1, FT[x] &= 4;
+        }
+    }
+    free(orph); if (flow < base) for (int64_t i = 0; i < n; i++) if (FP[i] != -1 && (FT[i] & 3) == 1) l->c[i] += s; return (double)(base - flow) / U;
+}
+static double qbest(qlev *l, double tot)
+{
+    struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &a); QL = l; qlinks(l); const size_t na = (size_t)l->at[l->n], n = (size_t)l->n; FC_ = xm(8 * na), FR = xm(4 * na), FP = xm(4 * n), FD_ = xm(4 * n), FTS = xm(4 * n), FQ_ = xm(4 * n + 4), FT = xm(n), FU = xm(8 * n);
+    int64_t *p = xm(8 * n + 8); memcpy(p, l->at, 8 * n); for (int64_t i = 0; i < l->m; i++) { const vedge *e = l->e + i; const int64_t j = p[e->a]++, r = p[e->b]++; FR[j] = (int)(r - l->at[e->b]), FR[r] = (int)(j - l->at[e->a]); } free(p);   /* (as qlinks lays them) */
+    const double c0 = qcost(l); int *was = xm(4 * n); memcpy(was, l->c, 4 * n); int r = 0, still = 0; for (int s = 1; r < 200 && still < 2; r++) { const double g = fbest(l, s); if (g > 0) { still = 0; continue; } still++, s = -s; }
+    const double c1 = qcost(l); int64_t hs[65] = {0}, top_ = 0; for (size_t i = 0; i < n; i++) { const int d = l->c[i] - was[i]; hs[d < -32 ? 0 : d > 32 ? 64 : d + 32]++; } for (int i = 0; i < 65; i++) if (hs[i] > top_) top_ = hs[i]; const int64_t mv = (int64_t)n - top_;   /* (against the rest: all by one number is no change) */ clock_gettime(CLOCK_MONOTONIC, &b); printf("uw quick: whole sets at once, %d cuts: off by weight %.4f -> %.4f, %lld patches moved%s; %.1f s\n", r, c0 / tot, c1 / tot, (long long)mv, still < 2 ? " (NOT the best yet)" : ", the best there is", (double)(b.tv_sec - a.tv_sec) + 1e-9 * (double)(b.tv_nsec - a.tv_nsec));
+    free(was), free(FC_), free(FR), free(FP), free(FD_), free(FTS), free(FQ_), free(FT), free(FU), free(l->at), free(l->to), free(l->k), free(l->w), free(l->side), l->at = nullptr; return c1;
+}
 /* the field's word on every piece: how many turns it stands away from its number */
 static float *CF; static int64_t CH[8]; static _Atomic int32_t (*FV)[18];
 static void fit1(const snode *k)
@@ -717,6 +756,7 @@ int cmd_quick(int argc, char **argv)
     double tot = 0; for (int64_t i = 0; i < L[0].m; i++) if (!ISHARD(L[0].e[i].w)) tot += fabsf(L[0].e[i].w); if (tot >= .5 * HARD) die("too much weight in all for rules that must hold:", argv[2]); const double c0 = qcost(L); double best = c0; int *keep = xm(4 * (size_t)n); memcpy(keep, L[0].c, 4 * (size_t)n);
     PA = xm(4 * (size_t)n), MM = xm(4 * (size_t)n);
     for (int r = 0, idle = 0; r < 12 && idle < 2; r++) { const double c = qcycle(L, r & 1, r & 1 ? "joined by most links" : "joined where they agree", tot); if (c < best * .999) idle = 0; else idle++; if (c < best) best = c, memcpy(keep, L[0].c, 4 * (size_t)n); else memcpy(L[0].c, keep, 4 * (size_t)n); }
+    if (!getenv("UW_NOBEST")) { memcpy(L[0].c, keep, 4 * (size_t)n); const double c = qbest(L, tot); if (c < best) best = c, memcpy(keep, L[0].c, 4 * (size_t)n); }
     printf("uw quick: %lld patches, %lld links, off by weight %.4f -> %.4f\n", n, (long long)L[0].m, c0 / tot, best / tot);
     double lw = 0, lo = 0; int64_t ln = 0, lb = 0; for (int64_t i = 0; i < L[0].m; i++) if (L[0].e[i].w < 0) { const vedge *e = L[0].e + i; const bool bad = keep[e->b] - keep[e->a] < e->k; if (ISHARD(e->w)) { if (bad) die("a rule between given patches is broken in", argv[2]); continue; } ln++, lb += bad, lw -= e->w, lo -= bad ? e->w : 0; } if (ln) printf("uw quick: of %lld rules (at least so far apart) %lld are broken, by weight %.5f\n", (long long)ln, (long long)lb, lo / lw);
     const char *hn = nullptr, *gv = nullptr; int64_t drop = 0; for (int i = 4; i + 1 < argc; i += 2) if (!strcmp(argv[i], "--held")) hn = argv[i + 1]; else if (!strcmp(argv[i], "--drop")) drop = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--given")) gv = argv[i + 1]; else die("what is", argv[i]);
