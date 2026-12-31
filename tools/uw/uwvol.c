@@ -213,12 +213,13 @@ int cmd_paint(int argc, char **argv)
 /* ---- uw pair: a winding from a strip alone ---- */
 /* v3's phase of a published slab (dphi.zst), as a witness: turns counted along a way from sheet to sheet. The slab after the one in use is unpacked beside the work */
 typedef struct { int8_t *p; int64_t o[3], n[3]; char f[900]; } ground;
-static ground GR, GN; static pthread_t GT; 
+static ground GR; static struct { ground *g; pthread_t t; bool on; } RG[3];   /* the slab in use, and two ahead */
+static void sums_(int64_t z, void *v) { const ground *g = v; const int64_t P = g->n[1] * g->n[2]; for (int64_t i = z * P; i < (z + 1) * P; i += g->n[2]) { int8_t a = 0; for (int64_t x = 0; x < g->n[2]; x++) a = (int8_t)(a + g->p[i + x]), g->p[i + x] = a; } }
 static void *unpack_(void *v)
 {
     ground *g = v; const int64_t M = g->n[0] * g->n[1] * g->n[2]; g->p = xm((size_t)M); size_t s; char *z = whole(g->f, "", 0, &s); ZSTD_DStream *d = ZSTD_createDStream(); ZSTD_inBuffer I = {z, s, 0}; ZSTD_outBuffer T = {g->p, (size_t)M, 0}; size_t r = 1;
     while (I.pos < s && T.pos < T.size) { r = ZSTD_decompressStream(d, &T, &I); if (ZSTD_isError(r)) die("does not unpack:", g->f); } if (T.pos != (size_t)M) die("another size than its slab:", g->f); ZSTD_freeDStream(d), free(z);
-    for (int64_t i = 0; i < M; i += g->n[2]) { int8_t a = 0; for (int64_t x = 0; x < g->n[2]; x++) a = (int8_t)(a + g->p[i + x]), g->p[i + x] = a; } return nullptr;
+    uw_par_on(4, g->n[0], sums_, g); return nullptr;
 }
 static bool slabat(const char *dir, int64_t z, ground *g)   /* DIR/slabs.tsv: folder, first voxel, size; the slab that begins at z */
 {
@@ -330,11 +331,12 @@ static void lay_(int64_t b, void *v)
 }
 static char NF[900]; static int CUT; static const char *SLABS; static int64_t PALL;
 /* the nodes of the window that O and D name, with 16 voxels round it, out of the file, in its order: columns, then rows */
-static snode *ALLN; static int64_t *PAT; static bool PCNT; enum { PB = 1 << 18 };
+static snode *ALLN; enum { PB = 1 << 18 };
+static double sec_(void) { static struct timespec a; static bool on; struct timespec b; clock_gettime(CLOCK_MONOTONIC, &b); if (!on) a = b, on = true; return (double)(b.tv_sec - a.tv_sec) + 1e-9 * (double)(b.tv_nsec - a.tv_nsec); }
 /* uw slab: one process for a slab, what uw pair makes goes on to uw fill and that to uw pack in memory */
 bool uw_hand; int32_t *uw_w; uint8_t *uw_k; int8_t *uw_p; 
 static snode **SB; static int64_t *SBN; enum { SBJ = 64 };
-static void some_(int64_t j, void *v)   /* of the strip's nodes only those of the one window, read side by side */
+static void some_(int64_t j, void *v)   /* of the strip's nodes only those of the window, read side by side: all of a large scroll's take 12 GB */
 {
     (void)v; const float lo = (float)O[0] - 16, hi = (float)(O[0] + 2 * D[0]) + 16; int64_t a = PALL * j / SBJ, n = 0, cap = 1 << 16; const int64_t b = PALL * (j + 1) / SBJ; enum { Q = 1 << 15 }; snode *B = xm(sizeof *B * Q), *S = xm(sizeof *S * (size_t)cap);
     FILE *f = fopen(NF, "rb"); if (!f) die("cannot read", NF); fseeko(f, 32 + a * (int64_t)sizeof(snode), SEEK_SET);
@@ -342,23 +344,15 @@ static void some_(int64_t j, void *v)   /* of the strip's nodes only those of th
     fclose(f), free(B); SB[j] = S, SBN[j] = n;
 }
 static void none_(int64_t z, void *v) { int32_t *w = (int32_t *)v + z * D[1] * D[2]; for (int64_t i = 0; i < D[1] * D[2]; i++) w[i] = INT32_MIN; }
-static void all_(void)   /* the strip's nodes stay in memory: every window looks through them */
+static void all_(void)   /* all of the strip's nodes, for uw fit */
 {
-    FILE *f = fopen(NF, "rb"); if (!f) die("cannot read", NF); fseeko(f, 32, SEEK_SET); ALLN = xm(sizeof *ALLN * (size_t)PALL); PAT = xm(8 * (size_t)(PALL / PB + 2));
+    FILE *f = fopen(NF, "rb"); if (!f) die("cannot read", NF); fseeko(f, 32, SEEK_SET); ALLN = xm(sizeof *ALLN * (size_t)PALL);
     for (int64_t i = 0; i < PALL; i += PB) { const size_t n = (size_t)(PALL - i < PB ? PALL - i : PB); if (fread(ALLN + i, sizeof *ALLN, n, f) != n) die("short:", NF); } fclose(f);
-}
-static void pick_(int64_t b, void *v)
-{
-    (void)v; const float lo = (float)O[0] - 16, hi = (float)(O[0] + 2 * D[0]) + 16; int64_t n = PCNT ? 0 : PAT[b]; for (int64_t i = b * PB; i < (b + 1) * PB && i < PALL; i++) if (ALLN[i].p[0] >= lo && ALLN[i].p[0] < hi) { if (!PCNT) PN[n] = ALLN[i]; n++; } if (PCNT) PAT[b + 1] = n;
 }
 static void pick(void)
 {
-    static int64_t cap; const int64_t nb = (PALL + PB - 1) / PB;
-    if (uw_hand) { SB = xm(sizeof *SB * SBJ), SBN = xm(8 * SBJ); uw_par_for(SBJ, some_, nullptr); PK = 0; for (int j = 0; j < SBJ; j++) PK += SBN[j]; PN = xm(sizeof *PN * (size_t)(PK + 1)); int64_t at = 0; for (int j = 0; j < SBJ; j++) memcpy(PN + at, SB[j], sizeof *PN * (size_t)SBN[j]), at += SBN[j], free(SB[j]); goto cols; }
-    if (!ALLN) all_();
-    PCNT = true, PAT[0] = 0, uw_par_for(nb, pick_, nullptr); for (int64_t b = 0; b < nb; b++) PAT[b + 1] += PAT[b]; PK = PAT[nb];
-    if (PK > cap) { free(PN), cap = PK + PK / 8; PN = xm(sizeof *PN * (size_t)cap); } PCNT = false, uw_par_for(nb, pick_, nullptr);
-cols:
+    free(PN), SB = xm(sizeof *SB * SBJ), SBN = xm(8 * SBJ); uw_par_for(SBJ, some_, nullptr); PK = 0; for (int j = 0; j < SBJ; j++) PK += SBN[j];
+    PN = xm(sizeof *PN * (size_t)(PK + 1)); int64_t at = 0; for (int j = 0; j < SBJ; j++) memcpy(PN + at, SB[j], sizeof *PN * (size_t)SBN[j]), at += SBN[j], free(SB[j]); free(SB), free(SBN);
     free(PCOL), PCOL = nullptr, PMAXC = -1; if (!PK) return; if (PK >= INT32_MAX / (SUB * SUB)) die("too many nodes in one window", "");
     PMAXC = PN[PK - 1].c; PCOL = xm(8 * (size_t)(PMAXC + 3)); for (int64_t i = 0; i < PK; i++) PCOL[PN[i].c + 1]++; for (int c = 0; c <= PMAXC; c++) PCOL[c + 1] += PCOL[c]; PCOL[PMAXC + 2] = PCOL[PMAXC + 1];
 }
@@ -369,7 +363,6 @@ static void out_(void)
     if (out < all / 2) PSG = -1, out = all - out; printf("uw pair: %lld nodes to begin with, %.4f of them face outwards\n", (long long)PK, out / all);
 }
 int cmd_pair(int argc, char **argv);
-static double sec_(void) { static struct timespec a; static bool on; struct timespec b; clock_gettime(CLOCK_MONOTONIC, &b); if (!on) a = b, on = true; return (double)(b.tv_sec - a.tv_sec) + 1e-9 * (double)(b.tv_nsec - a.tv_nsec); }
 int cmd_pair(int argc, char **argv)
 {
     sec_();
@@ -387,6 +380,7 @@ int cmd_pair(int argc, char **argv)
         for (int64_t z = 0;; z += 372 - 64) {
             O[0] = o0 + 2 * z; if (z) { memset(OWN_, 0, 4 * M); pick(); }
             if (PK) { CORE[0] = z ? (float)O[0] + 64 : -1e9f, CORE[1] = z + 372 < allz ? (float)(O[0] + 744 - 64) : 1e9f; uw_par_for((PK + 4095) / 4096, own_, nullptr), uw_par_for((PK + 4095) / 4096, block_, nullptr); }
+            if (getenv("UW_TIME")) printf("uw pair: blocks from %lld: %.1f s\n", (long long)O[0], sec_()), fflush(stdout);
             if (z + 372 >= allz) break;
         }
         snprintf(p, sizeof p, "%s.blk", argv[4]); FILE *o = uw_new(p, "wb"); const int64_t h8[8] = {BV, BO[0], BO[1], BO[2], BN[0], BN[1], BN[2], 0}; fwrite(h8, 8, 8, o); int64_t has = 0;
@@ -398,8 +392,9 @@ int cmd_pair(int argc, char **argv)
         for (int64_t z = 0;; z += 372 - 64) {   /* (cells) */
             O[0] = o0 + 2 * z; if (z) { memset(OWN_, 0, 4 * M); pick(); }
             if (SLABS) {
-                static bool on; if (on) { pthread_join(GT, nullptr); free(GR.p), GR = GN, GN.p = nullptr, on = false; if (GR.o[0] != O[0]) free(GR.p), GR.p = nullptr; } if (!GR.p && slabat(SLABS, O[0], &GR)) unpack_(&GR);
-                if (slabat(SLABS, O[0] + 2 * (372 - 64), &GN)) on = !pthread_create(&GT, nullptr, unpack_, &GN);
+                if (z) { if (RG[0].g) free(RG[0].g->p), free(RG[0].g); RG[0] = RG[1], RG[1] = RG[2], RG[2].g = nullptr, RG[2].on = false; }
+                for (int a = 0; a < 3; a++) if (!RG[a].g) { ground *g = xm(sizeof *g); if (slabat(SLABS, O[0] + a * 2 * (372 - 64), g)) RG[a].g = g, RG[a].on = !pthread_create(&RG[a].t, nullptr, unpack_, g); else free(g); }
+                if (RG[0].on) pthread_join(RG[0].t, nullptr), RG[0].on = false; if (RG[0].g) GR = *RG[0].g; else GR.p = nullptr;
             }
             if (PK) {
                 CORE[0] = z ? (float)O[0] + 64 : -1e9f, CORE[1] = z + 372 < allz ? (float)(O[0] + 744 - 64) : 1e9f; PE = xm(sizeof *PE * (size_t)(2 * PK)), GAP = xm(4 * (size_t)PK); int64_t nq = 1; for (int a = 0; a < 3; a++) GN_[a] = 2 * D[a] / CUBE + 3, nq *= GN_[a]; GH = xm(sizeof *GH * (size_t)nq); uw_par_for((PK + 4095) / 4096, own_, nullptr), uw_par_for((PK + 4095) / 4096, link_, nullptr), uw_par_for((PK + 4095) / 4096, guess_, nullptr); free(GAP), free(GH);
@@ -407,7 +402,7 @@ int cmd_pair(int argc, char **argv)
                 across += k / 2; qsort(PE, (size_t)k, sizeof *PE, cmpe); for (int64_t i = 0; i < k; i++) if (u && PE[u - 1].a == PE[i].a && PE[u - 1].b == PE[i].b && PE[u - 1].k == PE[i].k && (PE[u - 1].w < 0) == (PE[i].w < 0)) PE[u - 1].w += PE[i].w; else PE[u++] = PE[i];
                 if (n + u + ne > cap) { cap = 2 * (n + u + ne); if (!(Q = realloc(Q, sizeof *Q * (size_t)cap))) die("no memory", ""); } memcpy(Q + n, PE, sizeof *Q * (size_t)u), n += u, free(PE);
             }
-            if (allz > 372) printf("uw pair: from %lld: %lld nodes, %lld links so far\n", (long long)O[0], (long long)PK, (long long)n), fflush(stdout);
+            if (allz > 372) printf("uw pair: from %lld: %lld nodes, %lld links so far; %.1f s\n", (long long)O[0], (long long)PK, (long long)n, sec_()), fflush(stdout);
             if (z + 372 >= allz) break;
         }
         PE = Q; const double gc = (double)(GC[0] + GC[1] + GC[2]) + 1; printf("uw pair: by the spacing hereabouts the next sheet is one turn on %.4f, two %.4f, more %.4f\n", (double)GC[0] / gc, (double)GC[1] / gc, (double)GC[2] / gc); if (SLABS) printf("uw pair: the phase counts one turn to the next sheet on %.4f, more on %.4f, is unclear on %.4f\n", (double)PC_[2] / (double)(PC_[2] + PC_[3] + PC_[4]), (double)PC_[3] / (double)(PC_[2] + PC_[3] + PC_[4]), (double)PC_[4] / (double)(PC_[2] + PC_[3] + PC_[4]));
