@@ -1014,9 +1014,11 @@ static void fsys_z(int64_t z, void *v)   /* v: a slope to carry on, or null: the
     EC[z] = off, EN[z] = all;
 }
 static double FTOL = 1e-8;
+int uwgpu_solve(int nl, const long long (*n)[3], float *const (*w)[5], float *X, const float *RH, int ncg, double tol, double *left);   /* uwgpu.cu; -1: not on this machine */
 static int fsolve(float *R, float *P, float *AP, double *left)
 {
     for (int k = 0; k < NG; k++) { pf(G[k].n[0], G[k].m, diag_z, G + k); if (k + 1 < NG) pf(G[k + 1].n[0], G[k].m, coarse_z, G + k); }
+    { long long n[12][3]; float *w[12][5]; for (int k = 0; k < NG; k++) { for (int a = 0; a < 3; a++) n[k][a] = G[k].n[a], w[k][a] = G[k].w[a]; w[k][3] = G[k].u, w[k][4] = G[k].di; } const int j = uwgpu_solve(NG, (const long long (*)[3])n, (float *const (*)[5])w, X, RH, NCG, FTOL, left); if (j >= 0) return j; }
     apply(G, X, RH, R, nullptr); double rz = 0, r0 = 0, q = 0; int j = 0;
     for (; j < NCG; j++) {
         memcpy(G[0].b, R, 4 * (size_t)NC), cycle(0), q = dotp(G[0].x, R); if (!j) r0 = q; if (!(q > 0) || q < FTOL * r0) break;
@@ -1075,30 +1077,32 @@ static void fsnap_z(int64_t z, void *v)
     for (int k = 0; k < 2; k++) atomic_fetch_add(&FC[k ? 3 : 0], n[k]);
 }
 /* the winding made to rise outwards everywhere: where it does not (by the slope that the sheets about it have), it is eased, there and round about, until it does */
-static _Atomic int64_t FQ[4]; static float RISE = .1f;
+static _Atomic int64_t FQ[4]; static float RISE = .1f; static uint8_t *FS; static int64_t FSX; static bool FALL_;   /* FS: a byte for every 64 cells along x in which something is marked; all else rises already and stays as it is */
+static inline void fflag(int64_t z, int64_t y, int64_t x) { atomic_store_explicit((_Atomic uint8_t *)FS + (z * FD[1] + y) * FSX + x / 64, 1, memory_order_relaxed); }
 static void frise_z(int64_t z, void *v)   /* v: mark; null: count */
 {
     if (z + 1 >= FD[0]) return; const int64_t st[3] = {FD[1] * FD[2], FD[2], 1}; int64_t n[3] = {0};
-    for (int64_t y = 0; y + 1 < FD[1]; y++) for (int64_t x = 0; x + 1 < FD[2]; x++) {
+    for (int64_t y = 0; y + 1 < FD[1]; y++) for (int64_t sx = 0; sx < FSX; sx++) { if (!FALL_ && !FS[(z * FD[1] + y) * FSX + sx]) continue; for (int64_t x = sx * 64; x < sx * 64 + 64 && x + 1 < FD[2]; x++) {
         const int64_t i = z * st[0] + y * st[1] + x, b = (z / C * N[1] + y / C) * N[2] + x / C; float g2 = 0, d = 0; for (int k = 0; k < 3; k++) { const float g = FG[k][b] / C; g2 += g * g, d += g * (float)((int64_t)FW[i + st[k]] - FW[i]); }
         n[0]++, n[1] += d <= 0; if (d >= RISE * 65536 * g2) continue; n[2]++; if (!v) { atomic_fetch_or_explicit((_Atomic uint8_t *)FK + i, d <= 0 ? 32 : 64, memory_order_relaxed); continue; }
+        for (int64_t c = -2; c <= 2; c++) for (int64_t e = -2; e <= 2; e++) if (llabs(c) + llabs(e) <= 2 && z + c >= 0 && z + c < FD[0] && y + e >= 0 && y + e < FD[1]) { if (x >= 2) fflag(z + c, y + e, x - 2); else fflag(z + c, y + e, 0); fflag(z + c, y + e, x + 2 < FD[2] ? x + 2 : FD[2] - 1); }   /* (what is eased lies one cell about, and is looked at from one further) */
         for (int k = 0; k < 3; k++) { atomic_fetch_or_explicit((_Atomic uint8_t *)FK + i + st[k], 16, memory_order_relaxed); if ((k ? k == 1 ? y : x : z)) atomic_fetch_or_explicit((_Atomic uint8_t *)FK + i - st[k], 16, memory_order_relaxed); } atomic_fetch_or_explicit((_Atomic uint8_t *)FK + i, 16, memory_order_relaxed);
-    }
+    } }
     for (int k = 0; k < 3; k++) atomic_fetch_add(&FQ[k], n[k]);
 }
 static void fease_z(int64_t z, void *v)
 {
     const int col = *(int *)v; const int64_t st[3] = {FD[1] * FD[2], FD[2], 1};
-    for (int64_t y = 0; y < FD[1]; y++) for (int64_t x = (z + y + col) & 1; x < FD[2]; x += 2) {
+    for (int64_t y = 0; y < FD[1]; y++) for (int64_t sx = 0; sx < FSX; sx++) if (FS[(z * FD[1] + y) * FSX + sx]) for (int64_t x = sx * 64 + ((z + y + col) & 1); x < sx * 64 + 64 && x < FD[2]; x += 2) {
         const int64_t i = z * st[0] + y * st[1] + x, p[3] = {z, y, x}; if (!(FK[i] & 16)) continue; int64_t s = 0; int n = 0;
         for (int k = 0; k < 3; k++) if (p[k] && p[k] + 1 < FD[k]) s += (int64_t)FW[i - st[k]] + FW[i + st[k]], n += 2; if (n) FW[i] = (int32_t)llround((double)s / n);   /* (at the rim along the rim) */
     }
 }
 static void frise(double t0, int rounds)
 {
-    const int64_t M = FD[0] * FD[1] * FD[2]; int one = 1; int64_t was = 0;
+    const int64_t M = FD[0] * FD[1] * FD[2]; int one = 1; int64_t was = 0; FSX = (FD[2] + 63) / 64, FS = xa((size_t)(FD[0] * FD[1] * FSX));
     for (int it = 0; it <= rounds; it++) {
-        for (int k = 0; k < 4; k++) FQ[k] = 0; pf(FD[0], M, frise_z, it < rounds ? &one : nullptr); if (!it) was = FQ[1];
+        for (int k = 0; k < 4; k++) FQ[k] = 0; FALL_ = !it; pf(FD[0], M, frise_z, it < rounds ? &one : nullptr); if (!it) was = FQ[1];
         if (!FQ[2] || it == rounds || it % 10 == 0) printf("uw fill: eased %d times: falls outwards %lld cells (%.6f, %.6f before), too flat %lld; %.1f s\n", it, (long long)FQ[1], (double)FQ[1] / (double)M, (double)was / (double)M, (long long)FQ[2], now() - t0), fflush(stdout);
         if (!FQ[2] || it == rounds) break; for (int q = 0; q < 8; q++) { int col = q & 1; pf(FD[0], M, fease_z, &col); }
     }

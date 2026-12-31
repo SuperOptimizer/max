@@ -23,7 +23,7 @@ echo "build.sh: nwc $(git -C "$NWC" log -1 --format='%h of %cs' 2>/dev/null || e
 n=$(find "$NWC/src" "$NWC/include" -name '*.[ch]' -newer "$A" 2>/dev/null | wc -l)
 [ "$n" -eq 0 ] || { echo "build.sh: $A is older than $n of its sources: build it again (in $NWC: $MCCDIR/mcc$X make MCC=$MCCDIR/mcc$X -j8 all)" >&2; [ "$H" = linux-x64 ] || [ "$STALE" = 1 ] || exit 1; }   # (on a rented machine a word only: files unpacked there bear any date)
 for p in ${*:-train infer box}; do
-  case $p in uw) s=$(ls tools/uw/*.c) ;; stk) s=$(ls tools/stack/*.c) ;; synscroll) s=tools/synscroll/synscroll.c ;; *) s=src/$p.c ;; esac
+  case $p in uw) s=$(ls tools/uw/*.c); "$MCCDIR/mcc$X" -O2 -c tools/uw/uwgpu.cu -o out/uwgpu.o; s="$s out/uwgpu.o" ;; stk) s=$(ls tools/stack/*.c) ;; synscroll) s=tools/synscroll/synscroll.c ;; *) s=src/$p.c ;; esac
   # shellcheck disable=SC2086
   "$MCCDIR/mcc$X" -std=c23 -Wall -Wextra -O2 -march=${ARCH:-native} -ffast-math -fno-finite-math-only -g -D_GNU_SOURCE -I"$NWC/include" -isystem "$MCCDIR/$H/ext/include" \
     -o "out/$p$X" $s $EXTRA "$NWC/$L/libnwc.a" -L"$MCCDIR/cuda/lib64" -L"$MCCDIR/$H/ext/lib" -lcudart -lblosc -lzstd -llz4 -lz -lm -lpthread

@@ -2,6 +2,7 @@
    a dense slab (uw fill's SLAB.w.i32, SLAB.k.u8) added to the winding volume of a whole scroll. --tail: the last planes of the slab before, kept there between the calls; where two slabs share planes the one goes over into the other, evenly:
    both rise outwards, so what lies between does. All slabs need the same Y, X, NY, NX and come in order. How far two slabs were apart is said. OUT.wv.d/zZZZZZ: a file a layer of 64 planes.
    uw unpack OUT.wv OUT --org Z,Y,X --dim NZ,NY,NX: a window of it again, OUT.w.i32 and OUT.k.u8 as uw fill's.
+   uw at OUT.wv POINTS OUT: the winding at points (float32 z, y, x in voxels): 8 bytes a point: float32 winding (the cell's own; nan: outside), uint8 kind, 3 empty.
    A layer: 8 int64 (first plane, planes, NY, NX, chunk side 64, 256 steps a turn, first voxel y, x), the chunks' ends (int64 each), then the chunks: zstd over [the first value, int32; values less their neighbours' (z, y, x, one after the other), int16, low bytes and
    then high bytes; kinds, uint8]. Values: winding x 256, cells of 2 voxels. Kinds: 1 read from the strip, 4 by v3's phase, 2 filled, 3 read but overruled; +16 eased, +32 falls outwards, +64 flat. */
 #include <math.h>
@@ -78,4 +79,27 @@ int cmd_unpack(int argc, char **argv)
         z = first = h[0] + h[1]; fclose(f), free(e);
     }
     char p[900]; snprintf(p, sizeof p, "%s.w.i32", argv[3]); FILE *o = uw_new(p, "wb"); fwrite(W, 4, (size_t)n, o), uw_end(o, p); snprintf(p, sizeof p, "%s.k.u8", argv[3]); o = uw_new(p, "wb"), fwrite(K, 1, (size_t)n, o), uw_end(o, p); return 0;
+}
+/* ---- at points ---- */
+typedef struct { int64_t key, i; } atk; typedef struct { float w; uint8_t k, e[3]; } ato;
+static int byk(const void *a, const void *b) { const atk *x = a, *y = b; return x->key != y->key ? (x->key > y->key) - (x->key < y->key) : (x->i > y->i) - (x->i < y->i); }
+static atk *AK; static ato *AO; static float (*AP)[3]; static int64_t *AS; static char LF[900]; static int64_t LH[8], *LE;
+static void at_(int64_t c, void *v)   /* the points of one chunk */
+{
+    (void)v; const int64_t a = AS[c], b = AS[c + 1]; if (a == b) return; static _Thread_local uint8_t *u; static _Thread_local int32_t *q; const size_t M = S * S * S; if (!u) u = xm(3 * M + 4), q = xm(4 * M);
+    const int64_t cx = (LH[3] + S - 1) / S, cy = (LH[2] + S - 1) / S; const size_t s = (size_t)(LE[c + 1] - LE[c]); uint8_t *zb = xm(s); FILE *f = fopen(LF, "rb"); fseeko(f, 64 + 8 * cy * cx + LE[c], SEEK_SET); if (fread(zb, 1, s, f) != s || ZSTD_decompress(u, 3 * M + 4, zb, s) != 3 * M + 4) die("does not unpack:", LF); fclose(f), free(zb);
+    memcpy(q, u, 4); for (int64_t o = 0; o < (int64_t)M; o++) { const int64_t x = o % S, y = o / S % S; q[o] = (x ? q[o - 1] : y ? q[o - S] : o ? q[o - S * S] : q[0]) + (int16_t)(u[4 + o] | u[4 + (int64_t)M + o] << 8); }
+    for (int64_t j = a; j < b; j++) { const float *p = AP[AK[j].i]; int64_t w[3]; for (int k = 0; k < 3; k++) w[k] = (int64_t)floorf((p[k] + .5f) / 2) - (k ? LH[5 + k] / 2 : LH[0]); const int64_t o = (w[0] * S + w[1] % S) * S + w[2] % S; AO[AK[j].i].w = (float)q[o] / 256, AO[AK[j].i].k = u[4 + 2 * M + (size_t)o]; }
+}
+int cmd_at(int argc, char **argv);
+int cmd_at(int argc, char **argv)
+{
+    if (argc != 5) return fprintf(stderr, "usage: the head of uwdense.c\n"), 2; FILE *f = in(argv[3], ""); fseeko(f, 0, SEEK_END); const int64_t n = ftello(f) / 12; rewind(f); AP = xm(12 * (size_t)n); if (fread(AP, 12, (size_t)n, f) != (size_t)n) die("short:", argv[3]); fclose(f);
+    AK = xm(sizeof *AK * (size_t)n), AO = xm(sizeof *AO * (size_t)n); for (int64_t i = 0; i < n; i++) AO[i].w = NAN; int64_t got = 0;
+    for (int64_t pl = 0; pl < 100000;) {   /* layer by layer */
+        snprintf(LF, sizeof LF, "%s.d/z%05lld", argv[2], (long long)pl); if (!(f = fopen(LF, "rb"))) { pl++; continue; } if (fread(LH, 8, 8, f) != 8) die("short:", LF); const int64_t cy = (LH[2] + S - 1) / S, cx = (LH[3] + S - 1) / S; NC = cy * cx; LE = xm(8 * (size_t)(NC + 1)); if (fread(LE + 1, 8, (size_t)NC, f) != (size_t)NC) die("short:", LF); fclose(f);
+        int64_t m = 0; for (int64_t i = 0; i < n; i++) { int64_t w[3]; for (int k = 0; k < 3; k++) w[k] = (int64_t)floorf((AP[i][k] + .5f) / 2) - (k ? LH[5 + k] / 2 : LH[0]); if (w[0] >= 0 && w[0] < LH[1] && w[1] >= 0 && w[1] < LH[2] && w[2] >= 0 && w[2] < LH[3]) AK[m++] = (atk){w[1] / S * cx + w[2] / S, i}; }
+        qsort(AK, (size_t)m, sizeof *AK, byk); AS = xm(8 * (size_t)(NC + 2)); for (int64_t c = 0, j = 0; c <= NC; c++) { while (j < m && AK[j].key < c) j++; AS[c] = j; } uw_par_for(NC, at_, nullptr); got += m; pl = LH[0] + LH[1]; free(AS), free(LE);
+    }
+    f = uw_new(argv[4], "wb"); fwrite(AO, sizeof *AO, (size_t)n, f), uw_end(f, argv[4]); printf("uw at: %lld of %lld points lie in the volume\n", (long long)got, (long long)n); return 0;
 }
