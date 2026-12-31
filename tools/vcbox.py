@@ -1,7 +1,8 @@
 """vcbox.py ZARR LEVEL Z Y X NZ NY NX OUT [--threads N (6)]: a box of a volcomp zarr on dl.ash2txt.org as a small zarr of its own, its 128^3 chunks copied as stored
 (nt_arr reads it; tools/box.sh makes it raw). ZARR: SCROLL/volumes/NAME.zarr under the server's community-uploads/forrest/volcomp. The box is in that level's voxels
 and is widened to whole chunks; OUT/box.txt says where it lies. REFUSED: a box that touches the 3D Ink Detection Prize's reserved regions (the highest-z third of the 13
-Grand Prize volumes and every other scan of those scrolls), PHerc0332 (the test scroll; --test allows it) and the DLS scans of the first five scrolls."""
+Grand Prize volumes and every other scan of those scrolls), PHerc0332 (the test scroll; --test allows it) and the DLS scans of the first five scrolls.
+vcbox.py ZARR LEVEL --list FILE OUT: only the chunks named in FILE (z y x a line, counted in chunks; uw beyond --list writes one), in a zarr of the scan's own size: what is not in it reads 0. Shards that are there already are kept."""
 import json, os, struct, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 B = "https://dl.ash2txt.org/community-uploads/forrest/volcomp/"
@@ -33,11 +34,28 @@ def crc32c(b):
         c ^= x
         for _ in range(8): c = c >> 1 ^ (0x82f63b78 if c & 1 else 0)
     return c ^ 0xffffffff
+def listed(z, lv, lst, out, nt, test):
+    U = f"{B}{z}/{lv}"; M = json.loads(get(U + "/zarr.json")); S = M["chunk_grid"]["configuration"]["chunk_shape"][0]; C = M["codecs"][0]["configuration"]["chunk_shape"][0]; K = S // C; ib = K ** 3 * 16 + 4; G, mu, tot, t0 = {}, threading.Lock(), [0, 0], time.time()
+    for l in open(lst): c = tuple(map(int, l.split())); G.setdefault(tuple(v // K for v in c), []).append(c)
+    if not G: raise SystemExit("no chunks in " + lst)
+    if why := allowed(z, lv, min(max(c[0] for v in G.values() for c in v) * C + C, M["shape"][0]), test): raise SystemExit(f"{z}: {why}")
+    os.makedirs(out, exist_ok=True); json.dump(M, open(out + "/zarr.json", "w"))
+    def shard(s):
+        p = f"{out}/c/{s[0]}/{s[1]}/{s[2]}"; u = f"{U}/c/{s[0]}/{s[1]}/{s[2]}"
+        if os.path.exists(p) or not (b := get(u, -ib)): return
+        e = struct.unpack(f"<{K ** 3 * 2}Q", b[:-4]); I, D, at = [2 ** 64 - 1] * (2 * K ** 3), [], 0; i = [((c[0] % K) * K + c[1] % K) * K + c[2] % K for c in G[s]]
+        for o, n, j in sorted((e[2 * j], e[2 * j + 1], j) for j in i if e[2 * j] != 2 ** 64 - 1): I[2 * j], I[2 * j + 1] = at, n; D.append(get(u, o, n)); at += n
+        os.makedirs(os.path.dirname(p), exist_ok=True); b = struct.pack(f"<{len(I)}Q", *I); open(p + ".part", "wb").write(b"".join(D) + b + struct.pack("<I", crc32c(b))); os.replace(p + ".part", p)
+        with mu: tot[0] += at; tot[1] += len(D)
+    with ThreadPoolExecutor(nt) as ex: list(ex.map(shard, sorted(G)))
+    print(f"{z} level {lv}: {tot[1]} chunks, {tot[0] / 1e6:.1f} MB, {time.time() - t0:.0f} s", flush=True)
 def main():
     a = sys.argv[1:]; nt = 6; test = "--test" in a
     if test: a.remove("--test")
     if "--threads" in a: i = a.index("--threads"); nt = int(a[i + 1]); del a[i:i + 2]
-    z, lv = a[0].strip("/"), int(a[1]); o = list(map(int, a[2:5])); n = list(map(int, a[5:8])); out = a[8]; U = f"{B}{z}/{lv}"
+    z, lv = a[0].strip("/"), int(a[1])
+    if a[2] == "--list": return listed(z, lv, a[3], a[4], nt, test)
+    o = list(map(int, a[2:5])); n = list(map(int, a[5:8])); out = a[8]; U = f"{B}{z}/{lv}"
     M = json.loads(get(U + "/zarr.json")); S = M["chunk_grid"]["configuration"]["chunk_shape"][0]; C = M["codecs"][0]["configuration"]["chunk_shape"][0]; K = S // C; ib = K ** 3 * 16 + 4
     lo = [v // C for v in o]; hi = [min(-(-(p + q) // C), -(-s // C)) for p, q, s in zip(o, n, M["shape"])]
     if min(h - l for h, l in zip(hi, lo)) < 1 or min(o) < 0: raise SystemExit("the box is outside the scan")

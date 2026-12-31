@@ -1,4 +1,4 @@
-"""uwmask.py UW DIR (uwspiral.py's, after it): two slabs of the made scroll through uw slab, with the scroll's mask and without. Inside, what lies near the strip must not change; outside there is no winding; with --hold the first shared planes are the slab before's. uw dense makes the same bytes in one go."""
+"""uwmask.py UW DIR (uwspiral.py's, after it): two slabs of the made scroll through uw slab, with the scroll's mask and without. Inside, what lies near the strip must not change; outside there is no winding; with --hold the first shared planes are the slab before's. uw dense makes the same bytes in one go. Half slabs, the marks beyond the strip and the film round the scroll."""
 import os, subprocess, sys
 import numpy as np
 from scipy import ndimage as nd
@@ -35,4 +35,19 @@ def marks(v, say):
         far = np.median([np.roll(top, j) for j in range(-2, 3)], 0)[d]; m = (k[z] != 5) & ~read & (r > far); wrong += int((m != (k[z] & 128 > 0)).sum()) + int(((k[z] & 8 > 0) != (m & on[z] if say == "with papyrus" else 0 * m)).sum()); n += int(m.sum())
     print("marks", say, ": cells beyond", n, "marked otherwise", wrong); return wrong > n * 1e-3 or not n
 v = D + "/m-dense"; bad += marks(v, "without papyrus"); f = F(v); print(uw("beyond", v, D + "/umb.txt", "-")); bad += F(v) != f; uw("beyond", v, D + "/umb.txt", D); bad += marks(v, "with papyrus"); uw("beyond", v, D + "/umb.txt", "-"); print("set twice and taken off again: the same bytes", F(v) == f); bad += F(v) != f
+# half slabs: a slab in two that share 64 planes of cells as whole ones do. The strip's own windings do not change but in the planes shared
+v = D + "/m-half"; [os.remove(v + ".d/" + f) for f in (os.listdir(v + ".d") if os.path.isdir(v + ".d") else [])]; uw("dense", D + "/s", D + "/t.n", v, "--org", "0,0,0", "--dim", f"744,{NY},{NX}", "--all", D, "--half", "1", "--umb", D + "/umb.txt", "--rise", "10", "--mask", D + "/mask32", "--hold", "32"); uw("unpack", v, v, "--org", "0,0,0", "--dim", f"{NZ},{NY},{NX}")
+g, kg = np.fromfile(v + ".w.i32", "i4").reshape(s), np.fromfile(v + ".k.u8", "u1").reshape(s); d = abs(g.astype("i8") - c) / 65536; own = np.ones(s[0], bool); own[152:216] = own[460:524] = False; r = (kg & 31 == 1) & (kc & 31 == 1); x = (g == -2 ** 31) != (c == -2 ** 31); e = [float((d[own][r[own]] > .004).mean()), float((d[~own][r[~own]] > .004).mean())]
+print("half slabs: read cells moved by over .004 turn, away from the shared planes and in them:", *e, "; inside for the one and outside for the other:", int(x.sum())); bad += not e[0] < 1e-3 or not e[1] < .02 or x.any(); bad += marks(v, "without papyrus")
+# the film round a scroll: a band of five cells of even grey eight cells outside it, rough stuff outside it; papyrus is a weave. Kind 6, and nothing of the strip
+import json; rng = np.random.default_rng(5); G = np.full(s, 60, "f4"); sheet = nd.binary_dilation(near, iterations=1); G[sheet] = (130 + 28 * rng.standard_normal(s))[sheet]; far = np.zeros(s, "f4")
+for z in range(s[0]):   # cells outside the outermost sheet of the direction, its outline smoothed
+    cy, cx = (np.interp(2 * z + .5, L[:, 0], L[:, j]) / 2 - .25 for j in (1, 2)); y, x = np.mgrid[:s[1], :s[2]]; r = np.hypot(y - cy, x - cx); d = ((np.arctan2(y - cy, x - cx) / 2 / np.pi + .5) * 720).astype(int).clip(0, 719); top = np.zeros(720); np.maximum.at(top, d[sheet[z]], r[sheet[z]]); far[z] = r - nd.gaussian_filter1d(nd.maximum_filter1d(top, 41, mode="wrap"), 8, mode="wrap")[d]
+skin = (far > 8) & (far <= 13); dust = (far > 18) & (far <= 21); G[skin] = 118; G[dust] = (130 + 28 * rng.standard_normal(s))[dust]; G = (G + 4 * rng.standard_normal(s)).clip(0, 255).astype("u1"); Z = D + "/scan.zarr"
+os.makedirs(Z, exist_ok=True); json.dump(dict(zarr_format=2, shape=list(s), chunks=[128] * 3, dtype="|u1", compressor=None, fill_value=0, order="C", filters=None, dimension_separator="."), open(Z + "/.zarray", "w"))
+for q in np.ndindex(*[(n + 127) // 128 for n in s]): o = np.zeros((128,) * 3, "u1"); w = G[tuple(slice(128 * i, 128 * i + 128) for i in q)]; o[tuple(slice(0, n) for n in w.shape)] = w; o.tofile(Z + "/" + ".".join(map(str, q)))
+P1 = np.zeros((s[0], *pap.shape[1:]), bool); w = (G >= 85)[:, :, 2:]; P1[:, 5:5 + s[1], :min(w.shape[2], P1.shape[2])] = w[:, :P1.shape[1] - 5, :P1.shape[2]]
+for i in (0, 1): q = np.zeros((308, *pap.shape[1:]), bool); w = P1[308 * i:308 * i + 308]; q[:len(w)] = w; open(D + f"/slab{i}/pap.zst", "wb").write(zstandard.compress(np.packbits(q, axis=2).tobytes()))
+v = D + "/m-dense"; print(uw("beyond", v, D + "/umb.txt", D, "--list", D + "/rim.txt", "--scan", Z)); uw("unpack", v, v, "--org", "0,0,0", "--dim", f"{NZ},{NY},{NX}"); k = np.fromfile(v + ".k.u8", "u1").reshape(s); own = np.zeros(s, bool); own[4:612, 2:-2, 3:-2] = True; own &= (k != 5) & (G >= 85); six = k & 7 == 6
+e = [float(six[own & m].mean()) if (own & m).any() else -1. for m in (skin, dust, sheet)]; print("kind 6: of the film, of the stuff outside it, of the strip:", *e, "; chunks at the rim", sum(1 for _ in open(D + "/rim.txt"))); bad += not e[0] > .9 or not (e[1] > .9 or e[1] < 0) or not e[2] < 1e-3
 print("uwmask:", "FAIL" if bad else "ok"); sys.exit(int(bad))

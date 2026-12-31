@@ -224,27 +224,31 @@ static void *unpack_(void *v)
     while (I.pos < s && T.pos < T.size) { r = ZSTD_decompressStream(d, &T, &I); if (ZSTD_isError(r)) die("does not unpack:", g->f); } if (T.pos != (size_t)M) die("another size than its slab:", g->f); ZSTD_freeDStream(d), free(z);
     uw_par_on(4, g->n[0], sums_, g); return nullptr;
 }
-static bool slabat(const char *dir, int64_t z, ground *g)   /* DIR/slabs.tsv: folder, first voxel, size; the slab that begins at z */
+static bool slabat(const char *dir, int64_t z, ground *g, int64_t *in)   /* DIR/slabs.tsv: folder, first voxel, size; the slab that begins at z; in: or the last one that begins before, and how many cells before */
 {
-    char p[900], l[512], a[256]; snprintf(p, sizeof p, "%s/slabs.tsv", dir); FILE *f = fopen(p, "r"); if (!f) die("cannot read", p); long long v[6]; bool ok = false;
-    while (!ok && fgets(l, sizeof l, f)) if (sscanf(l, "%255s %lld %lld %lld %lld %lld %lld", a, v, v + 1, v + 2, v + 3, v + 4, v + 5) == 7 && v[0] == z) { ok = true; for (int k = 0; k < 3; k++) g->o[k] = v[k], g->n[k] = v[3 + k] / 2; snprintf(g->f, sizeof g->f, "%s/%s/dphi.zst", dir, a); }
-    fclose(f); return ok;
+    char p[900], l[512], a[256]; snprintf(p, sizeof p, "%s/slabs.tsv", dir); FILE *f = fopen(p, "r"); if (!f) die("cannot read", p); long long v[6]; bool ok = false, any = false;
+    while (!ok && fgets(l, sizeof l, f)) if (sscanf(l, "%255s %lld %lld %lld %lld %lld %lld", a, v, v + 1, v + 2, v + 3, v + 4, v + 5) == 7 && (v[0] == z || (in && v[0] <= z && z < v[0] + v[3] && (z - v[0]) % 2 == 0))) { ok = !in; any = true; if (in) *in = (z - v[0]) / 2; for (int k = 0; k < 3; k++) g->o[k] = v[k], g->n[k] = v[3 + k] / 2; snprintf(g->f, sizeof g->f, "%s/%s/dphi.zst", dir, a); }
+    fclose(f); return any;
 }
 /* a slab's papyrus (DIR/slabNN/pap.zst: a bit a cell, its first 308 planes: the scan's mean 85 and over), for counting only */
 uint8_t *uw_papyrus(const char *dir, const int64_t o[3], int64_t at[3], int64_t dim[3]);   /* at: its first cell in the box asked for; dim: planes, rows, cells a row */
 uint8_t *uw_papyrus(const char *dir, const int64_t o[3], int64_t at[3], int64_t dim[3])
 {
-    ground g = {0}; if (!slabat(dir, o[0], &g)) return nullptr; char *e = strstr(g.f, "dphi.zst"); snprintf(e, 9, "pap.zst"); size_t s; FILE *f = fopen(g.f, "rb"); if (!f) return nullptr; fclose(f); char *z = whole(g.f, "", 0, &s); const int64_t B = (g.n[2] + 7) / 8, M = (g.n[0] - 64) * g.n[1] * B; uint8_t *p = xm((size_t)M);
+    ground g = {0}; int64_t dz = 0; if (!slabat(dir, o[0], &g, &dz)) return nullptr; char *e = strstr(g.f, "dphi.zst"); snprintf(e, 9, "pap.zst"); size_t s; FILE *f = fopen(g.f, "rb"); if (!f) return nullptr; fclose(f); char *z = whole(g.f, "", 0, &s); const int64_t B = (g.n[2] + 7) / 8, M = (g.n[0] - 64) * g.n[1] * B; uint8_t *p = xm((size_t)M);
     ZSTD_DStream *d = ZSTD_createDStream(); ZSTD_inBuffer I = {z, s, 0}; ZSTD_outBuffer T = {p, (size_t)M, 0}; while (I.pos < s && T.pos < T.size) { const size_t r = ZSTD_decompressStream(d, &T, &I); if (ZSTD_isError(r)) die("does not unpack:", g.f); } if (T.pos != (size_t)M) die("another size than its slab:", g.f); ZSTD_freeDStream(d), free(z);
-    at[0] = 0, dim[0] = g.n[0] - 64; for (int k = 1; k < 3; k++) at[k] = (g.o[k] - o[k]) / 2, dim[k] = g.n[k]; return p;
+    at[0] = -dz, dim[0] = g.n[0] - 64; for (int k = 1; k < 3; k++) at[k] = (g.o[k] - o[k]) / 2, dim[k] = g.n[k]; return p;
 }
 /* the phase on a box of cells, wherever its slab lies: 0 outside */
 int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]);
 int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3])
 {
-    ground g = {0}; if (!slabat(dir, o[0], &g)) die("no slab of the votes begins at the box's first plane:", dir); unpack_(&g); int8_t *q = xm((size_t)(n[0] * n[1] * n[2])); const int64_t dy = (g.o[1] - o[1]) / 2, dx = (g.o[2] - o[2]) / 2; if ((g.o[1] - o[1]) % 2 || (g.o[2] - o[2]) % 2) die("the box and the slab do not lie on the same cells", "");
-    for (int64_t z = 0; z < n[0] && z < g.n[0]; z++) for (int64_t y = 0; y < g.n[1]; y++) { const int64_t Y = y + dy, a = dx < 0 ? -dx : 0, b = g.n[2] + dx > n[2] ? n[2] - dx : g.n[2]; if (Y >= 0 && Y < n[1] && b > a) memcpy(q + (z * n[1] + Y) * n[2] + a + dx, g.p + (z * g.n[1] + y) * g.n[2] + a, (size_t)(b - a)); }
-    free(g.p); return q;
+    ground g = {0}; int64_t dz = 0; if (!slabat(dir, o[0], &g, &dz)) die("no slab of the votes holds the box's first plane:", dir); const int64_t P = g.n[1] * g.n[2], dy = (g.o[1] - o[1]) / 2, dx = (g.o[2] - o[2]) / 2, z1 = dz + n[0] < g.n[0] ? dz + n[0] : g.n[0], a = dx < 0 ? -dx : 0, b = g.n[2] + dx > n[2] ? n[2] - dx : g.n[2];
+    if ((g.o[1] - o[1]) % 2 || (g.o[2] - o[2]) % 2) die("the box and the slab do not lie on the same cells", ""); int8_t *q = xm((size_t)(n[0] * n[1] * n[2])); enum { LOT = 16 }; g.p = xm((size_t)(LOT * P)); size_t s; char *zb = whole(g.f, "", 0, &s); ZSTD_DStream *d = ZSTD_createDStream(); ZSTD_inBuffer I = {zb, s, 0};
+    for (int64_t z = 0; z < z1; z += LOT) {   /* sixteen planes at a time, to the last one asked for */
+        const int64_t m = g.n[0] - z < LOT ? g.n[0] - z : LOT; ZSTD_outBuffer T = {g.p, (size_t)(m * P), 0}; while (T.pos < T.size) { const size_t had = T.pos, at = I.pos, r = ZSTD_decompressStream(d, &T, &I); if (ZSTD_isError(r)) die("does not unpack:", g.f); if (T.pos == had && I.pos == at) die("another size than its slab:", g.f); }
+        if (z + m <= dz) continue; uw_par_on(4, m, sums_, &g); for (int64_t k = 0; k < m; k++) if (z + k >= dz && z + k < z1) for (int64_t y = 0; y < g.n[1]; y++) if (y + dy >= 0 && y + dy < n[1] && b > a) memcpy(q + ((z + k - dz) * n[1] + y + dy) * n[2] + a + dx, g.p + (k * g.n[1] + y) * g.n[2] + a, (size_t)(b - a));
+    }
+    ZSTD_freeDStream(d), free(zb), free(g.p); return q;
 }
 /* turns between two points, outwards; how far every step is from a clear one (0 good, 1 none) in *bad */
 static double turns_(const float a[3], const float b[3], float *bad)
@@ -425,7 +429,7 @@ int cmd_pair(int argc, char **argv)
             O[0] = o0 + 2 * z; if (z) look();
             if (SLABS) {
                 if (z) { if (RG[0].g) free(RG[0].g->p), free(RG[0].g); RG[0] = RG[1], RG[1] = RG[2], RG[2].g = nullptr, RG[2].on = false; }
-                for (int a = 0; a < 3; a++) if (!RG[a].g) { ground *g = xm(sizeof *g); if (slabat(SLABS, O[0] + a * 2 * (372 - 64), g)) RG[a].g = g, RG[a].on = !pthread_create(&RG[a].t, nullptr, unpack_, g); else free(g); }
+                for (int a = 0; a < 3; a++) if (!RG[a].g) { ground *g = xm(sizeof *g); if (slabat(SLABS, O[0] + a * 2 * (372 - 64), g, nullptr)) RG[a].g = g, RG[a].on = !pthread_create(&RG[a].t, nullptr, unpack_, g); else free(g); }
                 if (RG[0].on) pthread_join(RG[0].t, nullptr), RG[0].on = false; if (RG[0].g) GR = *RG[0].g; else GR.p = nullptr;
             }
             if (PK) {
