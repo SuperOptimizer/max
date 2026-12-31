@@ -14,7 +14,7 @@
 #include "uwpar.h"
 int64_t uw_layer(const char *vol, int64_t *pl, int64_t h[8], int32_t **w, uint8_t **k); int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]); uint8_t *uw_papyrus(const char *dir, const int64_t o[3], int64_t at[3], int64_t dim[3]);
 static _Noreturn void die(const char *a, const char *b) { fprintf(stderr, "uw walk: %s %s\n", a, b), exit(1); }
-static void *xm(size_t n) { void *p = calloc(n ? n : 1, 1); if (!p) die("no memory", ""); return p; }
+static void *xm(size_t n) { void *p = calloc(n ? n : 1, 1); if (!p) die("no memory", ""); return uw_got(p, n); }
 enum { BANDS = 6, WHAT = 6, TILE = 8 }; static const float EDGE[BANDS] = {100, 200, 400, 800, 1200, 1e9f};   /* cells from the centre line */
 typedef struct { int64_t cells, k4, q, h, q4, red; } tally; static tally TT[BANDS][WHAT]; static int64_t RD[BANDS]; static pthread_mutex_t TM = PTHREAD_MUTEX_INITIALIZER;
 typedef struct { uint8_t *p; int8_t *f; int64_t z, oy, ox, ny, nx, at[3], n[3]; } paps;   /* a slab's papyrus, a bit a cell, as it lies in the layer's box */
@@ -33,7 +33,7 @@ static void plane_(int64_t j, void *v)
     uint8_t *s = xm((size_t)P), *out = b->pic && b->pz == zz ? xm((size_t)P) : nullptr; float *L = xm(4 * (size_t)P); const int64_t tx = nx / TILE + 3; int32_t *mark = xm(4 * (size_t)(tx * (ny / TILE + 3))), *RI = nullptr, id = 0; int64_t pn[WHAT] = {0}; int32_t *Q = xm(4 * (size_t)P); int64_t cap = 1 << 16; RI = xm(4 * (size_t)cap); float *R = xm(4 * (size_t)cap), *Y = xm(4 * (size_t)cap); tally T[BANDS][WHAT] = {0}; int64_t rd[BANDS] = {0};
     #define BAND(y, x) ({ const float r_ = hypotf((float)(y) - cy, (float)(x) - cx); int c_ = 0; while (r_ > EDGE[c_]) c_++; c_; })
     #define ANG(y, x) (atan2f((float)(y) - cy, (float)(x) - cx) * (float)(.5 / M_PI))
-    for (int64_t y = 0; y < ny; y++) for (int64_t x = 0; x < nx; x++) { const int64_t i = y * nx + x; const int c = k[i] & 7; if (c == 5 || c == 6 || !on(a, zz, y, x)) continue; s[i] = c == 1 ? 3 : 1; if (c == 1) rd[BAND(y, x)]++; if (out) out[i] = c == 1; }
+    for (int64_t y = 0; y < ny; y++) for (int64_t x = 0; x < nx; x++) { const int64_t i = y * nx + x; const int c = k[i] & 7; if (c == 5 || c == 6 || !on(a, zz, y, x)) continue; s[i] = c < 2 ? 3 : 1; if (c < 2) rd[BAND(y, x)]++; if (out) out[i] = c < 2; }
     for (int64_t i0 = 0; i0 < P; i0++) if (s[i0] == 1) {
         int64_t e = 0, g = 0, r = 0, lo[2] = {ny, nx}, hi[2] = {0}, rl[2] = {ny, nx}, rh[2] = {0}; bool loop = false; Q[e++] = (int32_t)i0, s[i0] = 2, L[i0] = SENSE * ANG(i0 / nx, i0 % nx) + (f ? (float)f[i0] / 254 : 0);
         while (g < e) {

@@ -6,7 +6,7 @@ A dense winding volume (a winding for every place of a scroll) from what lies on
   walk    uw walk: how well do numbers hold along the sheets?      film    uw beyond with the scan at the cells' size: film round the scroll is no papyrus (not where vcbox.py refuses the scan)
   pics    three planes coloured by wrap                             pack    ROOT/out/SCROLL/representations/predictions/windings/dense-9.6um-DAY[-RESERVED][-NOT-FOR-TRAINING]: layers, centre line, README, readwind.py, files.tsv
 What each scroll needs stands in windvol.tsv beside this file. PART: whole, lower or reserved, if a scroll has two. ROOT/SCROLL-PART is the work folder; a step that has ended is not done again (ROOT/SCROLL-PART/times.tsv).
---ram: how much memory it may take (else what is free); a slab is cut in 2, 3 or 4 parts where it does not fit whole (--parts sets it). --keep: so much of the disk stays free (GB), or it does not begin. It never uploads and never deletes: its last line is "READY folder size". Needs uw, Python with numpy, scipy, Pillow, zstandard, and curl; a card with 3 GB free makes one part of `uw dense` faster and is not needed."""
+--ram: how much memory it may take (else what is free: in a rented container that may be the whole machine's, so say it there); the next slab's strip is laid beside a slab where two fit; a slab is cut in 2, 3 or 4 parts where it does not fit whole (--parts sets it). --keep: so much of the disk stays free (GB), or it does not begin. It never uploads and never deletes: its last line is "READY folder size". Needs uw, Python with numpy, scipy, Pillow, zstandard, and curl; a card with 3 GB free makes one part of `uw dense` faster and is not needed."""
 import argparse, collections, concurrent.futures as cf, glob, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); BASE = "https://dl.ash2txt.org/community-uploads/forrest/volcomp/"; EXE = ".exe" if os.name == "nt" else ""
@@ -100,9 +100,11 @@ def numbers():
 def dense():
     o, d, _, _, m, n = box(); w = W + "/whole/"; say(f"  slabs in {n} part{'s' * (n > 1)}, {m:.0f} GB of memory each")
     for t in range(8):
-        r = run("dense", U, "dense", w + "S", w + "L.n", w + "w", "--org", c3(o), "--dim", c3([744] + d[1:]), "--all", W + "/votes", "--umb", w + "line.txt", "--sense", T["sense"], "--phase", W + "/votes", "--coarse", w + "L.f32", "--rise", 10, "--mask", W + "/mask32", "--hold", 32, "--along", 1, "--tail", w + "tail", *(["--parts", n] if n > 1 else []), *(["--ahead", 0] if O.ram else []), log=w + "dense.log", ok=(0, 75), keep="a")
+        r = run("dense", U, "dense", w + "S", w + "L.n", w + "w", "--org", c3(o), "--dim", c3([744] + d[1:]), "--all", W + "/votes", "--umb", w + "line.txt", "--sense", T["sense"], "--phase", W + "/votes", "--coarse", w + "L.f32", "--rise", 10, "--mask", W + "/mask32", "--hold", 32, "--along", 1, "--tail", w + "tail", *(["--parts", n] if n > 1 else []), *(["--ahead", int(O.ram >= 2 * m + 8)] if O.ram else []), log=w + "dense.log", ok=(0, 75, 137, 139, -9, -11), keep="a")
         if r == 0: return
-    raise SystemExit("FAILED dense: it hung eight times")
+        if r != 75 or "out of memory" in open(w + "dense.log", errors="replace").read()[-2000:]:   # the slab in hand found less memory than there was before: again in a minute, every second time in smaller parts; what is done stays done
+            n = min(4, n + t % 2); say(f"  no memory for the slab in hand: once more, in {n} part{'s' * (n > 1)}"); time.sleep(60)
+    raise SystemExit("FAILED dense: it hung or found too little memory eight times: see whole/dense.log")
 def walk(): run("walk", U, "walk", W + "/whole/w", W + "/whole/line.txt", W + "/votes", "--sense", T["sense"], "--every", 8, log=W + "/whole/walk.txt")
 def film():
     r = W + "/whole/rim.txt"; run("list", U, "beyond", W + "/whole/w", "-", "-", "--list", r); L = sorted(set(open(r).read().split("\n")) - {""}); open(r, "w", newline="\n").write("\n".join(L) + "\n")

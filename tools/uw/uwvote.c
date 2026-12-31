@@ -40,7 +40,7 @@ static uint8_t *COH;
 static int32_t *LAB;
 static chk *C;
 static int64_t *BASE;
-static void *xa(size_t n) { void *p = calloc(n ? n : 1, 1); if (!p) fprintf(stderr, "uw vote: no memory for %.2f GB\n", (double)n / 1e9), exit(1); return p; }
+static void *xa(size_t n) { void *p = calloc(n ? n : 1, 1); if (!p) fprintf(stderr, "uw vote: no memory for %.2f GB\n", (double)n / 1e9), exit(1); return uw_got(p, n); }
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec; }
 static double wr(double d) { return d - rint(d); }
 static void centre(double z, double *cy, double *cx)   /* in cells of the box */

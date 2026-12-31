@@ -18,6 +18,9 @@
 #include "uwzarr.h"
 #include "uwio.h"
 #include <math.h>
+#include <unistd.h>
+#include <signal.h>
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -357,8 +360,8 @@ int cmd_keep(int argc, char **argv), cmd_unkeep(int argc, char **argv), cmd_soun
 int cmd_trace(int argc, char **argv);  /* uwtrace.c */
 int cmd_tdown(int argc, char **argv);  /* uwtdown.c */
 int cmd_vote(int argc, char **argv);  /* uwvote.c */
-int cmd_fill(int argc, char **argv), cmd_coarse(int argc, char **argv), cmd_fit(int argc, char **argv), cmd_pack(int argc, char **argv), cmd_unpack(int argc, char **argv), cmd_at(int argc, char **argv), cmd_beyond(int argc, char **argv), cmd_walk(int argc, char **argv), cmd_slab(int argc, char **argv), cmd_loop(int argc, char **argv), cmd_line(int argc, char **argv);   /* uwfield.c, uwdense.c, uwline.c */
-int cmd_unvote(int argc, char **argv), cmd_quick(int argc, char **argv), cmd_pair(int argc, char **argv), cmd_strip(int argc, char **argv), cmd_paint(int argc, char **argv);   /* uwvol.c */
+int cmd_fill(int argc, char **argv), cmd_coarse(int argc, char **argv), cmd_fit(int argc, char **argv), cmd_pack(int argc, char **argv), cmd_unpack(int argc, char **argv), cmd_at(int argc, char **argv), cmd_beyond(int argc, char **argv), cmd_walk(int argc, char **argv), cmd_slab(int argc, char **argv), cmd_loop(int argc, char **argv), cmd_line(int argc, char **argv), cmd_cut(int argc, char **argv);   /* uwfield.c, uwdense.c, uwline.c */
+int cmd_unvote(int argc, char **argv), cmd_quick(int argc, char **argv), cmd_pair(int argc, char **argv), cmd_strip(int argc, char **argv), cmd_paint(int argc, char **argv), cmd_given(int argc, char **argv);   /* uwvol.c */
 /* uw slab and uw loop are watched: nothing done for UW_WATCH seconds (180): it says where it stands and ends with 75, so that a run overnight goes on with another try */
 _Atomic int64_t uw_beat; const char *_Atomic uw_at; void uw_watch(void); static int WATCH;
 static void *watch_(void *v)
@@ -366,8 +369,23 @@ static void *watch_(void *v)
     int64_t was = -1; for (int idle = 0;; idle += 5) { struct timespec t = {5, 0}; nanosleep(&t, nullptr); const int64_t b = atomic_load(&uw_beat); if (b != was) was = b, idle = 0; if (idle >= WATCH) { const char *a = atomic_load(&uw_at); fprintf(stderr, "uw: nothing has moved for %d s; at: %s, beat %lld\n", idle, a ? a : "?", (long long)b), fflush(nullptr); _Exit(75); } } return v;
 }
 void uw_watch(void) { const char *e = getenv("UW_WATCH"); WATCH = e ? atoi(e) : 180; pthread_t t; if (WATCH > 0 && !pthread_create(&t, nullptr, watch_, nullptr)) pthread_detach(t); }
+/* out of memory, said loudly: calloc gives any size, and where the machine cannot keep the promise (Windows at its commit limit) the program dies at the first touch, as if it were a fault of its own. So the large blocks are noted (uw_got), and a bad touch when nothing is left to promise ends with
+   what was asked for and 75, "another try may do", as the watch does. Any other bad touch goes on to the system */
+enum { BIGS = 1024 }; static struct { _Atomic uintptr_t p; size_t n; } BIG[BIGS]; static _Atomic int64_t NBIG; static double LOW = 4;   /* GB: less than this left is nothing left (UW_LOW) */
+void *uw_got(void *p, size_t n) { if (p && n >= (size_t)16 << 20) { const int64_t i = atomic_fetch_add(&NBIG, 1) % BIGS; atomic_store(&BIG[i].p, 0), BIG[i].n = n, atomic_store(&BIG[i].p, (uintptr_t)p); } return p; }
+static double left_(void)   /* GB the machine still promises; -1: nobody says. No stdio: a signal's handler asks */
+{
+    char b[4096]; const int f = open("/proc/meminfo", O_RDONLY); if (f < 0) return -1; const ssize_t n = read(f, b, sizeof b - 1); close(f); if (n <= 0) return -1; b[n] = 0; double s = 0; bool any = false; for (int k = 0; k < 2; k++) { const char *q = strstr(b, k ? "SwapFree:" : "MemAvailable:"); if (q) s += (double)strtoll(q + (k ? 9 : 13), nullptr, 10) * 1.024e-6, any = true; } return any ? s : -1;
+}
+static void touch_(int sig, siginfo_t *in, void *c)
+{
+    (void)c; const uintptr_t a = in ? (uintptr_t)in->si_addr : 0; double gb = 0; const int64_t m = atomic_load(&NBIG); for (int64_t i = m; i-- > 0 && i >= m - BIGS;) { const uintptr_t p = atomic_load(&BIG[i % BIGS].p); if (p && a >= p && a - p < BIG[i % BIGS].n) { gb = (double)BIG[i % BIGS].n * 1e-9; break; } }
+    const double l = left_(); if (a > 4096 && l >= 0 && l < LOW) { char s[300]; const int n = gb > 0 ? snprintf(s, sizeof s, "uw: out of memory: a block of %.2f GB was promised, but the machine has only %.2f GB left to give\n", gb, l) : snprintf(s, sizeof s, "uw: out of memory: the machine has only %.2f GB left to give\n", l); if (write(2, s, (size_t)n) < 0) {} _Exit(75); }
+    signal(sig, SIG_DFL);   /* and the same touch again */
+}
 int main(int argc, char **argv)
 {
+    { const char *e = getenv("UW_LOW"); if (e) LOW = atof(e); struct sigaction s = {0}; s.sa_sigaction = touch_, s.sa_flags = SA_SIGINFO; sigaction(SIGSEGV, &s, nullptr), sigaction(SIGBUS, &s, nullptr); }
     if (argc >= 2 && !strcmp(argv[1], "sync")) return cmd_sync(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "wraps")) return cmd_wraps(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "wrapdist")) return cmd_wrapdist(argc, argv);
@@ -393,6 +411,8 @@ int main(int argc, char **argv)
     if (argc >= 2 && !strcmp(argv[1], "unvote")) return cmd_unvote(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "strip")) return cmd_strip(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "pair")) return cmd_pair(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "given")) return cmd_given(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "cut")) return cmd_cut(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "quick")) return cmd_quick(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "paint")) return cmd_paint(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "at")) return cmd_at(argc, argv);

@@ -4,6 +4,7 @@
 #include <stdatomic.h>
 #include <stdlib.h>
 extern _Atomic int64_t uw_beat; extern const char *_Atomic uw_at;   /* the watch (uw.c): a beat for every piece of work done, and where the program is */
+void *uw_got(void *p, size_t n);   /* p, noted as a block of n bytes: so that a touch the machine cannot serve is called "out of memory" and not a fault (uw.c) */
 typedef struct { void (*fn)(int64_t, void *); void *arg; int64_t n; _Atomic int64_t next; } uwpar_job;
 static void *uwpar_main(void *p)
 {

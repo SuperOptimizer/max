@@ -15,7 +15,7 @@
 #include "uwout.h"
 #include "uwpar.h"
 static _Noreturn void die(const char *a, const char *b) { fprintf(stderr, "uw line: %s %s\n", a, b), exit(1); }
-static void *xm(size_t n) { void *p = calloc(n ? n : 1, 1); if (!p) die("no memory", ""); return p; }
+static void *xm(size_t n) { void *p = calloc(n ? n : 1, 1); if (!p) die("no memory", ""); return uw_got(p, n); }
 static const char *js(const char *h, const char *key) { char q[40]; snprintf(q, sizeof q, "\"%s\":", key); const char *p = strstr(h, q); if (!p) die("the map's first line has no", key); return p + strlen(q); }
 typedef struct { float z, y, x; bool ok; } pnt;
 static const char *MF; static int64_t H, W, B, *AT, *ZL; static float SC;   /* the map: rows, columns (from the core outwards), columns a block, where the blocks lie */

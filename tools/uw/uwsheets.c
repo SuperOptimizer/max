@@ -31,7 +31,7 @@
 #define NR GNR
 #define NZA GNZ
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec; }
-static void *xa(size_t n) { void *p = calloc(n ? n : 1, 1); if (!p) fprintf(stderr, "uw sheets: no memory for %.2f GB\n", (double)n / 1e9), exit(1); return p; }
+static void *xa(size_t n) { void *p = calloc(n ? n : 1, 1); if (!p) fprintf(stderr, "uw sheets: no memory for %.2f GB\n", (double)n / 1e9), exit(1); return uw_got(p, n); }
 static int64_t NZ, NN;
 static float *F, *R;        /* the phase; a node's radius */
 static int64_t *RAY;        /* [NZ NT + 1]: a ray's first node */

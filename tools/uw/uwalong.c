@@ -17,7 +17,7 @@ enum { B = 8, B3 = 512, THIN = 40 }; static const float CUT = .25f, FIT = .2f, N
 typedef struct { float y, x, z, th, w, ph; int32_t n; bool read, has; } bit;   /* ph: how far through its sheet it lies, turns; has: v3 says so */ typedef struct { int32_t a, b; float d; int32_t area; } tie; typedef struct { tie *e; int64_t n, cap; } ties;
 static uwalong *A; static int64_t N[3], NB; static int32_t *FIRST; static uint8_t *CNT, *NEED; static bit *BT; static ties *TE;
 static _Noreturn void die(const char *a) { fprintf(stderr, "uw along: %s\n", a), exit(1); }
-static void *xm(size_t n) { void *p = calloc(n ? n : 1, 1); if (!p) die("no memory"); return p; }
+static void *xm(size_t n) { void *p = calloc(n ? n : 1, 1); if (!p) die("no memory"); return uw_got(p, n); }
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec; }
 static inline bool pap(int64_t z, int64_t y, int64_t x)
 {
