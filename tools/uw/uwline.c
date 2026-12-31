@@ -3,8 +3,8 @@
    once along that sheet adds nothing, and the turns there fold into one another.
    Every --step voxels of height the strip is cut: from each column the point that lies at this height (its rows run aslant: on PHerc0139 the inner twelfth of a row lies 775 voxels under the row's end at the core), one column after the other a curve. How often
    it goes round a cell (--cell voxels a side) is the mean of its crossings with the four rays from the cell's middle. The line is the way up the scroll that stays in the cells the strip goes round most, away from the sheets, with little sideways motion;
-   the heights lie so near one another that the line runs through no sheet between two. Only the innermost columns have a say (--inner; 0: a fortieth of the strip, 3,000 at least): the turns outside them go round all of the core alike, and
-   where an outer turn has a hole of half a turn the curve would run straight through the core.
+   the heights lie so near one another that the line runs through no sheet between two. Only the innermost columns have a say (--inner; 0: a fortieth of the strip, 3,000 at least), at each height the innermost that lie
+   there (the core may be lost at half the heights: PHerc1545, PHerc0191): the turns outside them go round all of the core alike, and where an outer turn has a hole of half a turn the curve would run straight through the core.
    OUT.txt: z y x in voxels, as the published centre lines. Said: turns missed at the line, mean over the heights and where over 1.5; with --old the same for that line. */
 #include <math.h>
 #include <stdint.h>
@@ -42,19 +42,33 @@ static void cross(int64_t k, const pnt *a, const pnt *b)
         for (; i < n && (float)i <= hi; i++) { const float v = v0 + (v1 - v0) * ((float)i - u0) / (u1 - u0); int64_t j = (int64_t)ceilf(v); if (j < 0) j = 0; if (j > m) j = m; atomic_fetch_add_explicit(CR + k * HB + (ax ? NY * (NX + 1) + i * (NY + 1) : i * (NX + 1)) + j, u1 > u0 ? 1 : -1, memory_order_relaxed); }
     }
 }
-static int64_t NB, INN;
+static int64_t NB, INN, K0; static int32_t *CN; enum { KM = 1 << 15 };   /* CN: a block's columns with a point at each height; then how many lie further in */
+static float (*BX)[4];   /* a block's box of the columns that count most */
+static void tally_(int64_t b, void *v)
+{
+    (void)v; int64_t w; pnt *P = block(b, &w); int32_t *n = CN + b * KM, *last = xm(4 * KM); for (int64_t c = 0; c < w; c++) for (int64_t i = 0; i < H; i++) { const pnt p = P[i * w + c]; if (!p.ok) continue; const int64_t k = (int64_t)floorf(p.z / ST + .5f); if (k >= 0 && k < KM && last[k] != c + 1) last[k] = (int32_t)c + 1, n[k]++; }
+    free(last), free(P);
+}
+static bool wanted(int64_t b) { for (int64_t k = 0; k < NR; k++) if (CN[b * KM + K0 + k] < INN) return true; return false; }
+static void box_(int64_t b, void *v)
+{
+    (void)v; float *x = BX[b]; x[0] = x[1] = 1e9f, x[2] = x[3] = -1e9f; bool any = false; for (int64_t k = 0; k < NR; k++) any |= CN[b * KM + K0 + k] < INN / 2; if (!any) return;
+    int64_t w; pnt *P = block(b, &w); int32_t *n = xm(4 * (size_t)NR), *last = xm(4 * (size_t)NR); for (int64_t k = 0; k < NR; k++) n[k] = CN[b * KM + K0 + k];
+    for (int64_t c = 0; c < w; c++) for (int64_t i = 0; i < H; i++) { const pnt p = P[i * w + c]; if (!p.ok) continue; const int64_t k = (int64_t)floorf(p.z / ST + .5f) - K0; if (k < 0 || k >= NR) continue; if (last[k] != c + 1) last[k] = (int32_t)c + 1, n[k]++; if (n[k] > INN / 2) continue; x[0] = fminf(x[0], p.y), x[1] = fminf(x[1], p.x), x[2] = fmaxf(x[2], p.y), x[3] = fmaxf(x[3], p.x); }
+    free(n), free(last), free(P);
+}
 static void count_(int64_t b, void *v)
 {
-    (void)v; int64_t w; pnt *P = block(b, &w); const int64_t full = w; if (b * B + w > INN) w = INN - b * B; pnt *q = xm(sizeof *q * (size_t)NR), *was = xm(sizeof *was * (size_t)NR);
+    (void)v; if (!wanted(b)) return; int64_t w; pnt *P = block(b, &w); const int64_t full = w; int32_t *n = xm(4 * (size_t)NR); for (int64_t k = 0; k < NR; k++) n[k] = CN[b * KM + K0 + k]; pnt *q = xm(sizeof *q * (size_t)NR), *was = xm(sizeof *was * (size_t)NR);
     for (int64_t c = 0; c < w; c++) {
         for (int64_t k = 0; k < NR; k++) q[k].ok = false;
         for (int64_t i = 0; i < H; i++) { const pnt p = P[i * full + c]; if (!p.ok) continue; const int64_t k = (int64_t)floorf((p.z - Z0) / ST + .5f); if (k < 0 || k >= NR) continue; if (!q[k].ok || fabsf(p.z - ZR[k]) < fabsf(q[k].z - ZR[k])) q[k] = p; }   /* the column's point nearest to each height */
         for (int64_t k = 0; k < NR; k++) {
-            if (!q[k].ok) continue; if (was[k].ok) cross(k, was + k, q + k); else FI[b * NR + k] = q[k]; was[k] = q[k];
+            if (!q[k].ok || ++n[k] > INN) continue; if (was[k].ok) cross(k, was + k, q + k); else FI[b * NR + k] = q[k]; was[k] = q[k];
             const int64_t y = (int64_t)floorf((q[k].y - Y0) / G), x = (int64_t)floorf((q[k].x - X0) / G); if (y >= 0 && y < NY && x >= 0 && x < NX) OC[(k * NY + y) * NX + x] = 1;
         }
     }
-    memcpy(LA + b * NR, was, sizeof *was * (size_t)NR); free(P), free(q), free(was);
+    memcpy(LA + b * NR, was, sizeof *was * (size_t)NR); free(P), free(q), free(was), free(n);
 }
 static void stitch_(int64_t k, void *v) { (void)v; const pnt *was = nullptr; for (int64_t b = 0; b < NB; b++) if (FI[b * NR + k].ok) { if (was) cross(k, was, FI + b * NR + k); was = LA + b * NR + k; } }
 static float *TOP; static double SG;   /* the most a section goes round anything */
@@ -81,12 +95,13 @@ int cmd_line(int argc, char **argv)
     for (int i = 4; i + 1 < argc; i += 2) if (!strcmp(argv[i], "--old")) old = argv[i + 1]; else if (!strcmp(argv[i], "--cell")) G = strtof(argv[i + 1], nullptr); else if (!strcmp(argv[i], "--inner")) INN = atoll(argv[i + 1]); else if (!strcmp(argv[i], "--step")) ST = strtof(argv[i + 1], nullptr); else die("what is", argv[i]);
     FILE *f = fopen(MF, "rb"); static char hd[1 << 16]; if (!f || !fgets(hd, sizeof hd, f)) die("cannot read", MF); H = atoll(js(hd, "h")), W = atoll(js(hd, "w")), B = atoll(js(hd, "block")), SC = strtof(js(hd, "scale"), nullptr); NB = (W + B - 1) / B; if (G < 1 || ST < 1) die("--cell and --step are 1 or more", "");
     AT = xm(8 * (size_t)NB), ZL = xm(8 * (size_t)NB); int64_t p = ftello(f); { const char *s = strchr(js(hd, "xyz"), '['); for (int64_t i = 0; i < NB; i++) { char *e; ZL[i] = strtoll(s + 1, &e, 10), AT[i] = p, p += ZL[i], s = e; } } fclose(f);
-    /* the box of the innermost columns */
-    if (!INN) INN = W / 40 > 3000 ? W / 40 : 3000; if (INN > W) INN = W; const int64_t in = INN / 2; float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
-    for (int64_t b = 0; b * B < in; b++) { int64_t w; pnt *P = block(b, &w); for (int64_t i = 0; i < H * w; i++) { const float q[3] = {P[i].z, P[i].y, P[i].x}; if (P[i].ok && b * B + i % w < in) for (int d = 0; d < 3; d++) { if (q[d] < lo[d]) lo[d] = q[d]; if (q[d] > hi[d]) hi[d] = q[d]; } } free(P); }
-    if (hi[0] < lo[0]) die("nothing lies in the innermost columns", ""); Z0 = ceilf(lo[0] / ST) * ST, NR = (int64_t)((hi[0] - Z0) / ST) + 1; if (NR < 2) die("too few heights", ""); ZR = xm(4 * (size_t)NR); for (int64_t k = 0; k < NR; k++) ZR[k] = Z0 + (float)k * ST;
-    Y0 = lo[1] - 32, X0 = lo[2] - 32, NY = (int64_t)((hi[1] + 32 - Y0) / G) + 1, NX = (int64_t)((hi[2] + 32 - X0) / G) + 1, HB = NY * (NX + 1) + NX * (NY + 1); const int64_t P2 = NY * NX;
-    NB = (INN + B - 1) / B; CR = xm(2 * (size_t)(NR * HB)), OC = xm((size_t)(NR * P2)), FI = xm(sizeof *FI * (size_t)(NB * NR)), LA = xm(sizeof *LA * (size_t)(NB * NR)); uw_par_for(NB, count_, nullptr), uw_par_for(NR, stitch_, nullptr);
+    /* the heights where something lies, how many columns lie further in at each, the box of the innermost */
+    if (!INN) INN = W / 40 > 3000 ? W / 40 : 3000; if (INN > W) INN = W; CN = xm(4 * (size_t)(NB * KM)), BX = xm(sizeof *BX * (size_t)NB); uw_par_for(NB, tally_, nullptr); int64_t k1 = -1; K0 = -1;
+    for (int64_t k = 0; k < KM; k++) { int64_t t = 0; for (int64_t b = 0; b < NB; b++) { const int32_t n = CN[b * KM + k]; CN[b * KM + k] = (int32_t)t, t += n; } if (t >= 500) { if (K0 < 0) K0 = k; k1 = k; } }
+    if (K0 < 0 || k1 <= K0) die("too few heights", ""); NR = k1 - K0 + 1, Z0 = (float)K0 * ST; ZR = xm(4 * (size_t)NR); for (int64_t k = 0; k < NR; k++) ZR[k] = Z0 + (float)k * ST;
+    uw_par_for(NB, box_, nullptr); float bx[4] = {1e9f, 1e9f, -1e9f, -1e9f}; for (int64_t b = 0; b < NB; b++) bx[0] = fminf(bx[0], BX[b][0]), bx[1] = fminf(bx[1], BX[b][1]), bx[2] = fmaxf(bx[2], BX[b][2]), bx[3] = fmaxf(bx[3], BX[b][3]);
+    Y0 = bx[0] - 32, X0 = bx[1] - 32; for (;; G *= 1.25f) { NY = (int64_t)((bx[2] + 32 - Y0) / G) + 1, NX = (int64_t)((bx[3] + 32 - X0) / G) + 1; if (NY * NX < 300000) break; }   /* (coarser cells where the innermost turns that are left lie far apart) */
+    HB = NY * (NX + 1) + NX * (NY + 1); const int64_t P2 = NY * NX; CR = xm(2 * (size_t)(NR * HB)), OC = xm((size_t)(NR * P2)), FI = xm(sizeof *FI * (size_t)(NB * NR)), LA = xm(sizeof *LA * (size_t)(NB * NR)); uw_par_for(NB, count_, nullptr), uw_par_for(NR, stitch_, nullptr);
     double *mo = xm(8 * (size_t)NR), sum = 0; uw_par_for(NR, most_, mo); for (int64_t k = 0; k < NR; k++) sum += mo[k]; SG = sum < 0 ? -1 : 1;
     /* the way up the scroll */
     const int64_t n = NR;
@@ -108,6 +123,6 @@ int cmd_line(int argc, char **argv)
         if (old) { int i = 0; while (i + 1 < nu && U[i + 1][0] < z) i++; const int j = i + 1 < nu ? i + 1 : i; const double t = j == i ? 0 : fmin(1, fmax(0, (z - U[i][0]) / (U[j][0] - U[i][0]))), yy = U[i][1] + t * (U[j][1] - U[i][1]), xx = U[i][2] + t * (U[j][2] - U[i][2]), q = TOP[a] - SG * at(M, yy, xx); m1 += q, b1 += q > 1.5, far += hypot(yy - y, xx - x); }
         fprintf(g, "%.1f %.1f %.1f\n", z, y, x);
     }
-    uw_end(g, argv[3]); const double q = 1 / (double)n; printf("uw line: %s: %lld heights; turns missed at the line %.2f in the mean, over 1.5 at %.3f of the heights; at most %.0f voxels sideways from one to the next\n", argv[3], (long long)n, m0 * q, b0 * q, side);
+    uw_end(g, argv[3]); const double q = 1 / (double)n; printf("uw line: %s: %lld heights; turns missed at the line %.2f in the mean, over 1.5 at %.3f of the heights; at most %.0f voxels sideways from one to the next; cells of %.1f\n", argv[3], (long long)n, m0 * q, b0 * q, side, (double)G);
     if (old) printf("uw line: %s: turns missed %.2f, over 1.5 at %.3f of the heights; %.0f voxels from the new line in the mean\n", old, m1 * q, b1 * q, far * q); return 0;
 }
