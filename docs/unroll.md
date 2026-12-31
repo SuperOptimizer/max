@@ -29,6 +29,11 @@ All in `tools/bench/contest`, for Linux machines with the folders their heads de
 | `figs.sh`, `after.sh` | the figures and layers of faults | |
 | `mkpub.sh`, `publish.py` | the published folder and its README | |
 
+**The published surface in two more forms** (`tools/surf`, 30 December 2026): `spiral.py SCROLL/segments/NAME WORK OUT` reads a published strip's map and writes the whole spiral into one file of
+[surface-compressor](https://github.com/SuperOptimizer/surface-compressor) (`SCROLL-NAME.sfc`, places right to .25 voxel in 8 to 9.6 um scans and 1 voxel in 2.4 um scans, with grade and wrap of every point)
+and a tifxyz folder a wrap (`wraps/w001` at the core, `wraps.tsv`). `turns.c` counts the wraps: the angle round the centre line is carried over the strip from point to point; pieces that nothing joins are set by their
+neighbours over the gap, and where that stays a guess `wraps.tsv` and the README say so. Every point lies in one wrap, those on the ray where a wrap ends in two. A set of sheets has its folders already and gets the one file.
+
 `tools/bench/p3` holds the programs under them; they began with PHercParis3 and carry its name.
 `tools/unroll`, `src/spfit.c` (a spiral fit) and `tools/stack` (flat stacks instead of a spiral) are older or other ways. None of the published strips comes from them.
 

@@ -50,7 +50,9 @@ def rows(T):
     th.update({"hand-" + k: v[0] + "-s.webp" for k, v in HAND.items()}); return out, th
 def links(sc, d, q, s):
     """the links of one unwrap"""
-    b = f"volcomp/{sc}/segments/{d}"; o = [a(b, "Unwrap" if "unroll" in d else "Sheets")]; ink = s["pred"].get("ink/", {})
+    b = f"volcomp/{sc}/segments/{d}"; o = [a(b, "Unwrap" if "unroll" in d else "Sheets")]; ink = s["pred"].get("ink/", {}); F = q["files"]; k = next((f for f in F if f.endswith(".sfc")), "")
+    if "wraps/" in F or k and "sheets" in d: o.append(a(b + ("wraps/" if "wraps/" in F else ""), "tifxyz"))   # (user, 2026-12-30: every surface in two forms; sheets are a tifxyz each in the folder itself)
+    if k: o.append(a(b + k, "sfc" + (f" ({F[k][0]})" if F[k][0] not in ("", "-") else "")))
     for i in sorted(q["ink"], key=lambda x: x != "reader-v3-v4-studio/"): o.append(a(b + "ink/" + i, "Ink pictures" + ("" if i.startswith("reader-v3") else f", {nets(i)}")))
     if sc == "PHercParis4":  # user, 2026-12-29: the small net alone is its ink map; 15 of 174 boxes of the three nets are not linked
         o += [a(f"volcomp/{sc}/representations/predictions/ink/{m}", "Ink maps") for m in ink if m == f"ink2d-small-2.8m-{d}"]

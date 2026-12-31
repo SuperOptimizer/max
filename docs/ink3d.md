@@ -7,6 +7,7 @@ It is given a cube of the raw scan and says for every voxel of it how likely ink
 - **Input:** 1024^3 voxels at 2.4 um, 2.458 mm a side, one channel. Scans of 8 to 9.6 um are interpolated up, finer ones used nearly as they are.
 - **Shape** (`src/net24.h`): a U-Net whose first layers have a stride, with some attention at the bottom, so that the large window is used and not only fed in. The settings are the string `--net24` in `tools/ph2/go.sh`.
 - **Trainer:** `src/first24.c`. **Reading a scan:** `src/infer.c`, `infer CKPT SCAN OUT --net24 ..`; cubes may overlap and are blended.
+- **What it wrote:** `src/inkstrip.c` shows a 3D ink volume along a laid strip (the most over the layers about the written face; `--flip 1` the other side, a control). `src/inkpack.c` packs infer's output with volcomp and builds its coarser levels.
 - **Before it:** a U-Net of 25 million weights on 192^3 at 9.6 um (`src/train.c`, `src/net.h`). The small run in the README trains this one, because it fits on a processor.
 
 ## How it was trained
