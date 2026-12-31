@@ -35,8 +35,9 @@ def uw(*a):
     r = subprocess.run([U, *a], capture_output=True, text=True); print(r.stdout[-700:] if a[0] == "fill" else r.stdout.strip().split("\n")[-1])
     if r.returncode: sys.exit(r.stderr)
 o = ["--org", "0,0,0", "--dim", f"{NZ},{NY},{NX}", "--umb", D + "/umb.txt"]
-uw("pair", D + "/s", "-", D + "/g", *o); uw("quick", D + "/g.g", D + "/g.n"); q = np.fromfile(D + "/g.n", "i4"); n = np.bincount(N["comp"], minlength=nc); d = q - num; d -= int(np.median(np.repeat(d, n)))
-print(f"{nc} pieces, {have.mean():.3f} of the strip there, {wrong} of {len(E)} ties given a wrong one beside: wrong numbers on {int((d != 0).sum())} pieces, {n[d != 0].sum() / n.sum():.5f} of the nodes")
+uw("pair", D + "/s", "-", D + "/g", *o, *sys.argv[4:]); uw("quick", D + "/g.g", D + "/g.n"); q = np.fromfile(D + "/g.n", "i4"); n = np.bincount(N["comp"], minlength=nc); d = q - num; d -= int(np.median(np.repeat(d, n)))
+nz = n > 0; print(f"{nc} pieces, {have.mean():.3f} of the strip there, {wrong} of {len(E)} ties given a wrong one beside: wrong numbers on {int((d != 0).sum())} pieces, {n[d != 0].sum() / n.sum():.5f} of the nodes")
+if "count" in sys.argv: sys.exit()
 NZ = 744; o[3] = f"{NZ},{NY},{NX}"; (num if "true" in sys.argv else q - int(np.median(np.repeat(q - num, n)))).astype("i4").tofile(D + "/t.n");
 if "true" in sys.argv: cc = np.bincount(N["comp"], N["c"], nc) / n; print("wrong by, along the strip:", [(int(b), int(np.median(np.repeat(d, n)[np.repeat(cc // (NC / 12) == b, n)]))) for b in range(12)])
 uw("pair", D + "/s", D + "/t.n", D + "/w", *o); uw("fill", D + "/w.w.i32", D + "/f", *o, "--rise", "100")

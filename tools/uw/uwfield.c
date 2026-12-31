@@ -961,7 +961,7 @@ int cmd_polar(int argc, char **argv)
 /* ---- uw fill: a dense winding with holes made whole ----
    uw fill A.w.i32 OUT --org Z,Y,X --dim NZ,NY,NX --umb FILE [--smooth 1] [--rounds 5] [--hard 2] [--cg 30] [--hide R,COUNT[,SEED]]
       [--phase FILE.i8] [--sense -1] [--coarse C.f32] [--rise ROUNDS]
-   --phase: v3's phase on the same cells (uw unvote): where the strip has nothing and the field knows the whole turn, the sheet is laid where the phase has it, twice over. --coarse: uw coarse's field, a weak hold in blocks without a reading.
+   --phase: v3's phase on the same cells (uw unvote; or a folder of slabs as for uw pair --slabs): where the strip has nothing and the field knows the whole turn, the sheet is laid where the phase has it, twice over. --coarse: uw coarse's field, a weak hold in blocks without a reading.
    --rise: eased until it rises outwards, by the slopes the sheets have. OUT.k.u8: 1 read, 2 filled, 3 read but over half a turn off, 4 by phase; +16 eased, +32 falls outwards all the same, +64 all but flat.
    A: uw paint's, cells of 2 voxels, turns x 65536, INT32_MIN: none. The winding is one smooth field that grows outwards, so a hole is filled as a spline is: on blocks of 4 cells the field's slope (in the frame turned with the angle
    about the centre line) is carried through the holes as a membrane, then the field whose steps come nearest to these slopes is laid through what was read, robustly: what cannot be right (a patch a turn off) is overruled by its surroundings.
@@ -1062,6 +1062,7 @@ static void fback_z(int64_t z, void *v)   /* does it grow outwards everywhere? *
     for (int k = 0; k < 4; k++) atomic_fetch_add(&FC[4 + k], n[k]);
 }
 /* v3's phase as a witness of where a sheet lies that the strip lacks: the whole turn is the field's, so nothing is counted by it. Only where the field is near enough to say which */
+int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]);
 static int8_t *FP; static int FSN = -1; static float FSNAP = .3f;
 static void fsnap_z(int64_t z, void *v)
 {
@@ -1163,7 +1164,8 @@ int cmd_fill(int argc, char **argv)
     if (!(f = fopen(argv[2], "rb"))) return fprintf(stderr, "uw fill: no %s\n", argv[2]), 1;
     for (int64_t z = 0; z < FD[0]; z++) if (fread(FW + z * P, 4, (size_t)P, f) != (size_t)P) return fprintf(stderr, "uw fill: %s is too short\n", argv[2]), 1;
     fclose(f);
-    if (ph) { FP = xa((size_t)M); if (!(f = fopen(ph, "rb"))) return fprintf(stderr, "uw fill: no %s\n", ph), 1; for (int64_t z = 0; z < FD[0]; z++) if (fread(FP + z * P, 1, (size_t)P, f) != (size_t)P) return fprintf(stderr, "uw fill: %s is too short\n", ph), 1; fclose(f); }
+    if (ph && !strstr(ph, ".i8")) { const int64_t o[3] = {(int64_t)FO[0], (int64_t)FO[1], (int64_t)FO[2]}; FP = uw_phase(ph, o, FD); }
+    else if (ph) { FP = xa((size_t)M); if (!(f = fopen(ph, "rb"))) return fprintf(stderr, "uw fill: no %s\n", ph), 1; for (int64_t z = 0; z < FD[0]; z++) if (fread(FP + z * P, 1, (size_t)P, f) != (size_t)P) return fprintf(stderr, "uw fill: %s is too short\n", ph), 1; fclose(f); }
     if (co) { if (!(f = fopen(co, "rb")) || fread(FCH, 8, 8, f) != 8) return fprintf(stderr, "uw fill: no %s\n", co), 1; const size_t m = (size_t)(FCH[5] * FCH[6]); FCO = xa(4 * m * (size_t)FCH[4]); for (int64_t z = 0; z < FCH[4]; z++) if (fread(FCO + (size_t)z * m, 4, m, f) != m) return fprintf(stderr, "uw fill: %s is too short\n", co), 1; fclose(f); }
     /* what is kept back */
     const int64_t S = 2 * hr + 1; int32_t *H = xa(4 * (size_t)(hn * S * S * S) + 4); int64_t (*hc)[3] = xa(24 * (size_t)hn + 24); uint64_t rs = 0x9e3779b97f4a7c15ull * (uint64_t)(hs + 1);

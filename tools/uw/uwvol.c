@@ -225,6 +225,14 @@ static bool slabat(const char *dir, int64_t z, ground *g)   /* DIR/slabs.tsv: fo
     while (!ok && fgets(l, sizeof l, f)) if (sscanf(l, "%255s %lld %lld %lld %lld %lld %lld", a, v, v + 1, v + 2, v + 3, v + 4, v + 5) == 7 && v[0] == z) { ok = true; for (int k = 0; k < 3; k++) g->o[k] = v[k], g->n[k] = v[3 + k] / 2; snprintf(g->f, sizeof g->f, "%s/%s/dphi.zst", dir, a); }
     fclose(f); return ok;
 }
+/* the phase on a box of cells, wherever its slab lies: 0 outside */
+int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3]);
+int8_t *uw_phase(const char *dir, const int64_t o[3], const int64_t n[3])
+{
+    ground g = {0}; if (!slabat(dir, o[0], &g)) die("no slab of the votes begins at the box's first plane:", dir); unpack_(&g); int8_t *q = xm((size_t)(n[0] * n[1] * n[2])); const int64_t dy = (g.o[1] - o[1]) / 2, dx = (g.o[2] - o[2]) / 2; if ((g.o[1] - o[1]) % 2 || (g.o[2] - o[2]) % 2) die("the box and the slab do not lie on the same cells", "");
+    for (int64_t z = 0; z < n[0] && z < g.n[0]; z++) for (int64_t y = 0; y < g.n[1]; y++) { const int64_t Y = y + dy, a = dx < 0 ? -dx : 0, b = g.n[2] + dx > n[2] ? n[2] - dx : g.n[2]; if (Y >= 0 && Y < n[1] && b > a) memcpy(q + (z * n[1] + Y) * n[2] + a + dx, g.p + (z * g.n[1] + y) * g.n[2] + a, (size_t)(b - a)); }
+    free(g.p); return q;
+}
 /* turns between two points, outwards; how far every step is from a clear one (0 good, 1 none) in *bad */
 static double turns_(const float a[3], const float b[3], float *bad)
 {
@@ -277,16 +285,16 @@ static const snode *nextout(const quad *Q, const float p[3], double w, float *di
     }
     return nullptr;
 }
-/* how far apart sheets lie hereabouts, by cubes of 256 voxels: the lower third of the ways to the next sheet of strip, for the longer ones have a sheet missing on them. So many turns a way most likely is */
+/* how far apart sheets lie hereabouts, by cubes of 256 voxels: the ways at two fifths from the shortest to the next sheet of strip, for the longer ones have a sheet missing on them. So many turns a way most likely is */
 enum { CUBE = 256 };
 static float *GAP; static _Atomic int (*GH)[FAR + 1]; static int64_t GN_[3];
 static int64_t cube_(const float p[3]) { int64_t j = 0; for (int a = 0; a < 3; a++) { const int64_t c = (int64_t)floorf((p[a] - (float)O[a]) / CUBE) + 1; if (c < 0 || c >= GN_[a]) return -1; j = j * GN_[a] + c; } return j; }
-static _Atomic int64_t GC[3];
+static _Atomic int64_t GC[3]; static float PCT = .4f;
 static void guess_(int64_t b, void *v)
 {
     (void)v; for (int64_t i = b * 4096; i < (b + 1) * 4096 && i < PK; i++) {
         if (GAP[i] <= 0) continue; const int64_t j = cube_(PN[i].p); if (j < 0) continue; int64_t all = 0, n = 0; int k = 0; for (int q = 0; q <= FAR; q++) all += GH[j][q]; if (all < 40) continue;
-        while (k < FAR && (n + GH[j][k]) * 3 < all) n += GH[j][k++]; const float sp = (float)k + ((float)all / 3 - (float)n) / (float)(GH[j][k] + 1), t = GAP[i] / sp; const int u = t < 1 ? 1 : (int)lrintf(t);
+        while (k < FAR && (float)(n + GH[j][k]) < PCT * (float)all) n += GH[j][k++]; const float sp = (float)k + (PCT * (float)all - (float)n) / (float)(GH[j][k] + 1), t = GAP[i] / sp; const int u = t < 1 ? 1 : (int)lrintf(t);
         vedge *e = PE + 2 * i + 1; e->k += u - 1, e->w = fabsf(t - (float)u) < .3f || t < 1 ? .5f / (float)u : .1f / (float)u; atomic_fetch_add(&GC[u == 1 ? 0 : u == 2 ? 1 : 2], 1);
     }
 }
@@ -349,13 +357,13 @@ int cmd_pair(int argc, char **argv);
 int cmd_pair(int argc, char **argv)
 {
     if (argc < 5) return fprintf(stderr, "usage: the head of uwvol.c\n"), 2;
-    for (int i = 5; i + 1 < argc; i += 2) if (!strcmp(argv[i], "--org")) three(argv[i + 1], O); else if (!strcmp(argv[i], "--dim")) three(argv[i + 1], D); else if (!strcmp(argv[i], "--sense")) SN = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--umb")) umb(argv[i + 1]); else if (!strcmp(argv[i], "--cut")) CUT = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--rule")) RULEW = strtof(argv[i + 1], nullptr); else if (!strcmp(argv[i], "--blocks")) BV = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--slabs")) SLABS = argv[i + 1]; else die("what is", argv[i]);
+    for (int i = 5; i + 1 < argc; i += 2) if (!strcmp(argv[i], "--org")) three(argv[i + 1], O); else if (!strcmp(argv[i], "--dim")) three(argv[i + 1], D); else if (!strcmp(argv[i], "--sense")) SN = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--umb")) umb(argv[i + 1]); else if (!strcmp(argv[i], "--cut")) CUT = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--pct")) PCT = strtof(argv[i + 1], nullptr); else if (!strcmp(argv[i], "--rule")) RULEW = strtof(argv[i + 1], nullptr); else if (!strcmp(argv[i], "--blocks")) BV = atoi(argv[i + 1]); else if (!strcmp(argv[i], "--slabs")) SLABS = argv[i + 1]; else die("what is", argv[i]);
     if (D[0] < 2 || !nu) die("--org, --dim and --umb are needed", ""); for (int a = 0; a < 3; a++) D[a] /= 2;
     snprintf(NF, sizeof NF, "%s.nodes", argv[2]); FILE *nf = fopen(NF, "rb"); int64_t h[4]; if (!nf || fread(h, 8, 4, nf) != 4) die("cannot read", NF); const int64_t nc = h[1], ne = h[2]; PALL = h[0], PH_ = h[3];
     vedge *T = xm(sizeof *T * (size_t)(ne + 1)); fseeko(nf, 32 + PALL * (int64_t)sizeof(snode), SEEK_SET); if (fread(T, sizeof *T, (size_t)ne, nf) != (size_t)ne) die("short:", NF); fclose(nf);
     const bool two = strcmp(argv[3], "-"); size_t s; if (two) { PNUM = whole(argv[3], "", 0, &s); if ((int64_t)(s / 4) != nc) die("not this strip's numbers:", argv[3]); }
     CTILE = xm(4 * (size_t)nc + 4); memset(CTILE, 255, 4 * (size_t)nc); const int64_t allz = D[0], o0 = O[0]; if ((!two || BV) && D[0] > 372) D[0] = 372;   /* one solve of a whole scroll: its links are looked for in windows of 744 voxels, 64 of them shared with the next on each side */
-    pick(); out_();
+    if (D[0] < allz) O[0] = o0 + allz; pick(); if (!PK) die("no node of the strip lies in the middle of the box", ""); out_(); if (O[0] != o0) O[0] = o0, pick();
     const size_t M = (size_t)(D[0] * D[1] * D[2]); OWN_ = xm(4 * M); char p[900];
     if (two && BV) {
         int64_t nb = 1; for (int a = 0; a < 3; a++) BO[a] = O[a], BN[a] = (2 * (a ? D[a] : allz) + BV - 1) / BV, nb *= BN[a]; BK = xm(48 * (size_t)nb); for (int i = 0; i < 256; i++) pthread_mutex_init(BM + i, nullptr);
