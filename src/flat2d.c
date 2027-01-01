@@ -340,7 +340,23 @@ static nt par(int rank, const int64_t *sh, double he)
     return p;
 }
 static nt lrelu(nt x) { return nt_max(x, nt_muls(x, .01)); }
-static nt inorm(nt x) { const int64_t c = nt_dim(x, 1); nt g = par(1, &c, -1), b = par(1, &c, 0); return nt_group_norm(x, (int)c, g, b, 1e-5); }
+static int READS;   /* 1: the net only reads */
+/* InstanceNorm. Reading, both sums are taken in one pass over the map (nt_group_norm's second waits for the first's mean), and the mean and deviation are made for every pixel where the map is read: a handful of operations more in place of two launches a norm.
+   The mean of x^2 less the mean's square cancels where |mean| >> deviation: a conv's answers have means of their deviations' size or less */
+static nt inorm(nt x)
+{
+    const int64_t c = nt_dim(x, 1);
+    nt g = par(1, &c, -1), b = par(1, &c, 0);
+    if (!READS) return nt_group_norm(x, (int)c, g, b, 1e-5);
+    const int r = nt_rank(x);
+    const int64_t B = nt_dim(x, 0), n = nt_numel(x) / (B * c);
+    int64_t s[5], o[5], e[5];
+    for (int i = 0; i < r; i++) s[i] = nt_dim(x, i), o[i] = i == 1 ? c : 1, e[i] = i < 2 ? s[i] : 1;
+    nt v = nt_reshape(x, 3, (int64_t[]){B, c, n}), m = nt_expand(nt_reshape(nt_sum(v, 4, 1), r, e), r, s), q = nt_expand(nt_reshape(nt_sum(nt_square(v), 4, 1), r, e), r, s);
+    m = nt_muls(m, 1. / (double)n), q = nt_muls(q, 1. / (double)n);
+    nt y = nt_mul(nt_sub(x, m), nt_rsqrt(nt_adds(nt_max(nt_sub(q, nt_square(m)), nt_const(0)), 1e-5)));
+    return nt_add(nt_mul(y, nt_reshape(g, r, o)), nt_reshape(b, r, o));
+}
 static nt conv3(nt x, int64_t co) { const int64_t ci = nt_dim(x, 1); return nt_conv(x, par(5, (int64_t[]){co, ci, 3, 3, 3}, (double)(ci * 27)), nullptr, (int[]){1, 1, 1}, nullptr, 1); }
 static nt conv2(nt x, int64_t co, int k, int s)
 {
@@ -575,11 +591,13 @@ static void read_once(const bank *b, const piece *p, int B, float *o, int v0, in
         if (i0 >= 0 && i0 < n) {
             reading *q = &a[1];
             for (int j = q->n; j % B; j++) memcpy(q->s.x + j * t * ND, q->s.x + (q->n - 1) * t * ND, (size_t)(t * ND)), memcpy(q->s.st + 4 * j, q->s.st + 4 * (q->n - 1), 16);
-            for (int g = 0; g < q->n; g += B) {
-                float st[4 * 64];
+            static float sts[GO][4 * 64];
+            for (int g = 0; g < q->n; g += B) {   /* (a batch is launched while the card still works on the one before) */
+                float *st = sts[g / B];
                 for (int j = 0; j < B; j++) for (int k = 0; k < 4; k++) st[k * B + j] = ONE ? ONE[k] : q->s.st[4 * (g + j) + k];
-                nt_step_begin(), nt_out(net(feed_in(q->s.x + g * t * ND, st, B)), q->z + g * t * HEADS), nt_step_end();
+                nt_step_begin(), nt_out(net(feed_in(q->s.x + g * t * ND, st, B)), q->z + g * t * HEADS), nt_step_end_async();
             }
+            nt_sync();
             if (keep) for (int j = 0; j < q->n; j++) for (int64_t k = 0; k < t; k++) { const float e = q->z[j * HEADS * t + k]; keep[(i0 + j) * t + k] = LOGIT ? e : 1 / (1 + expf(-e)); }
         }
         if (in) pthread_join(ti, nullptr);
@@ -1219,10 +1237,10 @@ int main(int argc, char **argv)
     int64_t steps = 20000, warm = 200, every = 2000, stop = 0, keep = 0;
     double lr = 1e-3, wd = .01, ema = .999;
     uint64_t seed = 1;
-    const char *nets = nullptr;
+    const char *nets = nullptr, *gout = nullptr;
     for (int i = tm ? 3 : rd ? 5 : 4; i + 1 < argc; i += 2) {
         const char *a = argv[i], *v = argv[i + 1];
-        if (!strcmp(a, "--net")) nets = v; else if (!strcmp(a, "--heads")) HEADS = atoi(v); else if (!strcmp(a, "--steps")) steps = atoll(v); else if (!strcmp(a, "--batch")) B = atoi(v); else if (!strcmp(a, "--win")) T = atoi(v);
+        if (!strcmp(a, "--net")) nets = v; else if (!strcmp(a, "--gradout")) gout = v; else if (!strcmp(a, "--heads")) HEADS = atoi(v); else if (!strcmp(a, "--steps")) steps = atoll(v); else if (!strcmp(a, "--batch")) B = atoi(v); else if (!strcmp(a, "--win")) T = atoi(v);
         else if (!strcmp(a, "--lr")) lr = atof(v); else if (!strcmp(a, "--wd")) wd = atof(v); else if (!strcmp(a, "--warmup")) warm = atoll(v); else if (!strcmp(a, "--ema")) ema = atof(v); else if (!strcmp(a, "--seed")) seed = strtoull(v, nullptr, 10);
         else if (!strcmp(a, "--jobs")) JOBS = atoi(v), JOBS = JOBS < 1 ? 1 : JOBS > 64 ? 64 : JOBS; else if (!strcmp(a, "--every")) every = atoll(v); else if (!strcmp(a, "--depth")) ND = atoi(v); else if (!strcmp(a, "--stop")) stop = atoll(v); else if (!strcmp(a, "--strong")) STRONG = atoi(v); else if (!strcmp(a, "--teach")) TLOG = atoi(v); else if (!strcmp(a, "--hand")) HW = (float)atof(v); else if (!strcmp(a, "--keep")) keep = atoll(v);
         else if (!strcmp(a, "--sheet")) sheet = atoi(v); else if (!strcmp(a, "--strip")) strip = atoll(v); else if (!strcmp(a, "--over")) OVER = atoi(v); else if (!strcmp(a, "--hop")) HOP = atoi(v), HOP = HOP < 0 || HOP > T ? 0 : HOP; else if (!strcmp(a, "--rims")) RIMS = atoi(v); else if (!strcmp(a, "--logit")) LOGIT = atoi(v); else if (!strcmp(a, "--views")) VIEWS = atoi(v);
@@ -1233,11 +1251,12 @@ int main(int argc, char **argv)
     }
     if (plan) { GD.grid = argv[2], plan_ground(strip ? strip : 8192, argv[3]); return 0; }
     if (!nets) die("--net is missing", nullptr);
+    setenv("NWC_STORE_BF16", train ? "16" : "0.1", 0);   /* (maps of so many MB and more in bf16, as the convs read them, unless the environment says: docs/flat-ink.md, "Speed") */
     if (ND < 9 || ND > 23 || !(ND & 1) || T % 32 || (HEADS != 1 && HEADS != 3)) die("--depth odd, 9 to 23; --win a multiple of 32; --heads 1 or 3", nullptr);
     net_of(nets), PR.seed = seed * 1000;
     const int64_t t = (int64_t)T * T;
     if (tm || rd) {
-        PR.name = tm && !strcmp(argv[2], "-") ? "flat" : "ema";
+        PR.name = tm && !strcmp(argv[2], "-") ? "flat" : "ema", READS = !getenv("FLAT_NORM");   /* FLAT_NORM=1: the norm as in training, to compare */
         slot s = {calloc(1, (size_t)(B * t * ND)), nullptr, nullptr, xm(16 * (size_t)B)};
         for (int i = 0; i < 4 * B; i++) s.st[i] = (float[]){100, .05f, 0, 255}[i / B];
         float *z = xm(4 * (size_t)(B * t * HEADS));
@@ -1298,6 +1317,7 @@ int main(int argc, char **argv)
     nt q = net(feed_in(FD.s[0].x, FD.s[0].st, B));
     (void)q, nt_step_end();
     nt *av = xm(sizeof(nt) * (size_t)PR.n), *g = xm(sizeof(nt) * (size_t)PR.n);
+    float **gb = xm(sizeof *gb * (size_t)PR.n);
     int64_t np = 0;
     for (int i = 0; i < PR.n; i++) {
         char nm[32];
@@ -1319,7 +1339,8 @@ int main(int argc, char **argv)
     pthread_t th[64];
     for (int i = 0; i < JOBS; i++) pthread_create(&th[i], nullptr, feeder, nullptr);
     double sl = 0, sn = 0, wait = 0, t0 = now();
-    int64_t n = 0;
+    int64_t n = 0, due = s0;   /* due: the first step whose loss has not come yet. A step is launched, and the next one is laid out while the card works on it: its loss comes, and its slot is free, at the next step's end */
+    float Ls[2], Gs[2];
     for (int64_t s = s0; s < steps && (!stop || s < stop); s++) {
         const double a = now();
         const int k = (int)(s % SLOTS);
@@ -1327,7 +1348,6 @@ int main(int argc, char **argv)
         while (FD.left[k]) pthread_cond_wait(&FD.cv, &FD.mu);
         pthread_mutex_unlock(&FD.mu), wait += now() - a;
         const slot *d = &FD.s[k];
-        float L, G;
         const float da = (float)(1 - fmin(ema, (double)(s + 1) / (double)(s + 10)));
         o.lr = lr * (s < warm ? (double)(s + 1) / (double)warm : .005 + .995 * .5 * (1 + cos(M_PI * (double)(s - warm) / (double)(steps - warm))));
         nt_step_begin();
@@ -1336,6 +1356,7 @@ int main(int argc, char **argv)
         nt ce = nt_div(nt_sum_all(nt_mul(nt_add(nt_sub(nt_relu(z), nt_mul(z, y)), nt_log(nt_adds(nt_exp(nt_neg(nt_abs(z))), 1))), w)), sw), p = nt_sigmoid(z), wp = nt_mul(w, p);
         nt dc = nt_div(nt_adds(nt_muls(nt_sum_all(nt_mul(wp, y)), 2), 1), nt_adds(nt_add(nt_sum_all(nt_mul(wp, p)), nt_sum_all(nt_mul(w, nt_square(y)))), 1)), l = nt_add(ce, nt_muls(nt_sub(nt_const(1), dc), .5));
         nt_grad(l, PR.n, PR.p, g);
+        if (gout) for (int i = 0; i < PR.n; i++) gb[i] = xm(4 * (size_t)nt_numel(PR.p[i])), nt_out(nt_cast(g[i], NT_F32), gb[i]);
         nt n2 = nullptr;
         for (int i = 0; i < PR.n; i++) { nt e = nt_sum_all(nt_square(nt_cast(g[i], NT_F32))); n2 = n2 ? nt_add(n2, e) : e; }
         nt gn = nt_sqrt(n2), c = nt_min(nt_const(1), nt_recip(nt_adds(gn, 1e-12)));
@@ -1343,15 +1364,26 @@ int main(int argc, char **argv)
         nt_opt_step(&o, g);
         nt e = nt_input(NT_F32, 0, nullptr, &da);
         for (int i = 0; i < PR.n; i++) nt_assign(av[i], nt_add(av[i], nt_mul(nt_sub(PR.p[i], av[i]), e)));
-        nt_out(l, &L), nt_out(gn, &G), nt_step_end();
-        if (!isfinite(L) || !isfinite(G)) die("not finite", nullptr);
-        pthread_mutex_lock(&FD.mu), FD.left[k] = B, FD.taken++, pthread_cond_broadcast(&FD.cv), pthread_mutex_unlock(&FD.mu);
-        sl += (double)L, sn += (double)G, n++;
-        if ((s + 1) % 200 == 0 || s < 2) {
+        nt_out(l, &Ls[s & 1]), nt_out(gn, &Gs[s & 1]), nt_step_end_async();
+        const int say = (s + 1) % 200 == 0 || s < 2, save = (s + 1) % every == 0 || s + 1 == steps || s + 1 == stop;
+        if (say || save || gout) nt_sync();
+        if (gout) {   /* the first step's gradient, before it is clipped, every parameter's f32 in the order they are made, and the end: two such files by tools/gradcos.py */
+            FILE *f = fopen(gout, "wb");
+            if (!f) die("cannot write", gout);
+            for (int i = 0; i < PR.n; i++) { const int64_t m = nt_numel(PR.p[i]); fwrite(&m, 8, 1, f), fwrite(gb[i], 4, (size_t)m, f); }
+            fclose(f), printf("gradient at step %lld, loss %.7f, norm %.6f\n", (long long)s, (double)Ls[s & 1], (double)Gs[s & 1]), fflush(stdout), _Exit(0);
+        }
+        for (; due < s + (say || save); due++) {
+            const float L = Ls[due & 1], G = Gs[due & 1];
+            if (!isfinite(L) || !isfinite(G)) die("not finite", nullptr);
+            pthread_mutex_lock(&FD.mu), FD.left[due % SLOTS] = B, FD.taken++, pthread_cond_broadcast(&FD.cv), pthread_mutex_unlock(&FD.mu);
+            sl += (double)L, sn += (double)G, n++;
+        }
+        if (say) {
             printf("step %lld loss %.4f gradient %.3f, %.1f ms a step, waited %.1f; a window %.1f ms of a core; arena %.2f GB\n", (long long)s + 1, sl / (double)n, sn / (double)n, (now() - t0) * 1e3 / (double)n, wait * 1e3 / (double)n, FD.cpu * 1e3 / (double)(FD.made + 1), (double)nt_mem_last().arena / 1e9), fflush(stdout);
             sl = sn = wait = 0, n = 0, t0 = now();
         }
-        if ((s + 1) % every == 0 || s + 1 == steps || s + 1 == stop) {
+        if (save) {
             if (nt_save_opt(tmp, &o) || (remove(ck), rename(tmp, ck))) die("cannot write", ck);
             if (keep && (s + 1) % keep == 0) { char kp[1300]; snprintf(kp, sizeof kp, "%s/%06lld.nwc", argv[3], (long long)s + 1); if (nt_save_opt(kp, &o)) die("cannot write", kp); }
             nt *p0 = PR.p;
