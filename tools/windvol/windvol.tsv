@@ -42,7 +42,7 @@ PHerc1447	lower	max-unroll-20261227-vctomo	-	-	20261223155235-8.640um-1.2m-116ke
 PHerc1447	reserved	max-unroll-20261227-vctomo-RESERVED	-	-	20261223155235-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr	0	8.64	yes	-
 PHerc1451	whole	max-unroll-20261228	wsm-v3-20261228	1	20250521151225-8.640um-1.2m-116keV-masked.zarr	0	8.64	no	-
 PHerc1545	lower	max-unroll-20261228	wsm-v3-20261228	-1	20250821151648-9.362um-1.2m-113keV-masked.zarr	0	9.362	yes	THE COUNT IS A TURN OFF at 345 to 495 cm along the strip, z 5,600 to 6,300
-PHerc1545	reserved	max-unroll-20261229-RESERVED	wsm-v3-20261229-RESERVED	-1	20250821151648-9.362um-1.2m-113keV-masked.zarr	0	9.362	reserved	-
+PHerc1545	reserved	max-unroll-20261229-RESERVED	wsm-v3-20261229-RESERVED	-1	20250821151648-9.362um-1.2m-113keV-masked.zarr	0	9.362	reserved	The part below the top third has a like slip, the same way round, 30 to 300 cm from the core, but at another height (z 7,600 to 9,100): two places, not one. A weaker hint, in the three readers' map alone: -1 turn from 360 to 480 cm at z 16,000
 PHerc1667	whole	max-unroll-20261227	-	-	20251217075048-2.399um-0.2m-78keV-masked.zarr	2	9.596	yes	-
 PHercMAN5	whole	max-unroll-20261229	wsm-v3-20261229	1	20260311104824-2.399um-0.2m-78keV-masked.zarr	2	9.596	yes	-
 PHercMANB	whole	max-unroll-20261229-v2	wsm-v3-20261229	1	20260323091048-2.399um-0.2m-78keV-masked.zarr	2	9.596	yes	-
