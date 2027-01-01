@@ -3,10 +3,11 @@
 
      wind96 train LIST OUT --net W0,..W5/D0,..D5/U0,..U4 [--p 512] [--steps 20000] [--lr 1e-3] [--warmup 300] [--seed 1] [--workers 6] [--save 1000] [--every 500 (a score on the val places)] [--valn 12] [--from CKPT] [--ema .999]
                    [--scale .15] [--grey .2] [--fillw 0: the weight of cells whose turn is unsure: by v3's phase, or filled] [--minutes 0] [--loss FAR,D2,D6,D16,D48,STEP (.1,1,.5,.25,.1,1)] [--phase 1] [--opt adamw|muon [--alr 3e-4]] [--solve 0] [--fixed N: the same N crops over and over: can it learn them at all]
-     wind96 dry LIST OUT N [the same] [--places 1: the val places]        no net: the first N crops, their figures, and OUT/crop-K.{u8,f32,w8}
+     wind96 dry LIST OUT N [the same] [--places 1: the val places]        no net: the first N crops, their figures, and OUT/crop-K.{u8,f32,w8,ax}
      wind96 score LIST OUT --from CKPT [the same]                         the val places once: the figures, and each answer as OUT/answer-K.f32: U, then the second answer, cosines and sines
      wind96 grey SCAN                        the grey between air and papyrus, for LIST
-     wind96 time --net .. --p 1024           memory and ms a step on made numbers
+     wind96 grad LIST|DIR|- OUT [--from CKPT] [the same]   the loss and every parameter's gradient at the val places (DIR: on the crops dry wrote there, --valn of them; -: on made numbers), OUT/grad-K.f32 (tools/gradcmp.py: two such folders): is a faster step still the same step
+     wind96 time --net .. --p 1024           memory and ms a step on made numbers: 12 steps (--steps N), or --reads N: that many answers with no training (tools/bench/windbench.sh: two programs or settings in turns)
      --heads SCALE,EDGE,DIR,SURE,FIBRES (0,0,0,0,0)   weights of more to learn by: the turns on cells of 32, 16 and 8 voxels (under the answer), where a wrap ends, which way is outwards, whether the answer may be trusted (also given to score: it is the last map of an answer), the fibres' layer
      --aug BEND,HOLES,GREY (0,0,0)           shares of the training crops, 0 to 1, that are bent (src/windaug.h), have pieces taken out, are sharpened or blurred, get another gamma, get noise (GREY: each of the three by itself)
      --deep W6,W7/D6,D7/U6 (0,0/0,0/0)       one or two levels more under the net, cells of 128 and 256 voxels; also on a net trained without them (--from, last.nwc)
@@ -396,10 +397,10 @@ static nt below(nt x, nt ax[3][2])
     const int64_t c = nt_dim(x, 1); nt h = x, e = nullptr;
     PR.add = 2;
     for (int l = 0; l < 2 && DW[l]; l++) {
-        e = l ? h : nullptr, h = cv(an(h), DW[l], 2, 2), h = nt_add(h, cv(polar(ax, nt_dim(h, 2), nullptr), DW[l], 1, 1));
+        e = l ? h : nullptr, h = cv(an(h), DW[l], 2, 2), h = plus(h, cv(polar(ax, nt_dim(h, 2), nullptr), DW[l], 1, 1));
         for (int k = 0; k < DD[l]; k++) h = rb24(h);
     }
-    if (e) { h = cv(an(h), 8 * DW[0], 1, 1), h = cv(an(nt_concat(2, (nt[]){nt_pixel_shuffle(h, r2), e}, 1)), DW[0], 1, 1); for (int k = 0; k < DU; k++) h = rb24(h); }
+    if (e) { h = cv(an(h), 8 * DW[0], 1, 1), h = cv(an2(nt_concat(2, (nt[]){nt_pixel_shuffle(h, r2), e}, 1), h, e), DW[0], 1, 1); for (int k = 0; k < DU; k++) h = rb24(h); }
     h = nt_pixel_shuffle(nt_conv(an(h), par(5, (int64_t[]){8 * c, DW[0], 1, 1, 1}, 0), (int[]){1, 1, 1}, (int[]){0, 0, 0}, nullptr, 1), r2);
     PR.add = 0;
     return nt_add(nm(x), h);
@@ -420,13 +421,13 @@ static nt wind_net(nt x, nt ax[3][2])
     nt pyr = nullptr; nt e[6] = {}, g3 = nullptr, h = CW[0] ? cv(x2, CW[0], 3, 1) : cv(nt_pixel_unshuffle(x, (int[]){4, 4, 4}), CW[1], 3, 1);
     for (int l = !CW[0]; l < 6; l++) {
         if (l > !CW[0]) h = cv(an(h), CW[l], l == 1 ? 4 : 2, 2);
-        if (l) h = nt_add(h, cv(polar(ax, nt_dim(h, 2), nullptr), CW[l], 1, 1));
+        if (l) h = plus(h, cv(polar(ax, nt_dim(h, 2), nullptr), CW[l], 1, 1));
         for (int k = 0; k < CD[l]; k++) h = rb24(h);
         e[l] = h;
     }
     if (DW[0]) h = below(h, ax);
     for (int l = 4; l >= 1; l--) {
-        h = cv(an(h), 8 * CW[l], 1, 1), h = cv(an(nt_concat(2, (nt[]){nt_pixel_shuffle(h, r2), e[l]}, 1)), CW[l], 1, 1);
+        h = cv(an(h), 8 * CW[l], 1, 1), h = cv(an2(nt_concat(2, (nt[]){nt_pixel_shuffle(h, r2), e[l]}, 1), h, e[l]), CW[l], 1, 1);
         for (int k = 0; k < CU[l]; k++) h = rb24(h);
         if (l == 2) g3 = cv(an(h), 3, 3, 1);
         if (l > 1 && HW[H_SCALE] > 0) {
@@ -614,6 +615,34 @@ static void reach(const char *list, int64_t at, int64_t valn, crop *vc, nt ax[3]
     free(was);
 }
 
+/* the loss and the gradient at the places vc, each parameter's one after the other in their order, before any clipping */
+static void grads(int64_t n, crop *vc, nt ax[3][2], const char *out)
+{
+    const int64_t Q = P / 4, c3[3] = {Q, Q, Q}; nt *g = xm(sizeof *g * (size_t)PR.n); size_t all = 0; char p[1200];
+    for (int i = 0; i < PR.n; i++) all += (size_t)nt_numel(PR.p[i]);
+    float *v = xm(4 * all), L;
+    for (int k = 0; k < n; k++) {
+        crop *c = &vc[k]; nt pr[7 + NHEAD]; size_t at = 0; nt_step_begin();
+        nt x = feed(c, ax), y = wind_net(x, ax), l = loss_of(y, nt_input_ref(NT_F32, 3, c3, c->f), nt_muls(nt_cast(nt_input_ref(NT_U8, 3, c3, c->w), NT_F32), .01), HW[H_FIB] > 0 ? nt_cast(nt_input_ref(NT_U8, 3, c3, c->fib), NT_F32) : nullptr, pr);
+        nt_grad(l, PR.n, PR.p, g), nt_out(l, &L);
+        for (int i = 0; i < PR.n; i++) nt_out(nt_cast(g[i], NT_F32), v + at), at += (size_t)nt_numel(PR.p[i]);
+        nt_step_end();
+        snprintf(p, sizeof p, "%s/grad-%d.f32", out, k); FILE *f = fopen(p, "wb"); if (!f || fwrite(v, 4, all, f) != all || fclose(f)) die("cannot write", p);
+        snprintf(p, sizeof p, "%s/grad.tsv", out), f = fopen(p, k ? "a" : "wb"); if (!f) die("cannot write", p);
+        if (!k) { fprintf(f, "parameters"); for (int i = 0; i < PR.n; i++) fprintf(f, "\t%d:%lld:%d", PR.id[i], (long long)nt_numel(PR.p[i]), nt_rank(PR.p[i])); fputc('\n', f); }
+        fprintf(f, "%d\t%.8g\n", k, (double)L), fclose(f), printf("place %d: loss %.7f\n", k, (double)L), fflush(stdout);
+    }
+    free(g), free(v);
+}
+/* a crop that dry wrote: DIR/crop-K.u8, .f32, .w8 and .ax (the six axes' numbers, then the greys' middle and one over their deviation) */
+static int crop_read(const char *dir, int k, crop *c)
+{
+    const size_t Q = (size_t)P / 4, n[4] = {64 * Q * Q * Q, 4 * Q * Q * Q, Q * Q * Q, 4 * (6 * Q + 2)}; float *a = xm(n[3]); void *d[4] = {c->ct, c->f, c->w, a}; char p[1200];
+    for (int i = 0; i < 4; i++) { snprintf(p, sizeof p, "%s/crop-%d.%s", dir, k, (const char *[]){"u8", "f32", "w8", "ax"}[i]); FILE *f = fopen(p, "rb"); const int ok = f && fread(d[i], 1, n[i], f) == n[i]; if (f) fclose(f); if (!ok) return free(a), 0; }
+    for (int i = 0; i < 6; i++) memcpy(c->ax[i / 2][i % 2], a + (size_t)i * Q, 4 * Q);
+    return c->mu = a[6 * Q], c->g = a[6 * Q + 1], free(a), 1;
+}
+static int folder(const char *p) { struct stat s; return !stat(p, &s) && S_ISDIR(s.st_mode); }
 static void at_read(const char *p)
 {
     FILE *f = rb(p); char s[200]; AT = xm(sizeof *AT * 4096);
@@ -624,13 +653,13 @@ int main(int argc, char **argv)
 {
     if (argc < 3) return fprintf(stderr, "usage: the head of src/wind96.c\n"), 2;
     if (!strcmp(argv[1], "grey")) return grey(argv[2]);
-    const int dry = !strcmp(argv[1], "dry"), tm = !strcmp(argv[1], "time"), score = !strcmp(argv[1], "score"); int a0 = tm ? 2 : dry ? 5 : 4;
-    const char *net = "8,24,40,64,80,96/1,1,2,2,2,2/0,1,1,1,1", *from = nullptr, *rch = nullptr; int64_t steps = 20000, warm = 300, save = 1000, every = 500, valn = 12, workers = 6; double lr = 1e-3, ema = .999, minutes = 0; int places = 0, muon = 0; double alr = 3e-4;
+    const int dry = !strcmp(argv[1], "dry"), score = !strcmp(argv[1], "score"), grd = !strcmp(argv[1], "grad"), dir = grd && argc > 2 && folder(argv[2]), made = grd && argc > 2 && (dir || !strcmp(argv[2], "-")), tm = !strcmp(argv[1], "time") || made; int a0 = grd ? 4 : tm ? 2 : dry ? 5 : 4;
+    const char *net = "8,24,40,64,80,96/1,1,2,2,2,2/0,1,1,1,1", *from = nullptr, *rch = nullptr; int64_t steps = 20000, warm = 300, save = 1000, every = 500, valn = 12, workers = 6; double lr = 1e-3, ema = .999, minutes = 0; int places = 0, muon = 0, tsteps = 12, reads = 0; double alr = 3e-4;
     for (int i = a0; i + 1 < argc; i += 2) {
         const char *k = argv[i], *v = argv[i + 1];
-        if (!strcmp(k, "--net")) net = v; else if (!strcmp(k, "--reach")) rch = v; else if (!strcmp(k, "--soft")) SOFT = atoi(v); else if (!strcmp(k, "--deep")) { if (sscanf(v, "%d,%d/%d,%d/%d", &DW[0], &DW[1], &DD[0], &DD[1], &DU) != 5) die("--deep W6,W7/D6,D7/U6, not", v); } else if (!strcmp(k, "--p")) P = atoll(v); else if (!strcmp(k, "--rim")) RIM = atoll(v); else if (!strcmp(k, "--inner")) INNER = atoll(v); else if (!strcmp(k, "--steps")) steps = atoll(v); else if (!strcmp(k, "--lr")) lr = atof(v); else if (!strcmp(k, "--warmup")) warm = atoll(v);
+        if (!strcmp(k, "--net")) net = v; else if (!strcmp(k, "--reach")) rch = v; else if (!strcmp(k, "--soft")) SOFT = atoi(v); else if (!strcmp(k, "--deep")) { if (sscanf(v, "%d,%d/%d,%d/%d", &DW[0], &DW[1], &DD[0], &DD[1], &DU) != 5) die("--deep W6,W7/D6,D7/U6, not", v); } else if (!strcmp(k, "--p")) P = atoll(v); else if (!strcmp(k, "--rim")) RIM = atoll(v); else if (!strcmp(k, "--inner")) INNER = atoll(v); else if (!strcmp(k, "--steps")) steps = atoll(v), tsteps = (int)steps; else if (!strcmp(k, "--reads")) reads = atoi(v); else if (!strcmp(k, "--lr")) lr = atof(v); else if (!strcmp(k, "--warmup")) warm = atoll(v);
         else if (!strcmp(k, "--seed")) SEED = (uint64_t)atoll(v); else if (!strcmp(k, "--workers")) workers = atoll(v); else if (!strcmp(k, "--save")) save = atoll(v); else if (!strcmp(k, "--every")) every = atoll(v); else if (!strcmp(k, "--valn")) valn = atoll(v);
-        else if (!strcmp(k, "--from")) from = v; else if (!strcmp(k, "--at")) at_read(v); else if (!strcmp(k, "--heads")) { if (sscanf(v, "%lf,%lf,%lf,%lf,%lf", &HW[0], &HW[1], &HW[2], &HW[3], &HW[4]) < 4) die("--heads SCALE,EDGE,DIR,SURE,FIBRES, not", v); } else if (!strcmp(k, "--aug")) { if (sscanf(v, "%lf,%lf,%lf", &AUG.bend, &AUG.holes, &AUG.grey) != 3) die("--aug BEND,HOLES,GREY, not", v); } else if (!strcmp(k, "--ema")) ema = atof(v); else if (!strcmp(k, "--scale")) SCALE = atof(v); else if (!strcmp(k, "--grey")) GREY = atof(v); else if (!strcmp(k, "--fillw")) FILLW = atof(v); else if (!strcmp(k, "--loss")) { if (sscanf(v, "%lf,%lf,%lf,%lf,%lf,%lf", LW, LW + 1, LW + 2, LW + 3, LW + 4, &STEPW) != 6) die("--loss FAR,D2,D6,D16,D48,STEP, not", v); } else if (!strcmp(k, "--solve")) SOLVE = atoi(v); else if (!strcmp(k, "--fixed")) FIXED = atoi(v); else if (!strcmp(k, "--phase")) PHW = atof(v); else if (!strcmp(k, "--opt")) muon = !strcmp(v, "muon"); else if (!strcmp(k, "--alr")) alr = atof(v); else if (!strcmp(k, "--minutes")) minutes = atof(v); else if (!strcmp(k, "--places")) places = atoi(v);
+        else if (!strcmp(k, "--from")) from = v; else if (!strcmp(k, "--at")) at_read(v); else if (!strcmp(k, "--heads")) { if (sscanf(v, "%lf,%lf,%lf,%lf,%lf", &HW[0], &HW[1], &HW[2], &HW[3], &HW[4]) < 4) die("--heads SCALE,EDGE,DIR,SURE,FIBRES, not", v); } else if (!strcmp(k, "--aug")) { if (sscanf(v, "%lf,%lf,%lf", &AUG.bend, &AUG.holes, &AUG.grey) != 3) die("--aug BEND,HOLES,GREY, not", v); } else if (!strcmp(k, "--ema")) ema = atof(v); else if (!strcmp(k, "--scale")) SCALE = atof(v); else if (!strcmp(k, "--grey")) GREY = atof(v); else if (!strcmp(k, "--fillw")) FILLW = atof(v); else if (!strcmp(k, "--loss")) { if (sscanf(v, "%lf,%lf,%lf,%lf,%lf,%lf", LW, LW + 1, LW + 2, LW + 3, LW + 4, &STEPW) != 6) die("--loss FAR,D2,D6,D16,D48,STEP, not", v); } else if (!strcmp(k, "--solve")) SOLVE = atoi(v); else if (!strcmp(k, "--fixed")) FIXED = atoi(v); else if (!strcmp(k, "--phase")) PHW = atof(v); else if (!strcmp(k, "--opt")) muon = !strcmp(v, "muon"); else if (!strcmp(k, "--alr")) alr = atof(v); else if (!strcmp(k, "--norm")) N24_NORM = atoi(v); else if (!strcmp(k, "--minutes")) minutes = atof(v); else if (!strcmp(k, "--places")) places = atoi(v);
         else die("what is", k);
     }
     if (net_parse(net)) die("--net W0,..W5/D0,..D5/U0,..U4, not", net);
@@ -650,7 +679,7 @@ int main(int argc, char **argv)
             for (int64_t q = 0; q + 1 < NQ; q++) if (c.w[q] && c.w[q + 1] && (q + 1) % Q) all++, up += fabsf(c.f[q + 1] - c.f[q]) > 1;
             printf("%d %s at %lld %lld %lld, stretch %.3f %.3f %.3f, %.0f mm from the middle, asked %.3f of the cells, turns %.1f to %.1f, steps over 1 turn %.5f; parts of a turn", i, V[c.scr].name, (long long)c.o[0], (long long)c.o[1], (long long)c.o[2], c.sc[0], c.sc[1], c.sc[2], c.r0 * .0095, (double)c.in / (double)NQ, lo, hi, (double)up / fmax((double)all, 1));
             for (int k = 0; k < 10; k++) printf(" %.3f", (double)fr[k] / fmax((double)c.in, 1)); printf("; %.0f ms\n", (now() - t) * 1e3), fflush(stdout);
-            if (i < 8 || places) { const void *d[3] = {c.ct, c.f, c.w}; const size_t n[3] = {(size_t)(P * P * P), 4 * (size_t)NQ, (size_t)NQ}; for (int k = 0; k < 3; k++) { snprintf(p, sizeof p, "%s/crop-%d.%s", argv[3], i, (const char *[]){"u8", "f32", "w8"}[k]); FILE *f = fopen(p, "wb"); if (!f || fwrite(d[k], 1, n[k], f) != n[k] || fclose(f)) die("cannot write", p); } }
+            if (i < 8 || places) { float *a = xm(4 * (size_t)(6 * Q + 2)); for (int k = 0; k < 6; k++) memcpy(a + k * Q, c.ax[k / 2][k % 2], 4 * (size_t)Q); a[6 * Q] = c.mu, a[6 * Q + 1] = c.g; const void *d[4] = {c.ct, c.f, c.w, a}; const size_t n[4] = {(size_t)(P * P * P), 4 * (size_t)NQ, (size_t)NQ, 4 * (size_t)(6 * Q + 2)}; for (int k = 0; k < 4; k++) { snprintf(p, sizeof p, "%s/crop-%d.%s", argv[3], i, (const char *[]){"u8", "f32", "w8", "ax"}[k]); FILE *f = fopen(p, "wb"); if (!f || fwrite(d[k], 1, n[k], f) != n[k] || fclose(f)) die("cannot write", p); } free(a); }
         }
         return 0;
     }
@@ -668,14 +697,26 @@ int main(int argc, char **argv)
     else if (from) { if (nt_load(from)) die("cannot load", from); nt_step_begin(); for (int i = 0; i < PR.n; i++) nt_assign(PR.p[i], av[i]); nt_step_end(); }
     fprintf(stderr, "wind96: %.2f M parameters from %s, cubes of %lld^3, %.0f G multiply-adds forward, from step %lld\n", (double)np * 1e-6, from ? from : "random numbers", (long long)P, N24_MAC * 1e-9, (long long)s0), formats("wind96", from || s0);
     FILE *lf = nullptr, *vf = nullptr; crop *vc = nullptr; float *U = xm(4 * (size_t)NQ);
-    if (tm) steps = 12, save = every = 1 << 30;
+    if (made) {
+        mkdir(argv[3], 0777); if (!dir) return grads(1, &z0, ax, argv[3]), 0;
+        vc = calloc((size_t)valn, sizeof *vc); int n = 0; while (n < valn && (crop_alloc(&vc[n]), crop_read(argv[2], n, &vc[n]))) n++;
+        if (!n) die("no crops (crop-0.u8, .f32, .w8, .ax) of this --p in", argv[2]);
+        return grads(n, vc, ax, argv[3]), 0;
+    }
+    if (tm && reads) {
+        double sum = 0;
+        for (int i = 0; i < reads; i++) { const double a = now(); nt_step_begin(); nt y = wind_net(feed(&z0, ax), ax); nt_out(y, U); nt_step_end(); const double b = now(); sum = 0; for (int64_t q = 0; q < NQ; q++) sum += fabs((double)U[q]); printf("read %d sum %.6g, %.1f ms\n", i + 1, sum / (double)NQ, (b - a) * 1e3), fflush(stdout); }
+        return 0;
+    }
+    if (tm) steps = tsteps, save = every = 1 << 30;
     else {
         char q[1200]; snprintf(q, sizeof q, "%s/train.tsv", argv[3]), lf = fopen(q, "a"), snprintf(q, sizeof q, "%s/val.tsv", argv[3]), vf = fopen(q, "a"); if (!lf || !vf) die("cannot write into", argv[3]);
         LD.cap = (uint64_t)workers + 3, LD.head = LD.next = (uint64_t)s0, LD.c = calloc(LD.cap, sizeof *LD.c); for (uint64_t i = 0; i < LD.cap; i++) crop_alloc(&LD.c[i]);
-        int any = 0; if (AT && !score) die("--at goes with score and dry", nullptr); if (AT) any = 1, valn = NAT; for (int i = 0; i < NV; i++) any |= tested(&V[i]); if (!any) valn = 0;
+        int any = 0; if (AT && !score && !grd) die("--at goes with score, grad and dry", nullptr); if (AT) any = 1, valn = NAT; for (int i = 0; i < NV; i++) any |= tested(&V[i]); if (!any) valn = 0;
         vc = calloc((size_t)valn + 1, sizeof *vc); for (int i = 0; i < valn; i++) crop_alloc(&vc[i]), crop_make((uint64_t)i, 1, &vc[i]);
-        for (int i = 0; i < workers && !score; i++) { pthread_t t; pthread_create(&t, nullptr, worker, nullptr), pthread_detach(t); }
+        for (int i = 0; i < workers && !score && !grd; i++) { pthread_t t; pthread_create(&t, nullptr, worker, nullptr), pthread_detach(t); }
         if (valn) printf("%lld val places ready, %.0f s\n", (long long)valn, now() - T0), fflush(stdout);
+        if (grd) { if (!valn) die("grad: wants a box kept back in LIST", nullptr); return grads(valn, vc, ax, argv[3]), fclose(lf), fclose(vf), 0; }
         if (score) { if (!from || !valn) die("score: wants --from CKPT and a box kept back in LIST", nullptr); val_all(s0, valn, vc, ax, av, U, vf, argv[3]); if (rch) reach(rch, s0, valn, vc, ax, av, U, vf, argv[3]); return fclose(lf), fclose(vf), 0; }
     }
     double sum = 0, sn = 0, last = 0;
@@ -701,7 +742,7 @@ int main(int argc, char **argv)
         for (int k = up ? 0 : 1; k < 1 + rest; k++) {   /* what has landed: the step before if it was only sent off, then this one if it was waited for */
             f = &fl[(s + k + 1) & 1], c = f->c; const long long n = f->s + 1;
             const double e = now(), ms = (e - fmax(f->b, last)) * 1e3, wait = (f->b - f->a) * 1e3; last = e; if (!isfinite(f->loss) || !isfinite(f->gn)) die("loss or gradient not finite", nullptr);
-            if (tm) { printf("step %lld loss %.4f, %.0f ms\n", n, (double)f->loss, ms), fflush(stdout); continue; }
+            if (tm) { printf("step %lld loss %.4f, %.1f ms\n", n, (double)f->loss, ms), fflush(stdout); continue; }
             fprintf(lf, "%lld\t%.4f\t%.0f\t%.0f\t%.3g\t%s\t%lld\t%lld\t%lld", n, (double)f->loss, ms, wait, (double)f->gn, V[c->scr].name, (long long)c->o[0], (long long)c->o[1], (long long)c->o[2]); for (int i = 0; i < 7 + NHEAD; i++) fprintf(lf, "\t%.4f", (double)f->pt[i]);
             if (f->sc) { tally t = {0}; judge(c, U, Q, &t), say(lf, &t); } fputc('\n', lf);
             sum += f->loss, sn++; if (n % 50 == 0) fflush(lf), printf("step %lld loss %.4f, %.0f ms, waited %.0f\n", n, sum / sn, ms, wait), fflush(stdout), sum = sn = 0;

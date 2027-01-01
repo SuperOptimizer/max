@@ -13,12 +13,31 @@ static const char *N24_NM[64];
 static int N24_NP;
 static nt probe(nt x, const char *n) { return N24_P[N24_NP & 63] = x, N24_NM[N24_NP++ & 63] = n, x; }
 static double N24_MAC;   /* multiply-adds of the convolutions built, forward */
+/* a map, and what a convolution adds to each of its channels, kept apart (MP): the norm below takes the added numbers into its own small sums, so that in training no map is read once more for a bias's gradient alone. x: the two together, for whoever
+   asks for it; a and b: the map's sums over the cells that hold scan, a channel each, once somebody has added them up */
+typedef struct { nt x, raw, off, a, b; } mp24;
+static mp24 MP[512];
+static int NMP, N24_NORM = 1;   /* 0: the norm by groups, as until 1 January 2027 (the same numbers but for rounding, slower) */
+static mp24 *mp_of(nt x) { for (int i = NMP; i-- > 0;) if (MP[i].x == x) return &MP[i]; return nullptr; }
+static nt mp_new(nt raw, nt off)   /* off [c] */
+{
+    nt x = nt_add(raw, nt_reshape(off, 5, (int64_t[]){1, nt_dim(raw, 1), 1, 1, 1}));
+    if (NMP < 512) MP[NMP++] = (mp24){.x = x, .raw = raw, .off = off};
+    return x;
+}
+static nt plus(nt x, nt y)   /* two maps' sum */
+{
+    const mp24 *a = mp_of(x), *b = mp_of(y);
+    if (!N24_NORM || !(a || b)) return nt_add(x, y);
+    return mp_new(nt_add(a ? a->raw : x, b ? b->raw : y), a && b ? nt_add(a->off, b->off) : a ? a->off : b->off);
+}
 static nt cv(nt x, int64_t co, int k, int s)
 {
+    if (!PR.k) NMP = 0;   /* (a net begins: nothing of the last step's is known any more) */
     const int64_t ci = nt_dim(x, 1);
     const int q = (k - s + 1) / 2;
     nt w = par(5, (int64_t[]){co, ci, k, k, k}, (double)(ci * k * k * k));
-    nt y = nt_add(nt_conv(x, w, (int[]){s, s, s}, (int[]){q, q, q}, nullptr, 1), nt_reshape(par(1, &co, 0), 5, (int64_t[]){1, co, 1, 1, 1}));
+    nt y = mp_new(nt_conv(x, w, (int[]){s, s, s}, (int[]){q, q, q}, nullptr, 1), par(1, &co, 0));
     return N24_MAC += (double)(nt_numel(y) * ci * k * k * k), y;
 }
 static int N24_READ;   /* 1: the net only reads (infer) */
@@ -56,6 +75,57 @@ static nt nm_read(nt x, nt y, nt e)
     m = nt_reshape(nt_expand(nt_reshape(m, 3, o), 3, w), 5, g5), r = nt_reshape(nt_expand(nt_reshape(r, 3, o), 3, w), 5, g5);
     return nt_mul(nt_sub(x, m), r);
 }
+/* the norm (nm below says over what) by sums of each channel. A group's mean and deviation come from its channels' sums A = sum x M, B = sum x^2 M, with the convolution's own number o a channel put in there (A + o n, B + 2 o A + o^2 n over n cells); the map is then
+   x s + t with s and t a number a channel, all of the affine in them. So a training step reads a map for two sums a channel on the way forward, and its gradient for two on the way back: by groups, by channels and for the bias it was three times.
+   x: a map [1][c][n^3]; its sums */
+static void mp_sums(nt raw, nt M, nt *a, nt *b)
+{
+    const int64_t s[3] = {1, nt_dim(raw, 1), nt_numel(raw) / nt_dim(raw, 1)};
+    *a = nt_sum(nt_reshape(nt_mul(raw, M), 3, s), 4u, 1), *b = nt_sum(nt_reshape(nt_mul(nt_square(raw), M), 3, s), 4u, 1);
+}
+/* of h channels' sums a, b [1][c][1] over cn cells each (one number, or [1][c][1]), their own numbers o [1][c][1]: m and r, mean and one over the deviation, of g groups: [1][c][1]. k: cells x channels of a group */
+static void mp_stats(nt a, nt b, nt o, nt cn, nt k, int64_t g, nt *m, nt *r)
+{
+    const int64_t c = nt_dim(a, 1), g2[2] = {g, c / g}, o2[2] = {g, 1}, s[3] = {1, c, 1};
+    if (o) b = nt_add(b, nt_mul(o, nt_add(nt_muls(a, 2), nt_mul(o, cn)))), a = nt_add(a, nt_mul(o, cn));
+    nt u = nt_div(nt_sum(nt_reshape(a, 2, g2), 2u, 1), k), v = nt_sub(nt_div(nt_sum(nt_reshape(b, 2, g2), 2u, 1), k), nt_square(u));
+    v = nt_rsqrt(nt_adds(nt_max(v, nt_const(0)), 1e-5));
+    *m = nt_reshape(nt_expand(nt_reshape(u, 2, o2), 2, g2), 3, s), *r = nt_reshape(nt_expand(nt_reshape(v, 2, o2), 2, g2), 3, s);
+}
+/* x in g groups, each of k channels' cells; then x gain + bias (both [c], or none), SiLU if silu */
+static nt mp_norm(nt x, int64_t g, nt gain, nt bias, int silu)
+{
+    const int64_t c = nt_dim(x, 1), n = nt_dim(x, 2), s3[3] = {1, c, 1}, f3[3] = {1, c, n * n * n}, f5[5] = {1, c, n, n, n};
+    nt M = mask24(n), cn = nt_sum_all(M), k = nt_muls(nt_max(cn, nt_const(1)), (double)(c / g)), m, r;
+    mp24 *p = mp_of(x), *q = p;
+    if (!q && NMP < 512) q = &MP[NMP++], *q = (mp24){.x = x, .raw = x};
+    nt raw = q ? q->raw : x, off = q && q->off ? nt_reshape(q->off, 3, s3) : nullptr, a, b;
+    if (q && q->a) a = q->a, b = q->b; else mp_sums(raw, M, &a, &b);
+    if (q) q->a = a, q->b = b;
+    mp_stats(a, b, off, cn, k, g, &m, &r);
+    nt s = gain ? nt_mul(r, nt_reshape(gain, 3, s3)) : r, t = nt_mul(off ? nt_sub(off, m) : nt_neg(m), s);
+    if (bias) t = nt_add(t, nt_reshape(bias, 3, s3));
+    nt y = nt_add(nt_mul(nt_reshape(raw, 3, f3), s), t);
+    return nt_reshape(silu ? nt_silu(y) : y, 5, f5);
+}
+/* the up way's join, nt_concat(nt_pixel_shuffle(y), e), normed in 8 groups: none of them has channels of both, so each side is normed by itself, 4 groups each: y as its convolution wrote it, eight channels a channel (the cells' mask folded as the
+   shuffle folds), e by the sums that its norm on the way down has added up already */
+static nt mp_join(nt y, nt e, nt gain, nt bias)
+{
+    const int64_t c8 = nt_dim(y, 1), c = c8 / 8, h = nt_dim(y, 2), H = h * h * h, n = 2 * h, e3[3] = {1, c, 8}, c3[3] = {1, c, 1}, s3[3] = {1, c8, 1}, f3[3] = {1, c8, H};
+    nt M = mask24(n), F = nt_pixel_unshuffle(M, (int[]){2, 2, 2}), cn = nt_sum_all(M), k = nt_muls(nt_max(cn, nt_const(1)), (double)(c / 4)), a, b, m, r;
+    nt M8 = nt_reshape(nt_expand(nt_reshape(F, 4, (int64_t[]){1, 1, 8, H}), 4, (int64_t[]){1, c, 8, H}), 5, (int64_t[]){1, c8, h, h, h});
+    nt n8 = nt_reshape(nt_expand(nt_reshape(nt_sum(nt_reshape(F, 3, (int64_t[]){1, 8, H}), 4u, 1), 3, (int64_t[]){1, 1, 8}), 3, e3), 3, s3);   /* the cells with scan at each of the eight places */
+    const mp24 *p = mp_of(y);
+    nt raw = p ? p->raw : y, o = p ? nt_reshape(p->off, 3, s3) : nullptr;
+    mp_sums(raw, M8, &a, &b), mp_stats(a, b, o, n8, k, 4, &m, &r);
+    #define PLACES(q) nt_reshape(nt_expand(nt_reshape(q, 3, c3), 3, e3), 3, s3)
+    nt s = nt_mul(r, PLACES(nt_slice(gain, (int64_t[]){0}, (int64_t[]){c}))), t = nt_add(nt_mul(o ? nt_sub(o, m) : nt_neg(m), s), PLACES(nt_slice(bias, (int64_t[]){0}, (int64_t[]){c})));
+    #undef PLACES
+    nt u = nt_reshape(nt_silu(nt_add(nt_mul(nt_reshape(raw, 3, f3), s), t)), 5, (int64_t[]){1, c8, h, h, h});
+    nt v = mp_norm(e, 4, nt_slice(gain, (int64_t[]){c}, (int64_t[]){2 * c}), nt_slice(bias, (int64_t[]){c}, (int64_t[]){2 * c}), 1);
+    return nt_concat(2, (nt[]){nt_pixel_shuffle(u, (int[]){2, 2, 2}), v}, 1);
+}
 /* group normalisation (8 groups), then SiLU, its means and deviations over the cells that hold scan alone: over all of them (nt_group_norm) a crop with a third blank gave the rest of itself other answers, by .065 on the
    average where the mean ink was .10, at any distance from the blank; a window half a side further on, .009. (Norms of a voxel by its own channels alone, which no window can touch, learnt nothing in 600 steps.) */
 static nt nm(nt x)
@@ -65,21 +135,24 @@ static nt nm(nt x)
     for (int l = 0; l < 7; l++) if (N24_MASK[l] && nt_dim(N24_MASK[l], 2) == n) M = nt_reshape(N24_MASK[l], 3, (int64_t[]){1, 1, N});
     if (!M) M = nt_full(NT_F32, 3, (int64_t[]){1, 1, N}, 1);
     if (N24_READ) return nm_read(x, nullptr, nullptr);
+    if (N24_NORM) return mp_norm(x, 8, nullptr, nullptr, 0);
     nt h = nt_reshape(x, 3, (int64_t[]){8, c / 8, N}), k = nt_muls(nt_max(nt_sum_all(M), nt_const(1)), (double)(c / 8));
     nt m = nt_div(nt_sum(nt_mul(h, M), 6u, 1), k), v = nt_sub(nt_div(nt_sum(nt_mul(nt_square(h), M), 6u, 1), k), nt_square(m));
     return nt_reshape(nt_mul(nt_sub(h, m), nt_rsqrt(nt_adds(nt_max(v, nt_const(0)), 1e-5))), 5, (int64_t[]){1, c, n, n, n});
 }
-static nt an2(nt x, nt y, nt e)   /* (y, e: x is nt_concat(nt_pixel_shuffle(y), e): nm_read) */
+static nt an2(nt x, nt y, nt e)   /* (y, e: x is nt_concat(nt_pixel_shuffle(y), e), the same number of channels from both) */
 {
     const int64_t c = nt_dim(x, 1), s[5] = {1, c, 1, 1, 1};
+    if (!PR.k) NMP = 0;
     nt g = par(1, &c, -1), b = par(1, &c, 0);
+    if (N24_NORM && !N24_READ) return y && nt_dim(e, 1) == c / 2 && c % 16 == 0 ? mp_join(y, e, g, b) : mp_norm(x, 8, g, b, 1);
     return nt_silu(nt_add(nt_mul(N24_READ ? nm_read(x, y, e) : nm(x), nt_reshape(g, 5, s)), nt_reshape(b, 5, s)));
 }
 static nt an(nt x) { return an2(x, nullptr, nullptr); }
 static nt rb24(nt x)
 {
     const int64_t c = nt_dim(x, 1);
-    return nt_add(x, cv(an(cv(an(x), c, 3, 1)), c, 3, 1));
+    return plus(x, cv(an(cv(an(x), c, 3, 1)), c, 3, 1));
 }
 /* n blocks of attention of width w (a multiple of 48) over all cells of the lowest level, 4,096 at 1024^3: only through them does a cell see the whole crop, and from the first of them on
    (the winding net's, synth src/bignet.c). What they add starts at zero: given to a trained net (its file has no such parameters: PR.add), it begins as that net.
