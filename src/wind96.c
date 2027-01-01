@@ -9,7 +9,7 @@
      wind96 time --net .. --p 1024           memory and ms a step on made numbers
      --rim R: the val places' middles stay R voxels inside the boxes kept back (P / 2), --inner N: a score on the middle N^3 of them too: so nets of two crop sizes are judged on the same ground (both with the larger one's R and the smaller one's N)
      LIST: a line a scroll: NAME SCAN VOLUME LINE SENSE PAPYRUS WEIGHT [HOLD]: the scan's level as a zarr, the volume (VOLUME.zarr, windzarr's, or VOLUME.d, uw dense's layers), the centre line (z y x in voxels), +1 or -1, the grey from which a voxel is papyrus, its share of the crops, a file
-           of boxes z0 y0 x0 z1 y1 x1 in voxels: no crop for training touches one; the val crops lie in them
+           of boxes z0 y0 x0 z1 y1 x1 in voxels: no crop for training touches one; the val crops lie in them. A line "mask FILE" in it: a byte a block of 64 voxels, zstd, 1: no crop may hold any of it (where the turns may be miscounted)
 
    The volume says W, turns x 256, on cells of 2 voxels: smooth everywhere, rising outwards; a sheet is where W - SENSE angle / 2 pi is whole. The net's answer U is asked for F = W - T, T the angle from the crop's own middle
    times SENSE: so the sheets of one crop are the whole numbers of U, but for one shift a crop, which is not asked. The middle line is told to the net: how far off it is, and T. Only a crop with the line in it has a cut (opposite its middle), where nothing is asked.
@@ -27,7 +27,7 @@
 #include "net24.h"
 #include "nt_data.h"
 
-enum { S = 64, MAXV = 64, MAXL = 1024, NTAB = 4 };
+enum { S = 64, MAXV = 64, MAXH = 512, MAXL = 1024, NTAB = 4 };
 static _Noreturn void die(const char *m, const char *a) { fflush(stdout), fprintf(stderr, "wind96: %s %s\n", m, a ? a : ""); exit(1); }
 static void *xm(size_t n) { void *p = malloc(n ? n : 1); if (!p) die("out of memory", nullptr); return p; }
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
@@ -37,7 +37,7 @@ static double ru(uint64_t *s) { return (double)(rn(s) >> 11) * 0x1p-53; }
 /* ---- the scrolls ---- */
 typedef struct { int64_t z, nz, ny, nx, oy, ox, cy, cx; int64_t *end; char path[600]; } layer;
 typedef struct { int32_t c[3]; int64_t n; } spot;   /* a chunk of 128 voxels: its corner; the sum of asked cells up to and with it */
-typedef struct { char name[64]; nt_arr *ct; int64_t dim[3]; layer *L; int nl; double (*ln)[3]; int nln, sense, thr; double w; int64_t hold[64][6]; int nh; spot *s; int64_t ns; wz z; int zarr; } scroll;
+typedef struct { char name[64]; nt_arr *ct; int64_t dim[3]; layer *L; int nl; double (*ln)[3]; int nln, sense, thr; double w; int64_t hold[MAXH][6]; int nh; uint8_t *mask; spot *s; int64_t ns; wz z; int zarr; } scroll;
 static scroll V[MAXV]; static int NV;
 static double WS; static int FIXED;
 static int64_t P = 512, RIM, INNER; static double SCALE = .15, GREY = .2, FILLW = 0; static uint64_t SEED = 1;
@@ -95,6 +95,15 @@ static void *index_(void *)
     if (f) fclose(f);
     return free(k), nullptr;
 }
+/* a byte a block of 64 voxels of the scan (z, y, x; the last ones may stick out), zstd: 1: no crop may hold any of it */
+static uint8_t *mask_read(const char *p, const int64_t dim[3])
+{
+    const size_t n = (size_t)(((dim[0] + 63) / 64) * ((dim[1] + 63) / 64) * ((dim[2] + 63) / 64));
+    FILE *f = rb(p); fseek(f, 0, SEEK_END); const size_t c = (size_t)ftell(f); rewind(f);
+    uint8_t *z = xm(c + 1), *m = xm(n);
+    if (fread(z, 1, c, f) != c || ZSTD_getFrameContentSize(z, c) != n || ZSTD_decompress(m, n, z, c) != n) die("not a mask of this scan, one byte a block of 64 voxels:", p);
+    return fclose(f), free(z), m;
+}
 static void open_scroll(scroll *v, char *line)
 {
     char ct[600], wv[600], ln[600], hold[600] = "-", p[700], s[400];
@@ -108,7 +117,7 @@ static void open_scroll(scroll *v, char *line)
     if (strcmp(hold, "-")) {
         f = rb(hold);
         long long h[6];
-        while (fgets(s, sizeof s, f)) if (sscanf(s, "%lld %lld %lld %lld %lld %lld", h, h + 1, h + 2, h + 3, h + 4, h + 5) == 6) { if (v->nh == 64) die("over 64 boxes in", hold); for (int i = 0; i < 6; i++) v->hold[v->nh][i] = h[i]; v->nh++; }
+        while (fgets(s, sizeof s, f)) if (!strncmp(s, "mask ", 5)) s[strcspn(s, "\r\n")] = 0, v->mask = mask_read(s + 5, v->dim); else if (sscanf(s, "%lld %lld %lld %lld %lld %lld", h, h + 1, h + 2, h + 3, h + 4, h + 5) == 6) { if (v->nh == MAXH) die("over 512 boxes in", hold); for (int i = 0; i < 6; i++) v->hold[v->nh][i] = h[i]; v->nh++; }
         fclose(f);
     }
     v->L = xm(sizeof *v->L * MAXL);
@@ -203,6 +212,13 @@ static int touches(const scroll *v, const int64_t b[6], int inside)   /* does th
     }
     return 0;
 }
+static int masked(const scroll *v, const int64_t b[6])   /* does the box hold any of a masked block */
+{
+    int64_t n[3], a[3], e[3]; if (!v->mask) return 0;
+    for (int k = 0; k < 3; k++) n[k] = (v->dim[k] + 63) / 64, a[k] = b[k] < 0 ? 0 : b[k] / 64, e[k] = b[3 + k] <= 0 ? 0 : (b[3 + k] + 63) / 64, e[k] = e[k] > n[k] ? n[k] : e[k];
+    for (int64_t z = a[0]; z < e[0]; z++) for (int64_t y = a[1]; y < e[1]; y++) if (a[2] < e[2] && memchr(v->mask + (z * n[1] + y) * n[2] + a[2], 1, (size_t)(e[2] - a[2]))) return 1;
+    return 0;
+}
 static void crop_make(uint64_t i, int val, crop *c)
 {
     const int64_t Q = P / 4;
@@ -225,7 +241,7 @@ static void crop_make(uint64_t i, int val, crop *c)
         int64_t lo[3], n[3], box[6]; double o[3];
         if (val) for (int k = 0; k < 3; k++) for (int h = 0; h < v->nh; h++) if (ctr[k] >= (double)v->hold[h][k] && ctr[k] < (double)v->hold[h][3 + k]) ctr[k] = fmin(fmax(ctr[k], (double)(v->hold[h][k] + (RIM ? RIM : P / 2))), (double)(v->hold[h][3 + k] - (RIM ? RIM : P / 2)));   /* (brought in from the box's rim) */
         for (int k = 0; k < 3; k++) o[k] = floor(ctr[k] - .5 * sc[k] * (double)P), lo[k] = (int64_t)o[k], n[k] = (int64_t)ceil(sc[k] * (double)(P - 1)) + 2, box[k] = lo[k], box[3 + k] = lo[k] + n[k];
-        if (touches(v, box, val) != val) continue;
+        if (touches(v, box, val) != val || masked(v, box)) continue;
         const size_t N = (size_t)(n[0] * n[1] * n[2]);
         if (N > cr) free(raw), raw = xm(cr = N);
         if (nt_arr_read(v->ct, (int64_t[]){lo[0], lo[1], lo[2], n[0], n[1], n[2]}, NT_D_U8, raw)) { fprintf(stderr, "PASSED OVER: %s %lld %lld %lld: %s\n", v->name, (long long)lo[0], (long long)lo[1], (long long)lo[2], nt_data_error()); continue; }
