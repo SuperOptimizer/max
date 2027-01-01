@@ -16,9 +16,11 @@ They are made by a program from the CT scans of the [Vesuvius Challenge](https:/
 ```
 SCROLL/dense-9.6um-20261231[-RESERVED][-NOT-FOR-TRAINING]/
   README.txt               the scroll's figures, doubts, sources
-  layers/zNNNNN            64 planes of cells from plane NNNNN on
+  dense.zarr/              the volume: one zarr v3 group, compressed with volcomp
+    winding                int32, turns x 256
+    kinds                  uint8, where the value comes from, and marks
   centre-line-z-y-x.txt    where angles are measured from
-  readwind.py              reads any box (numpy, zstandard)
+  readwind.py              reads any box (needs numpy and volcomp_zarr)
   wraps-*.png              planes coloured by wrap
   never-train.tsv          places kept for testing nets, where there are any
   never-train-64.u8.zst    a mask of ground no training cube may hold, where there is any
@@ -29,20 +31,50 @@ A cell is 2 x 2 x 2 voxels of the scan level named in the folder's README (7.9 t
 
 ## Read this first
 
-- **`-NOT-FOR-TRAINING`**: nets that read windings are judged on these scrolls. Do not teach them with these volumes: PHerc0125, PHerc0268, PHerc0332, PHerc0343, PHerc0490A, PHerc0846A, PHerc1218, PHerc1451.
+- **`-NOT-FOR-TRAINING`**: nets that read windings are judged on these volumes. Do not teach such nets with them: NFTLIST
 - **`never-train.tsv`**: boxes in which nets are tested, also in scrolls that may be learnt from. Keep training cubes off them.
-- **`never-train-64.u8.zst`**: a mask in the folders of scrolls whose count of turns may step by one somewhere. A training cube that holds any part of a block marked 1 may have both sides of such a step in it: leave it out. The README says where the blocks lie and how the file is read.
+- **`never-train-64.u8.zst`**: a mask in the folders of scrolls whose count of turns may step by one somewhere, NMASK of them. A training cube that holds any part of a block marked 1 may have both sides of such a step in it: leave it out. How it is read stands below.
 - **`-RESERVED`**: the volume holds the top third of a Grand Prize scroll of the Vesuvius Challenge. Whoever enters that prize may not train on that third, nor on anything made from it.
 - **What to learn from**: papyrus of kinds 1 and 7 without the marks 32 and 128. On papyrus of the other kinds the number is often a turn off. The value of air is smooth and means no sheet.
 - **The very core is not solved.** Within some 100 cells of the centre line the sheets are knotted.
+- **Film is not marked everywhere.** Kind 6 is missing where the scan was not read for the volume; bright cells at the rim may be no papyrus there. The README says so.
 - **Whole numbers come from one flat strip a scroll.** Where that strip steps onto a neighbouring turn, the volume does so too. READMEs name the places where that is known or likely. Where a README says that the count was mended, the volume's numbers differ from the published strip's.
 
+## The volumes
+
+COUNTLINE Sizes are those of the whole folder.
+
+TABLE
+
+- **training**: "no" is `-NOT-FOR-TRAINING`; "RESERVED" holds the top third of a Grand Prize scroll.
+- **doubt**, about the count of turns, from comparing the strip with the columns of writing: **none**: the ink shows no step where it speaks, which is no proof that there is none. **weak**: one test or one ink map shows a step, another does not. **likely**: in a part of the scroll the count is probably a turn off; the mask bars the place. **open**: the tests disagree, nothing is proven. **mended**: a step was found and mended, by the ink alone.
+
 ## Reading a box
+
+The volumes are compressed with [volcomp](https://github.com/SuperOptimizer/volume-compressor), whose zarr codec is built from its source (1.5.0 or later; cmake, ninja and a C compiler):
+
+```
+git clone https://github.com/SuperOptimizer/volume-compressor && cd volume-compressor
+cmake --preset release && cmake --build --preset release --target volcomp_shim
+cp build/release/libvolcomp.so python/volcomp_zarr/ && pip install "./python[zarr]" zstandard huggingface_hub
+```
+
+With `readwind.py`, in a folder fetched whole:
 
 ```python
 import readwind   # it lies in every folder
 W, K = readwind.window(".", (z, y, x), (256, 256, 256))   # cells, counted from the scan's first voxel
 good = (((K & 7) == 1) | ((K & 7) == 7)) & ((K & (32 | 128)) == 0)
+```
+
+With zarr, from the disk or straight from here:
+
+```python
+import numpy as np, zarr, volcomp_zarr
+g = zarr.open_group("hf://datasets/REPO/PHerc0139/dense-9.6um-20261231/dense.zarr", mode="r")
+box = np.s_[3000:3128, 1900:2028, 1900:2028]   # the same cells as readwind's
+K = g["kinds"][box]
+W = np.where((K & 7) == 5, np.nan, g["winding"][box] / 256)
 ```
 
 `W` is a float32 in turns, `nan` outside the scroll. `K` is a byte: the kind in its lowest three bits, marks above them. To fetch one scroll:
@@ -74,9 +106,25 @@ hf download REPO --repo-type dataset --include "PHerc0139/*" --local-dir winding
 
 With `a = atan2(y - cy, x - cx) / (2 pi)`, `cy, cx` from the centre line at that height, and `s` the way the scroll is wound (+1 or -1, given in each README), `W - s a` stays the same along one sheet within a turn. The wrap a papyrus cell belongs to is `round(W - s a)`; where `a` jumps from 1/2 to -1/2 the sheet goes on in the next number. The written side (recto) is the inner side of the papyrus with one number.
 
+## Keeping off the mask
+
+`never-train-64.u8.zst` is one zstd frame of bytes, z slowest, one for each block of 64 x 64 x 64 voxels of the scan level, which is 32 x 32 x 32 cells: 1 is barred, 0 is free. Its three sizes stand in the folder's README, in the paragraph on the mask. The boxes that `never-train.tsv` keeps for winding nets (`wind` in its first column) are marked in it too.
+
+```python
+import numpy as np, zstandard
+n = (297, 132, 132)   # PHerc0191's, from its README
+M = np.frombuffer(zstandard.ZstdDecompressor().decompress(open("never-train-64.u8.zst", "rb").read()), "u1").reshape(n)
+def free(at, size):   # may this box of cells be learnt from?
+    return not M[tuple(slice(a // 32, (a + s + 31) // 32) for a, s in zip(at, size))].any()
+```
+
+The mask bars the heights at which the ink puts the step, and rings round the scroll where the step begins and ends; no free cube of 512 voxels (256 cells) holds both sides. Where a README says that the barred heights hold 95 % of the likelihood, that is what the ink tells, not a proof. Folders without a mask may still have a `never-train.tsv`: its boxes are in voxels of the scan level (`z0 y0 x0 z1 y1 x1`), so half of that in cells; `not_for` says which nets are tested there.
+
 ## The files
 
-A layer holds 8 int64 (first plane, planes, rows, columns, chunk = 64, steps a turn = 256, first voxel y, x), an int64 a chunk that says where its bytes end, then the chunks, each a zstd frame: the first winding as int32, for 64^3 cells the low and then the high bytes of the 16-bit step from the cell before, then the kinds. A chunk without bytes lies outside the scroll. `readwind.py` is the reference.
+`dense.zarr` is a zarr v3 group of two arrays on one grid. Cell (z, y, x) of the arrays is cell (z, y, x) of the scan, without an offset: voxel (z, y, x) of the scan's next coarser level. Chunks are 128^3, in shards of 1024^3. `winding` holds `W` x 256 as int32, without loss, and 0 where the kind is 5; `kinds` is uint8 with 5 as its fill value. A chunk that is missing lies wholly outside the scroll. The group's attributes name the scan, its level, the voxel, the first cell and the number of cells inside. `src/windzarr.h` of the program below reads the group in C.
+
+Until 1 January 2027 some folders held the same cells as `layers/zNNNNN`; `readwind.py` reads that form as well.
 
 ## Sources and licence
 
