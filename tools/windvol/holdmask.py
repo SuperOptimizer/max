@@ -8,23 +8,27 @@ Checked at the end, else it fails: no free cube of --side voxels, wherever it be
 import argparse, sys
 import numpy as np, zstandard
 from scipy import ndimage as nd
-T = np.dtype([("p", "3f4"), ("th", "f4"), ("comp", "i4"), ("m", "i4"), ("c", "i4"), ("r", "i4")]); S = 64; FULL = np.ones((3, 3, 3), bool)
+PART = 1 << 24; T = np.dtype([("p", "3f4"), ("th", "f4"), ("comp", "i4"), ("m", "i4"), ("c", "i4"), ("r", "i4")]); S = 64; FULL = np.ones((3, 3, 3), bool)
 def args(a=None):
     A = argparse.ArgumentParser(); A.add_argument("nodes"); A.add_argument("cm", type=float); A.add_argument("out"); A.add_argument("--shape", required=True); A.add_argument("--slip", action="append", default=[]); A.add_argument("--boxes"); A.add_argument("--near", type=float, default=15); A.add_argument("--up", type=float, default=12); A.add_argument("--side", type=int, default=512)
     return A.parse_args(a)
 def blocks(p, n):   # the blocks that hold these points
     g = np.zeros(n, bool); i = (p // S).astype(np.int64); k = ((i >= 0) & (i < n)).all(1); g[tuple(i[k].T)] = True; return g
-def turns(N, c, x, w):   # of the strip within w cm of x: the sheets' angle is known but for whole turns, so it is followed along the strip, place by place of 2 mm
-    k = np.abs(c - x) < w; g = ((c[k] - x + w) / .2).astype(np.int64); z = np.zeros(int(w * 10) + 2, complex); np.add.at(z, g, np.exp(1j * N["th"][k])); z = z[np.abs(z) > 0]; return np.ptp(np.unwrap(np.angle(z))) / (2 * np.pi) if len(z) > 1 else 0
+def parts(N): return (N[i:i + PART] for i in range(0, len(N), PART))   # (a large scroll has 400 million nodes, 12 GB: never all of them at once)
+def turns(th, c, x, w):   # of the strip within w cm of x: the sheets' angle is known but for whole turns, so it is followed along the strip, place by place of 2 mm
+    k = np.abs(c - x) < w; g = ((c[k] - x + w) / .2).astype(np.int64); z = np.zeros(int(w * 10) + 2, complex); np.add.at(z, g, np.exp(1j * th[k])); z = z[np.abs(z) > 0]; return np.ptp(np.unwrap(np.angle(z))) / (2 * np.pi) if len(z) > 1 else 0
 def slip(s, N, O, n):
-    q = s.split(":"); a, b = float(q[0]), float(q[1]); mm = np.array([float(v) + 5 for v in q[2].split(",")]); open_ = q[3] if len(q) > 3 else ""; c = N["c"] * O.cm; h = N["r"] * O.cm * 10; e = np.linspace(a, b, len(mm) + 1); d = h - np.interp(c, (e[1:] + e[:-1]) / 2, mm)
+    q = s.split(":"); a, b = float(q[0]), float(q[1]); mm = np.array([float(v) + 5 for v in q[2].split(",")]); open_ = q[3] if len(q) > 3 else ""; e = np.linspace(a, b, len(mm) + 1)
     at = (-1e9 if open_ == "core" else a), (1e9 if open_ == "out" else b); near = []
     for x in at:   # a ring of 1.2 turns at least
-        w = O.near
-        while abs(x) < 1e9 and turns(N, c, x, w) < 1.2: w += 2.5; assert w < 100, "no whole turn round the slip's end"
+        w = O.near; L = [(q["th"][k], q["c"][k] * O.cm) for q in (parts(N) if abs(x) < 1e9 else ()) for k in [np.abs(q["c"] * O.cm - x) < 100]]; th, c = [np.concatenate(v) for v in zip(*L)] if L else (None, None)
+        while abs(x) < 1e9 and turns(th, c, x, w) < 1.2: w += 2.5; assert w < 100, "no whole turn round the slip's end"
         near.append(w)
-    ring = (np.abs(c - at[0]) < near[0]) | (np.abs(c - at[1]) < near[1]); within = (c > at[0]) & (c < at[1]); cut = within & (np.abs(d) < O.up)
-    f = ~(cut | ring); U, D, B = (blocks(N["p"][f & k], n) for k in (within & (d < 0), within & (d > 0), ~within)); m = blocks(N["p"][cut | ring], n); raw = int(m.sum())
+    m, U, D, B = (np.zeros(n, bool) for _ in range(4))
+    for q in parts(N):
+        c = q["c"] * O.cm; d = q["r"] * O.cm * 10 - np.interp(c, (e[1:] + e[:-1]) / 2, mm); ring = (np.abs(c - at[0]) < near[0]) | (np.abs(c - at[1]) < near[1]); within = (c > at[0]) & (c < at[1]); off = ring | within & (np.abs(d) < O.up); P = q["p"]
+        for g, k in ((m, off), (U, ~off & within & (d < 0)), (D, ~off & within & (d > 0)), (B, ~off & ~within)): g |= blocks(P[k], n)
+    raw = int(m.sum())
     K = -(-(O.side - 1) // S) + 1; cube = lambda g: nd.maximum_filter(g, K, mode="constant", origin=-(K // 2))   # K: so many blocks a cube touches at most; for the cube that begins at a block
     w = np.where(U, 1, np.where(D, 2, np.where(B, 3, 0))).astype("u1"); m |= (U & D) | (U & B) | (D & B); w = w[tuple(nd.distance_transform_edt(w == 0, return_distances=False, return_indices=True))]   # every block takes the side of the sheet next to it, and where two sides meet both are barred: a wall without holes, through voids and air too
     m |= (nd.maximum_filter(w, 3) != nd.minimum_filter(w, 3))
@@ -33,7 +37,8 @@ def slip(s, N, O, n):
     if any(bad) or any(ways): raise SystemExit("the mask has holes")
     return m
 def main(O):
-    n = tuple(-(-int(v) // S) for v in O.shape.split(",")); h = np.fromfile(O.nodes, "i8", 4); N = np.array(np.memmap(O.nodes, T, "r", 32, (h[0],))); sheet = blocks(N["p"], n); M = np.zeros(n, bool)
+    n = tuple(-(-int(v) // S) for v in O.shape.split(",")); h = np.fromfile(O.nodes, "i8", 4); N = np.memmap(O.nodes, T, "r", 32, (h[0],)); sheet = np.zeros(n, bool); M = np.zeros(n, bool)
+    for q in parts(N): sheet |= blocks(q["p"], n)
     for s in O.slip: M |= slip(s, N, O, n)
     j = 0
     if O.boxes:
