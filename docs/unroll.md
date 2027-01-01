@@ -80,6 +80,28 @@ What it does not do: patches alone, without a strip, are solved, but between the
 `tools/bench/p3` holds the programs under them; they began with PHercParis3 and carry its name.
 `tools/unroll`, `src/spfit.c` (a spiral fit) and `tools/stack` (flat stacks instead of a spiral) are older or other ways. None of the published strips comes from them.
 
+## How fast our own winding net learns and reads
+
+`src/wind96.c`, a net of our own that is still being trained: 28 M parameters, cubes of 512^3, bf16 convolutions, Muon; on a laptop's RTX 5080, 1 January 2027, compiler 4beda54, nwc 47b0eb4. `tools/bench/windbench.sh` times any two programs or settings in turns (`-i`: reading); `wind96 grad` and `tools/gradcmp.py` say whether a faster step is still the same step, on real crops at trained weights.
+
+| | before | after |
+|---|---|---|
+| a training step: fastest, a fifth, the median | 744, 785, 818 ms | 614, 621, 672 ms |
+| memory the step moves; what its maps take on the card | 150 GB; 9.4 GB | 117 GB; 8.9 GB |
+| a read of 512^3: fastest, a fifth, the median | 202, 211, 228 ms | 184, 200, 208 ms |
+| six real cubes read, written and judged | 3.4 to 3.5 s | 2.0 to 2.4 s |
+| one answer judged, on the processor | 250 to 290 ms | 43 to 48 ms |
+| the same read with `--w8 64`, `--w8 24`, in turns with bf16 (fastest 172, a fifth 181, median 206) | | 142, 151, 165 ms; 123, 131, 138 ms |
+
+(The laptop's clocks move between one hour and the next, so only numbers of one row belong together. "A fifth": a fifth of the steps were this fast or faster. Three rounds in turns, the last row two.)
+
+- **The norm was the largest cost beside the convolutions.** It went over every map three times: once to add up each group, once to write the scaled map, once more for the gradient. Now a convolution adds up its own channels while it writes them, and a group's mean and spread follow from the sums of its channels (`mp_norm` in `src/net24.h`). Same numbers: cosine 1.0000000 between the old and the new gradient in full f32 on six crops; in bf16 against full f32 at least .9992 on every crop (.9994 before). `--norm 0` is the old form. The ink net (`src/first24.c`) shares it: by a dry count its step at 512 moves 57 GB instead of 69, its maps take 6.0 GB instead of 5.6; not timed.
+- **The card does not wait for the processor.** Between two steps it stands still for about 1 ms. What looked like 80 ms a step is the difference between the sum of every kernel's fastest run and the same kernels in a row on a laptop whose clocks move.
+- **8 bits to read** (`--w8`, off): the convolutions' operands as 8-bit floats, where the card has products for them. The answers are .04 to .06 turn (rms) off full f32 on six crops, bf16's .005; the shares of wrong cells move by up to .3 of a point, in either direction. Good enough to read a scroll, not for a score that is held against one in bf16.
+- **The ink reader** (`src/infer.c`) has had this for a while. With 8 loaders the card is busy for 541 of 579 ms a window of 1024^3 at 2.4 um; a loader needs at most .9 s for its part of a window (reading, blending), so 8 of them keep up with a card five times as fast. Blending on the card would gain nothing.
+- **Did not help:** nwc's graph search for this step (776, 842, 775 ms against 764, 785, 749); no Winograd when reading (199 ms against 184, fastest); nwc's other ways to add up the statistics with 16-bit maps from 4 MB (`NWC_STAT_BIGLD=0 NWC_STAT_EPI=1 NWC_STORE_BF16=4`: 616, 644, 704 against 612, 616, 626 in turns).
+- **Channels at the first level:** 24 are computed in tiles of 32. 32 move 11 % more memory and take 8 % longer (662, 666, 672 against 612, 616, 626 ms, in turns); not changed, since it is another net.
+
 ## What came out
 
 Over 18 scrolls and large pieces (`tools/bench/contest/faults.tsv`, 29 December 2026): 130 m of strip. Of the ground on papyrus **41 % is trusted, 52 % likely, 7 % bridged**, by the program's own grades.
