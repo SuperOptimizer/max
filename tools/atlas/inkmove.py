@@ -9,8 +9,8 @@ UMP = 9.362; B = 1024; A = sys.argv; opt = lambda k, d: A[A.index(k) + 1] if k i
 STEP = np.array([0] + [1 + 4 * round(63 * (v - 1) / 252) if v < 254 else 253 for v in range(1, 256)], "u1")
 def pack(raw, h, w, f):
     M = np.memmap(raw, "u1", "r", shape=(h, w)); F = []; at = 0; n = np.zeros(256, "i8")
-    def one(r): c = STEP[M[r:r + B]]; return zs.ZstdCompressor(9).compress(c), np.bincount(c.ravel(), minlength=256)
-    with open(f + ".t", "wb") as o, ThreadPoolExecutor(min(JOBS, 8)) as e:
+    def one(r): c = STEP[M[r:r + B]]; return zs.ZstdCompressor(9).compress(c), sum(np.bincount(x, minlength=256) for x in c)   # (row by row: bincount makes eight bytes of each, 11 GB of a frame)
+    with open(f + ".t", "wb") as o, ThreadPoolExecutor(min(JOBS, 4)) as e:
         for r, (b, k) in zip(range(0, h, B), e.map(one, range(0, h, B))): o.write(b); F.append([r, min(B, h - r), at, len(b)]); at += len(b); n += k
     os.replace(f + ".t", f); return F, n
 def move(raw, h, w, out, plan, uw, um, more):
@@ -47,6 +47,7 @@ def main():
     import pyarrow.parquet as pq
     h0, w0 = struct.unpack("<6q", open(plan, "rb").read(48))[4:]; h, w = (int(np.ceil((v - 1) * 8 * um / UMP)) + 1 for v in (h0, w0)); F = sorted(glob.glob(IN + "/*.parquet"))
     for net in ("v3", "v4", "st"):
+        if os.path.exists(f"{OUT}/{net}/map.json"): continue   # done by an earlier run
         M = np.memmap(tmp, "u1", "w+", shape=(h, w)); k = net + "_core"
         def lay(f):
             n = 0
