@@ -13,6 +13,8 @@
      --deep W6,W7/D6,D7/U6 (0,0/0,0/0)       one or two levels more under the net, cells of 128 and 256 voxels; also on a net trained without them (--from, last.nwc)
      --soft 1                                the scan's voxels averaged 2 x 2 x 2 before the net sees them: what 19.2 um would show
      --reach R1,R2,.. (score)                the same places again with all that lies further than R voxels from the middle taken away (blank-R) or another place's (other-R): with --inner 128, how far the net really looks
+     --w8 C (0: none; score and time --reads)  the levels of C channels or more read with their convolutions' operands as 8-bit floats, a scale to 32 channels; for a card with 8-bit products (Blackwell). On six real crops, 64 or more: .04 to .06 turn
+                                             (rms) off the answer in full f32, where bf16 is .005 off; the val figures within .3 of a point. Not for a score that is compared with one in bf16
      --at FILE (score, dry): the val places are the cubes with these corners, z y x in voxels, a line each, in the first scroll of LIST, whatever is kept back: for answers on neighbours that overlap
      --rim R: the val places' middles stay R voxels inside the boxes kept back (P / 2), --inner N: a score on the middle N^3 of them too: so nets of two crop sizes are judged on the same ground (both with the larger one's R and the smaller one's N)
      LIST: a line a scroll: NAME SCAN VOLUME LINE SENSE PAPYRUS WEIGHT [HOLD]: the scan's level as a zarr, the volume (VOLUME.zarr, windzarr's, or VOLUME.d, uw dense's layers), the centre line (z y x in voxels), +1 or -1, the grey from which a voxel is papyrus, its share of the crops, a file
@@ -610,6 +612,14 @@ static int grey(const char *path)
 }
 
 /* the net's answers on the val places, by the averaged weights av, against the labels; OUT: each answer goes to OUT/answer-K.f32 too (crops: dry --places 1) */
+/* --w8: this process only reads, and levels of w8 channels or more in 8 bits (as infer's read24). Before the first step; the environment's own NWC_ACT, NWC_PREC or NWC_PREC_SET: as that says */
+static void read8(int w8)
+{
+    if (w8 < 1 || getenv("NWC_ACT") || getenv("NWC_PREC") || getenv("NWC_PREC_SET")) return;
+    static char t[512]; size_t n = (size_t)snprintf(t, sizeof t, "="); int w = 0;
+    for (int l = 0; l < 6; l++) if (CW[l] >= w8) w = 1, n += (size_t)snprintf(t + n, sizeof t - n, "infer:?~act:mul:[1,%d,%lld, 8.8..;", CW[l], (long long)(P / 2 >> l));
+    if (w) setenv("NWC_PREC", "auto", 1), setenv("NWC_ACT", "", 1), setenv("NWC_GEMM", "bf16", 0), setenv("NWC_INF_MAT", "0", 0), nt_prec_file(t), nt_store16(NT_S16_MX);
+}
 static void val_all(int64_t at, int64_t valn, crop *vc, nt ax[3][2], nt *av, float *U, FILE *vf, const char *out)
 {
     /* a place is only sent off: while the card reads the next one, the last one's answer is written down and judged */
@@ -694,10 +704,10 @@ int main(int argc, char **argv)
     if (argc < 3) return fprintf(stderr, "usage: the head of src/wind96.c\n"), 2;
     if (!strcmp(argv[1], "grey")) return grey(argv[2]);
     const int dry = !strcmp(argv[1], "dry"), score = !strcmp(argv[1], "score"), grd = !strcmp(argv[1], "grad"), dir = (grd || score) && argc > 2 && folder(argv[2]), made = dir || (grd && argc > 2 && !strcmp(argv[2], "-")), tm = !strcmp(argv[1], "time") || made; int a0 = grd || made ? 4 : tm ? 2 : dry ? 5 : 4;
-    const char *net = "8,24,40,64,80,96/1,1,2,2,2,2/0,1,1,1,1", *from = nullptr, *rch = nullptr; int64_t steps = 20000, warm = 300, save = 1000, every = 500, valn = 12, workers = 6; double lr = 1e-3, ema = .999, minutes = 0; int places = 0, muon = 0, tsteps = 12, reads = 0; double alr = 3e-4;
+    const char *net = "8,24,40,64,80,96/1,1,2,2,2,2/0,1,1,1,1", *from = nullptr, *rch = nullptr; int64_t steps = 20000, warm = 300, save = 1000, every = 500, valn = 12, workers = 6; double lr = 1e-3, ema = .999, minutes = 0; int places = 0, muon = 0, tsteps = 12, reads = 0, w8 = 0; double alr = 3e-4;
     for (int i = a0; i + 1 < argc; i += 2) {
         const char *k = argv[i], *v = argv[i + 1];
-        if (!strcmp(k, "--net")) net = v; else if (!strcmp(k, "--reach")) rch = v; else if (!strcmp(k, "--soft")) SOFT = atoi(v); else if (!strcmp(k, "--deep")) { if (sscanf(v, "%d,%d/%d,%d/%d", &DW[0], &DW[1], &DD[0], &DD[1], &DU) != 5) die("--deep W6,W7/D6,D7/U6, not", v); } else if (!strcmp(k, "--p")) P = atoll(v); else if (!strcmp(k, "--rim")) RIM = atoll(v); else if (!strcmp(k, "--inner")) INNER = atoll(v); else if (!strcmp(k, "--steps")) steps = atoll(v), tsteps = (int)steps; else if (!strcmp(k, "--reads")) reads = atoi(v); else if (!strcmp(k, "--lr")) lr = atof(v); else if (!strcmp(k, "--warmup")) warm = atoll(v);
+        if (!strcmp(k, "--net")) net = v; else if (!strcmp(k, "--w8")) w8 = atoi(v); else if (!strcmp(k, "--reach")) rch = v; else if (!strcmp(k, "--soft")) SOFT = atoi(v); else if (!strcmp(k, "--deep")) { if (sscanf(v, "%d,%d/%d,%d/%d", &DW[0], &DW[1], &DD[0], &DD[1], &DU) != 5) die("--deep W6,W7/D6,D7/U6, not", v); } else if (!strcmp(k, "--p")) P = atoll(v); else if (!strcmp(k, "--rim")) RIM = atoll(v); else if (!strcmp(k, "--inner")) INNER = atoll(v); else if (!strcmp(k, "--steps")) steps = atoll(v), tsteps = (int)steps; else if (!strcmp(k, "--reads")) reads = atoi(v); else if (!strcmp(k, "--lr")) lr = atof(v); else if (!strcmp(k, "--warmup")) warm = atoll(v);
         else if (!strcmp(k, "--seed")) SEED = (uint64_t)atoll(v); else if (!strcmp(k, "--workers")) workers = atoll(v); else if (!strcmp(k, "--save")) save = atoll(v); else if (!strcmp(k, "--every")) every = atoll(v); else if (!strcmp(k, "--valn")) valn = atoll(v);
         else if (!strcmp(k, "--from")) from = v; else if (!strcmp(k, "--at")) at_read(v); else if (!strcmp(k, "--heads")) { if (sscanf(v, "%lf,%lf,%lf,%lf,%lf", &HW[0], &HW[1], &HW[2], &HW[3], &HW[4]) < 4) die("--heads SCALE,EDGE,DIR,SURE,FIBRES, not", v); } else if (!strcmp(k, "--aug")) { if (sscanf(v, "%lf,%lf,%lf", &AUG.bend, &AUG.holes, &AUG.grey) != 3) die("--aug BEND,HOLES,GREY, not", v); } else if (!strcmp(k, "--ema")) ema = atof(v); else if (!strcmp(k, "--scale")) SCALE = atof(v); else if (!strcmp(k, "--grey")) GREY = atof(v); else if (!strcmp(k, "--fillw")) FILLW = atof(v); else if (!strcmp(k, "--loss")) { if (sscanf(v, "%lf,%lf,%lf,%lf,%lf,%lf", LW, LW + 1, LW + 2, LW + 3, LW + 4, &STEPW) != 6) die("--loss FAR,D2,D6,D16,D48,STEP, not", v); } else if (!strcmp(k, "--solve")) SOLVE = atoi(v); else if (!strcmp(k, "--fixed")) FIXED = atoi(v); else if (!strcmp(k, "--phase")) PHW = atof(v); else if (!strcmp(k, "--opt")) muon = !strcmp(v, "muon"); else if (!strcmp(k, "--alr")) alr = atof(v); else if (!strcmp(k, "--norm")) N24_NORM = atoi(v); else if (!strcmp(k, "--minutes")) minutes = atof(v); else if (!strcmp(k, "--places")) places = atoi(v);
         else die("what is", k);
@@ -727,6 +737,8 @@ int main(int argc, char **argv)
     crop z0; crop_alloc(&z0); memset(z0.ct, 0, (size_t)(P * P * P)), memset(z0.f, 0, 4 * (size_t)NQ), memset(z0.w, 0, (size_t)NQ), z0.fib ? memset(z0.fib, 0, (size_t)NQ) : nullptr, z0.mu = 0, z0.g = 1;
     for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) for (int64_t j = 0; j < Q; j++) z0.ax[i][k][j] = (float)(j + 1);
     if (tm) { uint64_t r = 1; for (int64_t i = 0; i < P * P * P; i += 8) { const uint64_t q = rn(&r) | 0x0101010101010101ull; memcpy(z0.ct + i, &q, 8); } for (int64_t i = 0; i < NQ; i++) z0.w[i] = rn(&r) % 3 ? 100 : 0, z0.f[i] = (float)(i % Q) * .1f; z0.mu = 128, z0.g = 1.f / 74; }
+    if (w8 && !score && !(tm && reads)) die("--w8 goes with score and time --reads", nullptr);
+    read8(w8);
     nt ax[3][2]; float dum;
     nt_step_begin(); { nt q = wind_net(feed(&z0, ax), ax); nt_out(nt_sum_all(q), &dum); } nt_step_end();
     int64_t np = 0; nt *av = xm(sizeof *av * (size_t)PR.n), *g = xm(sizeof *g * (size_t)PR.n);
@@ -786,7 +798,7 @@ int main(int argc, char **argv)
         for (int k = up ? 0 : 1; k < 1 + rest; k++) {   /* what has landed: the step before if it was only sent off, then this one if it was waited for */
             f = &fl[(s + k + 1) & 1], c = f->c; const long long n = f->s + 1;
             const double e = now(), ms = (e - fmax(f->b, last)) * 1e3, wait = (f->b - f->a) * 1e3; last = e; if (!isfinite(f->loss) || !isfinite(f->gn)) die("loss or gradient not finite", nullptr);
-            if (tm) { printf("step %lld loss %.4f, %.1f ms\n", n, (double)f->loss, ms), fflush(stdout); continue; }
+            if (tm) { printf("step %lld loss %.4f, %.1f ms\n", n, (double)f->loss, ms); if (n == steps) { const nt_mem_info m = nt_mem_last(); printf("memory: %.2f GB for maps, %.2f GB for parameters, %d maps computed twice, %d moved out\n", (double)m.arena * 1e-9, (double)m.params * 1e-9, m.recompute, m.offload); } fflush(stdout); continue; }
             fprintf(lf, "%lld\t%.4f\t%.0f\t%.0f\t%.3g\t%s\t%lld\t%lld\t%lld", n, (double)f->loss, ms, wait, (double)f->gn, V[c->scr].name, (long long)c->o[0], (long long)c->o[1], (long long)c->o[2]); for (int i = 0; i < 7 + NHEAD; i++) fprintf(lf, "\t%.4f", (double)f->pt[i]);
             if (f->sc) { tally t = {0}; judge(c, U, Q, &t, nullptr), say(lf, &t); } fputc('\n', lf);
             sum += f->loss, sn++; if (n % 50 == 0) fflush(lf), printf("step %lld loss %.4f, %.0f ms, waited %.0f\n", n, sum / sn, ms, wait), fflush(stdout), sum = sn = 0;

@@ -4,7 +4,7 @@
 #   step      ms from one step's end to the next: the fastest, a fifth, the median (the first three steps and the last are left out)
 #   card      ms the card works on a step by nwc's own clock (NWC_HOSTTIME): step less card is what it stands still
 #   loss      after the last step: two arms that should train alike must agree here (-i: the answers' mean size)
-# CARD_LOCK: a folder made while an arm runs, where others time on the same card (one that exists is waited for). NWC_MCC, NWC_CACHE and the like are taken from the environment; what has to be compiled is compiled first, without the card.
+# CARD_LOCK: a folder made while a round runs (some 20 s an arm), where others time on the same card (one that exists is waited for). NWC_MCC, NWC_CACHE and the like are taken from the environment; what has to be compiled is compiled first, without the card.
 R=3 N=12 D=out/bench I= A="--p 512 --net 24,64,96,128,160,192/1,2,2,2,2,2/0,2,2,1,1 --deep 192,192/2,3/1"
 while getopts ir:n:d:a: o; do case $o in i) I=1 ;; r) R=$OPTARG ;; n) N=$OPTARG ;; d) D=$OPTARG ;; a) A=$OPTARG ;; *) exit 2 ;; esac; done; shift $((OPTIND - 1))
 [ $# -gt 0 ] || { sed -n '2,7p' "$0" >&2; exit 2; }
@@ -19,14 +19,11 @@ go() { # NAME=PROGRAM,.. LOG [VAR=VALUE]
 }
 for a in "$@"; do go "$a" "$D/dry.log" MCUDA_DRY=1 || exit 1; done
 for a in "$@"; do : > "$D/${a%%=*}.all"; done
-for r in $(seq "$R"); do for a in "$@"; do
-  n=${a%%=*}
-  if [ -n "$CARD_LOCK" ]; then until mkdir "$CARD_LOCK" 2>/dev/null; do sleep 3; done; H=1; fi
-  go "$a" "$D/$n-$r.log" ""; f=$?
-  if [ -n "$H" ]; then rmdir "$CARD_LOCK"; H=; sleep 4; fi   # (others get their turn)
-  [ $f = 0 ] || exit 1
-  cat "$D/$n-$r.log" >> "$D/$n.all"
-done; a=$1; shift; set -- "$@" "$a"; done   # (another one begins: the first to run finds the card cooler, or hotter, than the rest)
+for r in $(seq "$R"); do
+if [ -n "$CARD_LOCK" ]; then until mkdir "$CARD_LOCK" 2>/dev/null; do sleep .3; done; H=1; fi
+for a in "$@"; do n=${a%%=*}; go "$a" "$D/$n-$r.log" "" || exit 1; cat "$D/$n-$r.log" >> "$D/$n.all"; done
+if [ -n "$H" ]; then rmdir "$CARD_LOCK"; H=; sleep 4; fi   # (others get their turn)
+a=$1; shift; set -- "$@" "$a"; done   # (another one begins: the first to run finds the card cooler, or hotter, than the rest)
 printf '%-14s %8s %8s %8s %8s  %s\n' arm fastest fifth median card "$([ -n "$I" ] && echo 'answer' || echo "loss at $N")"
 for a in "$@"; do n=${a%%=*}; awk -v n="$n" -v N="$N" '
   /^(step|read) / { k = $2 + 0; if (k > 3 && k < N) t[++c] = $(NF - 1) + 0; if (k == N) l = $4 }
