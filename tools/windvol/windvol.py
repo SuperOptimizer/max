@@ -123,7 +123,7 @@ def pics():
     s = slabs(); a, b = s[0][1][0], s[-1][1][0] + s[-1][2][0]; os.makedirs(W + "/pics", exist_ok=True); [say(" ", wraps.wraps(U, W + "/whole/w", W + "/votes", W + "/whole/line.txt", int(T["sense"]), z, f"{W}/pics/wraps-z{z:05d}")) for z in (int(a + (b - a) * f) // 2 * 2 for f in (.15, .5, .85))]
 def pack():
     import readme
-    n = f"dense-9.6um-{O.day}" + ("-RESERVED" if "RESERVED" in T["strip"] else "") + ("-NOT-FOR-TRAINING" if T["train"] == "no" else ""); D = f"{O.root}/out/{SC}/representations/predictions/windings/{n}"; os.makedirs(D + "/layers", exist_ok=True); L = sorted(f for f in os.listdir(W + "/whole/w.d") if f[0] == "z")
+    n = f"dense-9.6um-{O.day}" + ("-RESERVED" if "RESERVED" in T["strip"] else "") + ("-NOT-FOR-TRAINING" if T["train"] != "yes" else ""); D = f"{O.root}/out/{SC}/representations/predictions/windings/{n}"; os.makedirs(D + "/layers", exist_ok=True); L = sorted(f for f in os.listdir(W + "/whole/w.d") if f[0] == "z")
     for f in L:
         if not os.path.exists(f"{D}/layers/{f}"): os.link(f"{W}/whole/w.d/{f}", f"{D}/layers/{f}")
     shutil.copy(W + "/whole/line.txt", D + "/centre-line-z-y-x.txt"); shutil.copy(os.path.join(HERE, "..", "readwind.py"), D + "/readwind.py"); [shutil.copy(f, D) for f in glob.glob(W + "/pics/*.png")]; [shutil.copy(f, D) for f in (W + "/never-train.tsv", W + "/never-train-64.u8.zst", *([W + "/turns/given.tsv"] if O.given else [])) if os.path.exists(f)]
