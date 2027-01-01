@@ -5,12 +5,12 @@ PHerc0125	reserved	max-unroll-20261229-vctomo-RESERVED	wsm-v3-20261229-vctomo-RE
 PHerc0139	whole	max-unroll-20261228-vctomo	wsm-v3-20261228-vctomo	-1	20261223220525-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	yes	-
 PHerc0172	whole	max-unroll-20261230-vctomo	wsm-v3-20261229-vctomo	1	20261206143101-7.910um-53keV-vctomo-pag80-masked.zarr	0	7.91	yes	THE COUNT IS A TURN OFF above the long crack (0 to 690 and 795 to 900 cm along the strip)
 PHerc0175A	whole	max-unroll-20261228	wsm-v3-20261228	-1	20250521115057-8.640um-1.2m-116keV-masked.zarr	0	8.64	yes	-
-PHerc0175B	whole	max-unroll-20261230-vctomo	wsm-v3-20261229-vctomo	-1	20261223152650-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr	0	8.64	no	-
+PHerc0175B	whole	max-unroll-20261230-vctomo	wsm-v3-20261229-vctomo	-1	20261223152650-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr	0	8.64	yes	-
 PHerc0191	lower	max-unroll-20261228-vctomo	wsm-v3-20261228-vctomo	1	20261223220531-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	yes	THE COUNT IS LIKELY A TURN OFF beside z 9,088, 120 to 240 cm along the strip: both ink maps say so
 PHerc0191	reserved	max-unroll-20261229-vctomo-RESERVED	wsm-v3-20261229-vctomo-RESERVED	1	20261223220531-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	yes	-
 PHerc0211	lower	max-unroll-20261227-vctomo	-	-	20261223201402-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	yes	-
 PHerc0211	reserved	max-unroll-20261227-vctomo-RESERVED	-	-	20261223201402-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	yes	-
-PHerc0257	lower	max-unroll-20261228-vctomo	wsm-v3-20261228-vctomo	1	20261223202814-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	no	-
+PHerc0257	lower	max-unroll-20261228-vctomo	wsm-v3-20261228-vctomo	1	20261223202814-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	yes	-
 PHerc0257	reserved	max-unroll-20261229-vctomo-v2-RESERVED	wsm-v3-20261229-vctomo-RESERVED	1	20261223202814-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	no	-
 PHerc0268	whole	max-unroll-20261230-vctomo-RESERVED	wsm-v3-20261229-vctomo+wsm-v3-20261229-vctomo-RESERVED	1	20261223214137-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr	0	8.64	no	-
 PHerc0306B	whole	max-unroll-20261228-vctomo-v2	wsm-v3-20261228-vctomo	-1	20261202112005-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr	0	8.64	yes	-
@@ -18,7 +18,7 @@ PHerc0332	whole	max-unroll-20261229	wsm-v3-20261229	-1	20251211183505-2.399um-0.
 PHerc0343	whole	max-unroll-20261229-vctomo-v2	wsm-v3-20261229-vctomo	1	20261223155043-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr	0	8.64	no	The count is likely a turn off at 155 to 215 cm (z 10,400 to 11,400) and 295 to 395 cm (z 9,400 to 10,400) along the strip
 PHerc0358	lower	max-unroll-20261227-vctomo	-	-	20261223203033-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	yes	-
 PHerc0358	reserved	max-unroll-20261227-vctomo-RESERVED	-	-	20261223203033-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	yes	-
-PHerc0483A	whole	max-unroll-20261229-vctomo	wsm-v3-20261229-vctomo	-1	20261223153213-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr	0	8.64	no	-
+PHerc0483A	whole	max-unroll-20261229-vctomo	wsm-v3-20261229-vctomo	-1	20261223153213-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr	0	8.64	yes	-
 PHerc0483B	whole	max-unroll-20261229	wsm-v3-20261229	1	20251124083638-8.640um-1.2m-116keV-masked.zarr	0	8.64	yes	THE COUNT IS A TURN OFF at 175 to 265 cm (z 3,400 to 5,400) and 45 to 95 cm (z 8,400 to 9,500) along the strip
 PHerc0490A	whole	max-unroll-20261229-vctomo	wsm-v3-20261229-vctomo	1	20261223153121-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr	0	8.64	no	-
 PHerc0800	lower	max-unroll-20261229	wsm-v3-20261228	1	20250521135224-8.640um-1.2m-116keV-masked.zarr	0	8.64	yes	-
@@ -33,7 +33,7 @@ PHerc0841	whole	max-unroll-20261228	wsm-v3-20261228	-1	20250821151531-9.366um-1.
 PHerc0842	whole	max-unroll-20261229	wsm-v3-20261229	1	20261228235830-7.910um-53keV-dls-i12-recon-pag125-masked.zarr	0	7.91	yes	-
 PHerc0846A	whole	max-unroll-20261229-v2	wsm-v3-20261228	1	20250728152254-9.362um-1.2m-113keV-masked.zarr	0	9.362	no	-
 PHerc0846B	whole	max-unroll-20261229	wsm-v3-20261229	1	20250804142305-9.362um-1.2m-113keV-masked.zarr	0	9.362	yes	-
-PHerc1203	lower	max-unroll-20261228-vctomo	wsm-v3-20261228-vctomo	1	20261223201356-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	no	-
+PHerc1203	lower	max-unroll-20261228-vctomo	wsm-v3-20261228-vctomo	1	20261223201356-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	yes	-
 PHerc1203	reserved	max-unroll-20261229-vctomo-RESERVED	wsm-v3-20261229-vctomo-RESERVED	1	20261223201356-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	no	-
 PHerc1212	whole	max-unroll-20261230	wsm-v3-20261230	-1	20261229190000-7.910um-53keV-dls-i12-recon-pag125-masked.zarr	0	7.91	yes	-
 PHerc1218	lower	max-unroll-20261227-vctomo	-	-	20261223210333-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr	0	8.64	no	-

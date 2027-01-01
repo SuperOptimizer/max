@@ -1,0 +1,47 @@
+"""holdmask.py NODES CM OUT.u8.zst --shape Z,Y,X [--slip A:B:MM,MM,..[:core|:out]]... [--boxes never-train.tsv] [--near 15] [--up 12] [--side 512]
+The places of a dense winding volume no training cube may hold, as a mask of blocks of 64 voxels of the scan: one zstd frame of ceil(Z/64) * ceil(Y/64) * ceil(X/64) bytes, z slowest; 1: barred, 0: free.
+NODES: the strip's nodes (uw strip); CM: centimetres a node.
+--slip   the count of turns may step by one across a cut, A to B cm along the strip; MM: the cut's height below the strip's upper rim, one for each equal part of A..B. Barred: the sheets --up mm above and below the cut, and where the slip begins
+         and ends (known to 30 cm only, hence --near cm to both sides) every sheet of the strip's whole height, at least 1.2 turns of them: rings round the scroll. core: it runs in to the core, so no ring at A; out: to the outer end, none at B.
+--boxes  the rows of this file for "wind": z0 y0 x0 z1 y1 x1; every block they touch.
+Checked at the end, else it fails: no free cube of --side voxels, wherever it begins, holds sheets of two of the three places ABOVE the cut, BELOW it, and BEYOND its ends; and no path of free blocks, by sides, edges or corners, leads from ABOVE to BELOW or BEYOND."""
+import argparse, sys
+import numpy as np, zstandard
+from scipy import ndimage as nd
+T = np.dtype([("p", "3f4"), ("th", "f4"), ("comp", "i4"), ("m", "i4"), ("c", "i4"), ("r", "i4")]); S = 64; FULL = np.ones((3, 3, 3), bool)
+def args(a=None):
+    A = argparse.ArgumentParser(); A.add_argument("nodes"); A.add_argument("cm", type=float); A.add_argument("out"); A.add_argument("--shape", required=True); A.add_argument("--slip", action="append", default=[]); A.add_argument("--boxes"); A.add_argument("--near", type=float, default=15); A.add_argument("--up", type=float, default=12); A.add_argument("--side", type=int, default=512)
+    return A.parse_args(a)
+def blocks(p, n):   # the blocks that hold these points
+    g = np.zeros(n, bool); i = (p // S).astype(np.int64); k = ((i >= 0) & (i < n)).all(1); g[tuple(i[k].T)] = True; return g
+def turns(N, c, x, w):   # of the strip within w cm of x: the sheets' angle is known but for whole turns, so it is followed along the strip, place by place of 2 mm
+    k = np.abs(c - x) < w; g = ((c[k] - x + w) / .2).astype(np.int64); z = np.zeros(int(w * 10) + 2, complex); np.add.at(z, g, np.exp(1j * N["th"][k])); z = z[np.abs(z) > 0]; return np.ptp(np.unwrap(np.angle(z))) / (2 * np.pi) if len(z) > 1 else 0
+def slip(s, N, O, n):
+    q = s.split(":"); a, b = float(q[0]), float(q[1]); mm = np.array([float(v) + 5 for v in q[2].split(",")]); open_ = q[3] if len(q) > 3 else ""; c = N["c"] * O.cm; h = N["r"] * O.cm * 10; e = np.linspace(a, b, len(mm) + 1); d = h - np.interp(c, (e[1:] + e[:-1]) / 2, mm)
+    at = (-1e9 if open_ == "core" else a), (1e9 if open_ == "out" else b); near = []
+    for x in at:   # a ring of 1.2 turns at least
+        w = O.near
+        while abs(x) < 1e9 and turns(N, c, x, w) < 1.2: w += 2.5; assert w < 100, "no whole turn round the slip's end"
+        near.append(w)
+    ring = (np.abs(c - at[0]) < near[0]) | (np.abs(c - at[1]) < near[1]); within = (c > at[0]) & (c < at[1]); cut = within & (np.abs(d) < O.up)
+    f = ~(cut | ring); U, D, B = (blocks(N["p"][f & k], n) for k in (within & (d < 0), within & (d > 0), ~within)); m = blocks(N["p"][cut | ring], n); raw = int(m.sum())
+    K = -(-(O.side - 1) // S) + 1; cube = lambda g: nd.maximum_filter(g, K, mode="constant", origin=-(K // 2))   # K: so many blocks a cube touches at most; for the cube that begins at a block
+    w = np.where(U, 1, np.where(D, 2, np.where(B, 3, 0))).astype("u1"); m |= (U & D) | (U & B) | (D & B); w = w[tuple(nd.distance_transform_edt(w == 0, return_distances=False, return_indices=True))]   # every block takes the side of the sheet next to it, and where two sides meet both are barred: a wall without holes, through voids and air too
+    m |= (nd.maximum_filter(w, 3) != nd.minimum_filter(w, 3))
+    free = ~cube(m); u, l, o = (cube(x & ~m) & free for x in (U, D, B)); bad = [int((x & y).sum()) for x, y in ((u, l), (u, o), (l, o))]; L, _ = nd.label(~m, FULL); of = [set(np.unique(L[x & ~m])) - {0} for x in (U, D, B)]; ways = [len(of[i] & of[j]) for i, j in ((0, 1), (0, 2), (1, 2))]
+    print(f"  slip {a:.0f} to {b:.0f} cm{' ' + open_ if open_ else ''}, rings {', '.join(f'at {x:.0f} cm, {v:.1f} to a side' for x, v in zip(at, near) if abs(x) < 1e9) or 'none'}: {raw} blocks with sheets, {int(m.sum())} with the wall; free cubes with sheets above and below the cut, above and beyond, below and beyond: {bad}; free ground that joins them: {ways}", flush=True)
+    if any(bad) or any(ways): raise SystemExit("the mask has holes")
+    return m
+def main(O):
+    n = tuple(-(-int(v) // S) for v in O.shape.split(",")); h = np.fromfile(O.nodes, "i8", 4); N = np.array(np.memmap(O.nodes, T, "r", 32, (h[0],))); sheet = blocks(N["p"], n); M = np.zeros(n, bool)
+    for s in O.slip: M |= slip(s, N, O, n)
+    j = 0
+    if O.boxes:
+        for l in open(O.boxes, encoding="utf-8").read().split("\n")[1:]:
+            q = l.split("\t")
+            if "wind" in q[0]: b = [float(v) for v in q[1:7]]; M[tuple(slice(max(0, int(b[i] // S)), max(0, int(-(-b[i + 3] // S)))) for i in range(3))] = True; j += 1
+    K = -(-(O.side - 1) // S) + 1; free = ~nd.maximum_filter(M, K, mode="constant", cval=0); print(f"{O.out}: {n[0]} x {n[1]} x {n[2]} blocks, {int(M.sum())} barred, {(M & sheet).sum() / sheet.sum():.1%} of those with sheets in them; {len(O.slip)} slips, {j} boxes; {(nd.maximum_filter(free, K, mode='constant') & sheet).sum() / sheet.sum():.1%} of the blocks with sheets can still lie in a free cube of {O.side}")
+    open(O.out, "wb").write(zstandard.ZstdCompressor(level=19).compress(M.astype("u1").tobytes()))
+    w = lambda s: (lambda q: f"a cut of the strip {'from the core' if q[3:] == ['core'] else q[0] + ' cm'} to {'the outer end' if q[3:] == ['out'] else q[1] + ' cm'} along it, {min(float(v) for v in q[2].split(',')) + 5:.0f} to {max(float(v) for v in q[2].split(',')) + 5:.0f} mm below its upper rim")(s.split(":")); open(O.out.replace(".u8.zst", ".txt"), "w", newline="\n").write("".join(w(s) + "\n" for s in O.slip))
+    z = open(O.out, "rb").read(); assert zstandard.frame_content_size(z) == n[0] * n[1] * n[2] and np.array_equal(np.frombuffer(zstandard.decompress(z), "u1").reshape(n), M)
+if __name__ == "__main__": main(args())

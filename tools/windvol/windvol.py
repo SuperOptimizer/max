@@ -126,7 +126,7 @@ def pack():
     n = f"dense-9.6um-{O.day}" + ("-RESERVED" if "RESERVED" in T["strip"] else "") + ("-NOT-FOR-TRAINING" if T["train"] == "no" else ""); D = f"{O.root}/out/{SC}/representations/predictions/windings/{n}"; os.makedirs(D + "/layers", exist_ok=True); L = sorted(f for f in os.listdir(W + "/whole/w.d") if f[0] == "z")
     for f in L:
         if not os.path.exists(f"{D}/layers/{f}"): os.link(f"{W}/whole/w.d/{f}", f"{D}/layers/{f}")
-    shutil.copy(W + "/whole/line.txt", D + "/centre-line-z-y-x.txt"); shutil.copy(os.path.join(HERE, "..", "readwind.py"), D + "/readwind.py"); [shutil.copy(f, D) for f in glob.glob(W + "/pics/*.png")]; [shutil.copy(f, D) for f in (W + "/never-train.tsv", *([W + "/turns/given.tsv"] if O.given else [])) if os.path.exists(f)]
+    shutil.copy(W + "/whole/line.txt", D + "/centre-line-z-y-x.txt"); shutil.copy(os.path.join(HERE, "..", "readwind.py"), D + "/readwind.py"); [shutil.copy(f, D) for f in glob.glob(W + "/pics/*.png")]; [shutil.copy(f, D) for f in (W + "/never-train.tsv", W + "/never-train-64.u8.zst", *([W + "/turns/given.tsv"] if O.given else [])) if os.path.exists(f)]
     open(D + "/README.txt", "w", encoding="utf-8", newline="\n").write(readme.text(W, T, O.day, O.note)); F = sorted(os.path.relpath(os.path.join(d, f), D).replace(os.sep, "/") for d, _, fs in os.walk(D) for f in fs if f != "files.tsv")
     with cf.ThreadPoolExecutor(min(N, 8)) as p: H = list(p.map(lambda f: sha(f"{D}/{f}"), F))
     open(D + "/files.tsv", "w", newline="\n").write("path\tbytes\tsha256\n" + "".join(f"{f}\t{os.path.getsize(f'{D}/{f}')}\t{h}\n" for f, h in zip(F, H))); say(f"READY {D} {len(L)} layers {sum(os.path.getsize(f'{D}/{f}') for f in F) / 1e9:.2f} GB")

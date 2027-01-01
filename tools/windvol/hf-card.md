@@ -21,6 +21,7 @@ SCROLL/dense-9.6um-20261231[-RESERVED][-NOT-FOR-TRAINING]/
   readwind.py              reads any box (numpy, zstandard)
   wraps-*.png              planes coloured by wrap
   never-train.tsv          places kept for testing nets, where there are any
+  never-train-64.u8.zst    a mask of ground no training cube may hold, where there is any
   files.tsv                size and sha256 of every file
 ```
 
@@ -28,11 +29,13 @@ A cell is 2 x 2 x 2 voxels of the scan level named in the folder's README (7.9 t
 
 ## Read this first
 
-- **`-NOT-FOR-TRAINING`**: nets that read windings are judged on these scrolls. Do not teach them with these volumes: PHerc0125, PHerc0175B, PHerc0257, PHerc0268, PHerc0332, PHerc0343, PHerc0483A, PHerc0490A, PHerc0846A, PHerc1203, PHerc1218, PHerc1451.
+- **`-NOT-FOR-TRAINING`**: nets that read windings are judged on these scrolls. Do not teach them with these volumes: PHerc0125, PHerc0268, PHerc0332, PHerc0343, PHerc0490A, PHerc0846A, PHerc1218, PHerc1451.
+- **`never-train.tsv`**: boxes in which nets are tested, also in scrolls that may be learnt from. Keep training cubes off them.
+- **`never-train-64.u8.zst`**: a mask in the folders of scrolls whose count of turns may step by one somewhere. A training cube that holds any part of a block marked 1 may have both sides of such a step in it: leave it out. The README says where the blocks lie and how the file is read.
 - **`-RESERVED`**: the volume holds the top third of a Grand Prize scroll of the Vesuvius Challenge. Whoever enters that prize may not train on that third, nor on anything made from it.
 - **What to learn from**: papyrus of kinds 1 and 7 without the marks 32 and 128. On papyrus of the other kinds the number is often a turn off. The value of air is smooth and means no sheet.
 - **The very core is not solved.** Within some 100 cells of the centre line the sheets are knotted.
-- **Whole numbers come from one flat strip a scroll.** Where that strip steps onto a neighbouring turn, the volume does so too. READMEs name the places where that is known or likely.
+- **Whole numbers come from one flat strip a scroll.** Where that strip steps onto a neighbouring turn, the volume does so too. READMEs name the places where that is known or likely. Where a README says that the count was mended, the volume's numbers differ from the published strip's.
 
 ## Reading a box
 
