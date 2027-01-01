@@ -207,13 +207,14 @@ static void crop_make(uint64_t i, int val, crop *c)
 {
     const int64_t Q = P / 4;
     static _Thread_local uint8_t *raw, *K; static _Thread_local int32_t *W; static _Thread_local size_t cr, cl;
+    double WT = 0; for (int i = 0; val && i < NV; i++) if (tested(&V[i])) WT += V[i].w;
     uint64_t r = (SEED * 2 + (uint64_t)val) * 0x9e3779b97f4a7c15ull ^ (i + 1) * 0xd1342543de82ef95ull;
     for (int t = 0;; t++) {
         if (t == 4000) die("no place for a crop: too much is kept back, or --p is too large", nullptr);
-        double u = ru(&r) * WS; int s = 0;
-        while (s < NV - 1 && (u -= V[s].w) >= 0) s++;
+        double u = ru(&r) * (val ? WT : WS); int s = -1;   /* (val: of the scrolls with a tested box alone, so that the places stay as they are when other scrolls join) */
+        for (int i = 0; i < NV; i++) if (!val || tested(&V[i])) { s = i; if ((u -= V[i].w) < 0) break; }
+        if (s < 0) die("no box kept back that a val crop fits into", nullptr);
         const scroll *v = &V[s];
-        if (val && !tested(v)) continue;
         double sc[3], ctr[3]; const double one = 1 + SCALE, all = val ? 1 : pow(one, 2 * ru(&r) - 1);   /* source voxels a voxel of the crop */
         for (int k = 0; k < 3; k++) sc[k] = val || SCALE <= 0 ? 1 : all * pow(1 + SCALE / 3, 2 * ru(&r) - 1);
         const int fl = val ? 0 : (int)(rn(&r) & 15);   /* mirrors of z, y, x; 8: y and x swapped */
