@@ -3,7 +3,7 @@ PHerc0115	whole	max-unroll-20261230	wsm-v3-20261230	1	20261229114206-7.910um-53k
 PHerc0125	lower	max-unroll-20261228-vctomo	wsm-v3-20261228-vctomo	1	20261223220532-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	no	-
 PHerc0125	reserved	max-unroll-20261229-vctomo-RESERVED	wsm-v3-20261229-vctomo-RESERVED	1	20261223220532-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	no	-
 PHerc0139	whole	max-unroll-20261228-vctomo	wsm-v3-20261228-vctomo	-1	20261223220525-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	yes	-
-PHerc0172	whole	max-unroll-20261230-vctomo	wsm-v3-20261229-vctomo	1	20261206143101-7.910um-53keV-vctomo-pag80-masked.zarr	0	7.91	yes	THE COUNT IS A TURN OFF above the long crack (0 to 690 and 795 to 900 cm along the strip)
+PHerc0172	whole	max-unroll-20261230-vctomo-mended	wsm-v3-20261229-vctomo	1	20261206143101-7.910um-53keV-vctomo-pag80-masked.zarr	0	7.91	yes	-
 PHerc0175A	whole	max-unroll-20261228	wsm-v3-20261228	-1	20250521115057-8.640um-1.2m-116keV-masked.zarr	0	8.64	yes	-
 PHerc0175B	whole	max-unroll-20261230-vctomo	wsm-v3-20261229-vctomo	-1	20261223152650-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr	0	8.64	yes	-
 PHerc0191	lower	max-unroll-20261228-vctomo	wsm-v3-20261228-vctomo	1	20261223220531-9.362um-1.2m-113keV-vctomo-pag1000-masked.zarr	0	9.362	yes	THE COUNT IS LIKELY A TURN OFF beside z 9,088, 120 to 240 cm along the strip: both ink maps say so
