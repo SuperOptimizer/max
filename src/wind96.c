@@ -4,6 +4,7 @@
      wind96 train LIST OUT --net W0,..W5/D0,..D5/U0,..U4 [--p 512] [--steps 20000] [--lr 1e-3] [--warmup 300] [--seed 1] [--workers 6] [--save 1000] [--every 500 (a score on the val places)] [--valn 12] [--from CKPT] [--ema .999]
                    [--scale .15] [--grey .2] [--fillw 0: the weight of cells whose turn is unsure: by v3's phase, or filled] [--minutes 0] [--loss FAR,D2,D6,D16,D48,STEP (.1,1,.5,.25,.1,1)] [--phase 1] [--opt adamw|muon [--alr 3e-4]] [--solve 0] [--fixed N: the same N crops over and over: can it learn them at all]
      wind96 dry LIST OUT N [the same] [--places 1: the val places]        no net: the first N crops, their figures, and OUT/crop-K.{u8,f32,w8}
+     wind96 score LIST OUT --from CKPT [the same]                         the val places once: the figures, and each answer as OUT/answer-K.f32: U, then the second answer, cosines and sines
      wind96 grey SCAN                        the grey between air and papyrus, for LIST
      wind96 time --net .. --p 1024           memory and ms a step on made numbers
      --rim R: the val places' middles stay R voxels inside the boxes kept back (P / 2), --inner N: a score on the middle N^3 of them too: so nets of two crop sizes are judged on the same ground (both with the larger one's R and the smaller one's N)
@@ -466,11 +467,24 @@ static int grey(const char *path)
     return printf("%d\n", at), 0;
 }
 
+/* the net's answers on the val places, by the averaged weights av, against the labels; OUT: each answer goes to OUT/answer-K.f32 too (crops: dry --places 1) */
+static void val_all(int64_t at, int64_t valn, crop *vc, nt ax[3][2], nt *av, float *U, FILE *vf, const char *out)
+{
+    const int64_t Q = P / 4; float *ph = out && PHW > 0 ? xm(8 * (size_t)(Q * Q * Q)) : nullptr;
+    tally t = {0}, *tv = calloc((size_t)NV, sizeof *tv), *ti = calloc((size_t)NV, sizeof *ti); nt *q = PR.p; PR.p = av;
+    for (int i = 0; i < valn; i++) { nt_step_begin(); nt y2 = wind_net(feed(&vc[i], ax), ax); nt_out(y2, U); if (ph) nt_out(nt_cast(PH, NT_F32), ph); nt_step_end(); if (out) { char p[1200]; snprintf(p, sizeof p, "%s/answer-%d.f32", out, i); FILE *f = fopen(p, "wb"); if (!f || fwrite(U, 4, (size_t)(Q * Q * Q), f) != (size_t)(Q * Q * Q) || (ph && fwrite(ph, 8, (size_t)(Q * Q * Q), f) != (size_t)(Q * Q * Q)) || fclose(f)) die("cannot write", p); } judge(&vc[i], U, Q, &t), judge(&vc[i], U, Q, &tv[vc[i].scr]); if (INNER) judge(&vc[i], U, INNER / 4, &ti[vc[i].scr]); }
+    PR.p = q; fprintf(vf, "%lld", (long long)at), say(vf, &t), fputc('\n', vf), fflush(vf);
+    printf("== val at %lld: wrong by over half a turn at .15 mm %.1f %%, .6 mm %.1f, 2.4 mm %.1f; kept %.2f of the turns\n", (long long)at, 100 * t.h[0] / fmax(t.n[0], 1), 100 * t.h[1] / fmax(t.n[1], 1), 100 * t.h[2] / fmax(t.n[2], 1), t.xy / fmax(t.xx, 1e-9)), fflush(stdout);
+    for (int v = 0; NV > 1 && v < NV; v++) if (tv[v].n[0] > 0) printf("   %s: %.1f %%, %.1f, %.1f; kept %.2f\n", V[v].name, 100 * tv[v].h[0] / tv[v].n[0], 100 * tv[v].h[1] / fmax(tv[v].n[1], 1), 100 * tv[v].h[2] / fmax(tv[v].n[2], 1), tv[v].xy / fmax(tv[v].xx, 1e-9)), fflush(stdout);
+    for (int v = 0; INNER && v < NV; v++) if (ti[v].n[0] > 0) printf("   %s, the middle %lld: %.2f %%, %.2f; kept %.3f (%.0f pairs)\n", V[v].name, (long long)INNER, 100 * ti[v].h[0] / ti[v].n[0], 100 * ti[v].h[1] / fmax(ti[v].n[1], 1), ti[v].xy / fmax(ti[v].xx, 1e-9), ti[v].n[1]), fflush(stdout);
+    free(tv), free(ti), free(ph);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3) return fprintf(stderr, "usage: the head of src/wind96.c\n"), 2;
     if (!strcmp(argv[1], "grey")) return grey(argv[2]);
-    const int dry = !strcmp(argv[1], "dry"), tm = !strcmp(argv[1], "time"); int a0 = tm ? 2 : dry ? 5 : 4;
+    const int dry = !strcmp(argv[1], "dry"), tm = !strcmp(argv[1], "time"), score = !strcmp(argv[1], "score"); int a0 = tm ? 2 : dry ? 5 : 4;
     const char *net = "8,24,40,64,80,96/1,1,2,2,2,2/0,1,1,1,1", *from = nullptr; int64_t steps = 20000, warm = 300, save = 1000, every = 500, valn = 12, workers = 6; double lr = 1e-3, ema = .999, minutes = 0; int places = 0, muon = 0; double alr = 3e-4;
     for (int i = a0; i + 1 < argc; i += 2) {
         const char *k = argv[i], *v = argv[i + 1];
@@ -520,8 +534,9 @@ int main(int argc, char **argv)
         LD.cap = (uint64_t)workers + 3, LD.head = LD.next = (uint64_t)s0, LD.c = calloc(LD.cap, sizeof *LD.c); for (uint64_t i = 0; i < LD.cap; i++) crop_alloc(&LD.c[i]);
         int any = 0; for (int i = 0; i < NV; i++) any |= tested(&V[i]); if (!any) valn = 0;
         vc = calloc((size_t)valn + 1, sizeof *vc); for (int i = 0; i < valn; i++) crop_alloc(&vc[i]), crop_make((uint64_t)i, 1, &vc[i]);
-        for (int i = 0; i < workers; i++) { pthread_t t; pthread_create(&t, nullptr, worker, nullptr), pthread_detach(t); }
+        for (int i = 0; i < workers && !score; i++) { pthread_t t; pthread_create(&t, nullptr, worker, nullptr), pthread_detach(t); }
         if (valn) printf("%lld val places ready, %.0f s\n", (long long)valn, now() - T0), fflush(stdout);
+        if (score) { if (!from || !valn) die("score: wants --from CKPT and a box kept back in LIST", nullptr); val_all(s0, valn, vc, ax, av, U, vf, argv[3]); return fclose(lf), fclose(vf), 0; }
     }
     double sum = 0, sn = 0, last = 0;
     /* a step is only sent off (nt_step_end_async): the one before it has landed by then and is written down while this one computes and the next cube goes up. The first step, one before a save or a score, and the last are waited for, so nothing is saved that was not looked at */
@@ -555,13 +570,7 @@ int main(int argc, char **argv)
         if (up = !rest, tm) continue;
         if ((s + 1) % save == 0 || stop) if (nt_save_opt(tmp, &o) || rename(tmp, p)) die("cannot write", p);
         if (valn && ((s + 1) % every == 0 || stop)) {
-            tally t = {0}, *tv = calloc((size_t)NV, sizeof *tv), *ti = calloc((size_t)NV, sizeof *ti); nt *q = PR.p; PR.p = av;
-            for (int i = 0; i < valn; i++) { nt_step_begin(); nt y2 = wind_net(feed(&vc[i], ax), ax); nt_out(y2, U); nt_step_end(); judge(&vc[i], U, Q, &t), judge(&vc[i], U, Q, &tv[vc[i].scr]); if (INNER) judge(&vc[i], U, INNER / 4, &ti[vc[i].scr]); }
-            PR.p = q; fprintf(vf, "%lld", (long long)s + 1), say(vf, &t), fputc('\n', vf), fflush(vf);
-            printf("== val at %lld: wrong by over half a turn at .15 mm %.1f %%, .6 mm %.1f, 2.4 mm %.1f; kept %.2f of the turns\n", (long long)s + 1, 100 * t.h[0] / fmax(t.n[0], 1), 100 * t.h[1] / fmax(t.n[1], 1), 100 * t.h[2] / fmax(t.n[2], 1), t.xy / fmax(t.xx, 1e-9)), fflush(stdout);
-            for (int v = 0; NV > 1 && v < NV; v++) if (tv[v].n[0] > 0) printf("   %s: %.1f %%, %.1f, %.1f; kept %.2f\n", V[v].name, 100 * tv[v].h[0] / tv[v].n[0], 100 * tv[v].h[1] / fmax(tv[v].n[1], 1), 100 * tv[v].h[2] / fmax(tv[v].n[2], 1), tv[v].xy / fmax(tv[v].xx, 1e-9)), fflush(stdout);
-            for (int v = 0; INNER && v < NV; v++) if (ti[v].n[0] > 0) printf("   %s, the middle %lld: %.2f %%, %.2f; kept %.3f (%.0f pairs)\n", V[v].name, (long long)INNER, 100 * ti[v].h[0] / ti[v].n[0], 100 * ti[v].h[1] / fmax(ti[v].n[1], 1), ti[v].xy / fmax(ti[v].xx, 1e-9), ti[v].n[1]), fflush(stdout);
-            free(tv), free(ti);
+            val_all(s + 1, valn, vc, ax, av, U, vf, nullptr);
         }
         if (stop) break;
     }
