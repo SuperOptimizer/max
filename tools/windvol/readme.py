@@ -2,6 +2,7 @@
 Programs read the strip's address from the line "strip: SCROLL/segments/NAME" under SOURCES: it stays alone on its line and in that form; what else is to be said of the strip stands elsewhere"""
 import collections, json, os, re
 def read(p): return open(p, encoding="utf-8", errors="replace").read() if os.path.exists(p) else ""
+HOW = " The barred heights hold, in every 30 cm of the strip, at least 95 % of the likelihood the ink gives to the height of the step; the ink itself is no proof of it."
 def text(W, T, day, note="", look="nobody has looked at its planes yet"):
     SC, LV, UM, S = T["scroll"], int(T["level"]), float(T["um"]), "-" if int(T["sense"]) > 0 else "+"; log = read(W + "/whole/dense.log"); C = collections.Counter(); A = collections.Counter(); seam = collections.Counter(); D = f"{int(day[6:])} {'January February March April May June July August September October November December'.split()[int(day[4:6]) - 1]} {day[:4]}"
     for tag, c in (("papyrus", C), ("the whole scroll", A)):
@@ -38,7 +39,7 @@ MARKS (added to the kind)
 
 {'FOR TRAINING' if T['train'] != 'no' and "RESERVED" not in T['strip'] else 'WHAT TO TRUST'}. Papyrus of kinds {'0, ' if given else ''}1 and 7 without the marks 32 and 128. Leave out kinds 2, 3, 4, 5 and 6: on papyrus they are often a turn off. Air has a smooth value that means no sheet.
   THE VERY CORE IS NOT SOLVED. Within some 100 cells of the centre line the sheets are knotted; papyrus that was not read is kind 4 there. The mark 32 shows only a part of what is wrong. The limit of 100 cells was chosen on another scroll (PHerc0139).{(chr(10) + '  never-train.tsv: places kept for testing nets (z, y, x in voxels).') if os.path.exists(W + '/never-train.tsv') else ''}{f"""
-  never-train-64.u8.zst: LEAVE OUT EVERY TRAINING CUBE THAT HOLDS ANY PART OF A BLOCK MARKED 1 THERE. {n64} bytes (z slowest, x fastest; one zstd frame), one for each block of 64 x 64 x 64 voxels of level {LV}. The count of turns may step by one across {"; ".join(barred)}. Which side is wrong is not known, so a cube with both sides in it could teach that step; one that keeps off the mask has one side only. The places for testing nets are marked 1 too.""" if barred else ''}
+  never-train-64.u8.zst: LEAVE OUT EVERY TRAINING CUBE THAT HOLDS ANY PART OF A BLOCK MARKED 1 THERE. {n64} bytes (z slowest, x fastest; one zstd frame), one for each block of 64 x 64 x 64 voxels of level {LV}. The count of turns may step by one across {"; ".join(barred)}.{HOW if any("somewhere" in b or "does not tell" in b for b in barred) else ""} Which side is wrong is not known, so a cube with both sides in it could teach that step; one that keeps off the mask has one side only. The places for testing nets are marked 1 too.""" if barred else ''}
 
 HOW TO READ IT. python readwind.py . Z Y X NZ NY NX OUT.npz   (cells; numpy and zstandard)
   import readwind
