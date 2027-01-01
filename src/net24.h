@@ -13,6 +13,7 @@ static const char *N24_NM[64];
 static int N24_NP;
 static nt probe(nt x, const char *n) { return N24_P[N24_NP & 63] = x, N24_NM[N24_NP++ & 63] = n, x; }
 static double N24_MAC;   /* multiply-adds of the convolutions built, forward */
+static int N24_READ;   /* 1: the net only reads (infer, wind96 score) */
 /* a map, and what a convolution adds to each of its channels, kept apart (MP): the norm below takes the added numbers into its own small sums, so that in training no map is read once more for a bias's gradient alone. x: the two together, for whoever
    asks for it; a and b: the map's sums over the cells that hold scan, a channel each, once somebody has added them up */
 typedef struct { nt x, raw, off, a, b; } mp24;
@@ -28,7 +29,7 @@ static nt mp_new(nt raw, nt off)   /* off [c] */
 static nt plus(nt x, nt y)   /* two maps' sum */
 {
     const mp24 *a = mp_of(x), *b = mp_of(y);
-    if (!N24_NORM || !(a || b)) return nt_add(x, y);
+    if (N24_READ || !N24_NORM || !(a || b)) return nt_add(x, y);   /* (reading, a convolution writes the sum itself, and adds up its norm) */
     return mp_new(nt_add(a ? a->raw : x, b ? b->raw : y), a && b ? nt_add(a->off, b->off) : a ? a->off : b->off);
 }
 static nt cv(nt x, int64_t co, int k, int s)
@@ -40,7 +41,6 @@ static nt cv(nt x, int64_t co, int k, int s)
     nt y = mp_new(nt_conv(x, w, (int[]){s, s, s}, (int[]){q, q, q}, nullptr, 1), par(1, &co, 0));
     return N24_MAC += (double)(nt_numel(y) * ci * k * k * k), y;
 }
-static int N24_READ;   /* 1: the net only reads (infer) */
 static nt N24_MASK[7];   /* by level, [1][1][n^3]: 1 where a cell holds scan (made by ink_net24) */
 /* the norm below when the net only reads: the same sums in the shape that a conv's epilogue adds up as it writes its map (nwc, docs/internals.md), so no map is read once more for them. x: the maps; or with y and e the up way's
    nt_concat(nt_pixel_shuffle(y), e): its first four groups' sums are taken over y as its conv writes it (the cells' mask folded as the shuffle folds), its last four are pairs of e's eight, added up when e was normed on the way down.

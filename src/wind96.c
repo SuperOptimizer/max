@@ -4,7 +4,7 @@
      wind96 train LIST OUT --net W0,..W5/D0,..D5/U0,..U4 [--p 512] [--steps 20000] [--lr 1e-3] [--warmup 300] [--seed 1] [--workers 6] [--save 1000] [--every 500 (a score on the val places)] [--valn 12] [--from CKPT] [--ema .999]
                    [--scale .15] [--grey .2] [--fillw 0: the weight of cells whose turn is unsure: by v3's phase, or filled] [--minutes 0] [--loss FAR,D2,D6,D16,D48,STEP (.1,1,.5,.25,.1,1)] [--phase 1] [--opt adamw|muon [--alr 3e-4]] [--solve 0] [--fixed N: the same N crops over and over: can it learn them at all]
      wind96 dry LIST OUT N [the same] [--places 1: the val places]        no net: the first N crops, their figures, and OUT/crop-K.{u8,f32,w8,ax}
-     wind96 score LIST OUT --from CKPT [the same]                         the val places once: the figures, and each answer as OUT/answer-K.f32: U, then the second answer, cosines and sines
+     wind96 score LIST|DIR OUT --from CKPT [the same]                         the val places once: the figures, and each answer as OUT/answer-K.f32: U, then the second answer, cosines and sines
      wind96 grey SCAN                        the grey between air and papyrus, for LIST
      wind96 grad LIST|DIR|- OUT [--from CKPT] [the same]   the loss and every parameter's gradient at the val places (DIR: on the crops dry wrote there, --valn of them; -: on made numbers), OUT/grad-K.f32 (tools/gradcmp.py: two such folders): is a faster step still the same step
      wind96 time --net .. --p 1024           memory and ms a step on made numbers: 12 steps (--steps N), or --reads N: that many answers with no training (tools/bench/windbench.sh: two programs or settings in turns)
@@ -537,18 +537,48 @@ static nt feed(const crop *c, nt ax[3][2])
 }
 /* the answer against the labels: of pairs of asked cells d cells apart along an axis, the share over half a turn off (and over a quarter), d of 4 (.15 mm), 16 (.6), 64 (2.4 mm); then of cells the share over half a turn from the crop's middle value; then how much of the turns asked for it keeps */
 typedef struct { double n[3], q[3], h[3], cn, ch, xx, xy; } tally;
-static int fcmp(const void *a, const void *b) { const float x = *(const float *)a, y = *(const float *)b; return (x > y) - (x < y); }
-static void judge(const crop *c, const float *U, int64_t in, tally *t)   /* in: the middle in^3 cells alone */
+static float nth(float *r, int64_t n, int64_t k)   /* the k-th smallest of r, which is left in disorder */
 {
-    static const int D[3] = {4, 16, 64}; const int64_t Q = P / 4, A = (Q - in) / 2, B = A + in; float *r = xm(4 * (size_t)(c->in + 1)); int64_t n = 0;
+    int64_t a = 0, b = n - 1;
+    while (a < b) {
+        const float p = r[(a + b) / 2]; int64_t i = a, j = b;
+        while (i <= j) { while (r[i] < p) i++; while (r[j] > p) j--; if (i <= j) { const float s = r[i]; r[i++] = r[j], r[j--] = s; } }
+        if (k <= j) b = j; else if (k >= i) a = i; else break;
+    }
+    return r[k];
+}
+typedef struct { const crop *c; const float *U; int64_t z0, z1, A, B; float m; tally t; } jpart;
+static void *judge_part(void *v)   /* planes z0 to z1 */
+{
+    static const int D[3] = {4, 16, 64}; jpart *j = v; tally t = {0}; const int64_t Q = P / 4, A = j->A, B = j->B, st[3] = {Q * Q, Q, 1}; const float *U = j->U, *F = j->c->f; const uint8_t *W = j->c->w; const float m = j->m;
+    for (int64_t z = j->z0; z < j->z1; z++) for (int64_t y = A; y < B; y++) {
+        const int64_t q = (z * Q + y) * Q, p[3] = {z, y, A}; int32_t cn = 0, ch = 0;
+        for (int64_t i = q + A; i < q + B; i++) { const int on = W[i] == 100; cn += on, ch += on & (fabsf(U[i] - F[i] - m) > .5f); }
+        t.cn += cn, t.ch += ch; if (!cn) continue;
+        for (int k = 0; k < 3; k++) for (int d = 0; d < 3; d++) {
+            if (p[k] + D[d] >= B) continue;
+            const int64_t s = D[d] * st[k], e1 = q + (k == 2 ? B - D[d] : B); const float *u = U + s, *f = F + s; const uint8_t *w = W + s; int32_t n = 0, a4 = 0, a2 = 0;
+            for (int64_t i = q + A; i < e1; i++) { const int on = (W[i] == 100) & (w[i] == 100); const float e = fabsf(u[i] - U[i] - (f[i] - F[i])); n += on, a4 += on & (e > .25f), a2 += on & (e > .5f); }
+            t.n[d] += n, t.q[d] += a4, t.h[d] += a2; if (d != 1 || !n) continue;
+            double xx = 0, xy = 0; for (int64_t i = q + A; i < e1; i++) { const double on = (W[i] == 100) & (w[i] == 100), b = (double)(f[i] - F[i]) * on; xx += b * b, xy += (double)(u[i] - U[i]) * b; }
+            t.xx += xx, t.xy += xy;
+        }
+    }
+    return j->t = t, nullptr;
+}
+/* what one crop's answer adds to the tallies a and b (b: nullptr, or another that it counts for too) */
+static void judge(const crop *c, const float *U, int64_t in, tally *a, tally *b)   /* in: the middle in^3 cells alone */
+{
+    enum { NT = 4 }; const int64_t Q = P / 4, A = (Q - in) / 2, B = A + in; float *r = xm(4 * (size_t)(c->in + 1)); int64_t n = 0;
     for (int64_t z = A; z < B; z++) for (int64_t y = A; y < B; y++) for (int64_t x = A; x < B; x++) { const int64_t i = (z * Q + y) * Q + x; if (c->w[i] == 100 && n <= c->in) r[n++] = U[i] - c->f[i]; }
     if (!n) { free(r); return; }
-    qsort(r, (size_t)n, 4, fcmp); const float m = r[n / 2]; free(r);
-    const int64_t st[3] = {Q * Q, Q, 1};
-    for (int64_t z = A; z < B; z++) for (int64_t y = A; y < B; y++) for (int64_t x = A; x < B; x++) {
-        const int64_t i = (z * Q + y) * Q + x, p[3] = {z, y, x}; if (c->w[i] != 100) continue;
-        t->cn++, t->ch += fabsf(U[i] - c->f[i] - m) > .5f;
-        for (int k = 0; k < 3; k++) for (int d = 0; d < 3; d++) if (p[k] + D[d] < B) { const int64_t j = i + D[d] * st[k]; if (c->w[j] != 100) continue; const float a = U[j] - U[i], b = c->f[j] - c->f[i], e = fabsf(a - b); t->n[d]++, t->q[d] += e > .25f, t->h[d] += e > .5f; if (d == 1) t->xx += (double)b * b, t->xy += (double)a * b; }
+    const float m = nth(r, n, n / 2); free(r);
+    jpart j[NT]; pthread_t th[NT]; int up[NT] = {0};
+    for (int i = 0; i < NT; i++) { j[i] = (jpart){.c = c, .U = U, .z0 = A + in * i / NT, .z1 = A + in * (i + 1) / NT, .A = A, .B = B, .m = m}; if (i) up[i] = !pthread_create(&th[i], nullptr, judge_part, &j[i]); }
+    for (int i = 0; i < NT; i++) if (!up[i]) judge_part(&j[i]);
+    for (int i = 0; i < NT; i++) {
+        if (up[i]) pthread_join(th[i], nullptr);
+        for (int k = 0; k < 2; k++) { tally *t = k ? b : a; const tally *s = &j[i].t; if (!t) continue; for (int d = 0; d < 3; d++) t->n[d] += s->n[d], t->q[d] += s->q[d], t->h[d] += s->h[d]; t->cn += s->cn, t->ch += s->ch, t->xx += s->xx, t->xy += s->xy; }
     }
 }
 static void say(FILE *f, const tally *t)
@@ -582,14 +612,23 @@ static int grey(const char *path)
 /* the net's answers on the val places, by the averaged weights av, against the labels; OUT: each answer goes to OUT/answer-K.f32 too (crops: dry --places 1) */
 static void val_all(int64_t at, int64_t valn, crop *vc, nt ax[3][2], nt *av, float *U, FILE *vf, const char *out)
 {
-    const int64_t Q = P / 4; float *ph = out && PHW > 0 ? xm(8 * (size_t)(Q * Q * Q)) : nullptr, *su = out && HW[H_SURE] > 0 ? xm(4 * (size_t)(Q * Q * Q)) : nullptr;
-    tally t = {0}, *tv = calloc((size_t)NV, sizeof *tv), *ti = calloc((size_t)NV, sizeof *ti); nt *q = PR.p; PR.p = av;
-    for (int i = 0; i < valn; i++) { nt_step_begin(); nt y2 = wind_net(feed(&vc[i], ax), ax); nt_out(y2, U); if (ph) nt_out(nt_cast(PH, NT_F32), ph); if (su) nt_out(SUR, su); nt_step_end(); if (out) { char p[1200]; snprintf(p, sizeof p, "%s/answer-%d.f32", out, i); FILE *f = fopen(p, "wb"); if (!f || fwrite(U, 4, (size_t)(Q * Q * Q), f) != (size_t)(Q * Q * Q) || (ph && fwrite(ph, 8, (size_t)(Q * Q * Q), f) != (size_t)(Q * Q * Q)) || (su && fwrite(su, 4, (size_t)(Q * Q * Q), f) != (size_t)(Q * Q * Q)) || fclose(f)) die("cannot write", p); } judge(&vc[i], U, Q, &t), judge(&vc[i], U, Q, &tv[vc[i].scr]); if (INNER) judge(&vc[i], U, INNER / 4, &ti[vc[i].scr]); }
-    PR.p = q; fprintf(vf, "%lld", (long long)at), say(vf, &t), fputc('\n', vf), fflush(vf);
+    /* a place is only sent off: while the card reads the next one, the last one's answer is written down and judged */
+    const int64_t Q = P / 4; const size_t NQ = (size_t)(Q * Q * Q); float *u[2] = {U, xm(4 * NQ)}, *ph[2] = {}, *su[2] = {};
+    for (int k = 0; k < 2 && out; k++) ph[k] = PHW > 0 ? xm(8 * NQ) : nullptr, su[k] = HW[H_SURE] > 0 ? xm(4 * NQ) : nullptr;
+    tally t = {0}, *tv = calloc((size_t)NV, sizeof *tv), *ti = calloc((size_t)NV, sizeof *ti); nt *q = PR.p; PR.p = av, N24_READ = 1;
+    for (int i = 0; i <= valn; i++) {
+        if (i < valn) { const int k = i & 1; nt_step_begin(); nt y2 = wind_net(feed(&vc[i], ax), ax); nt_out(y2, u[k]); if (ph[k]) nt_out(nt_cast(PH, NT_F32), ph[k]); if (su[k]) nt_out(SUR, su[k]); nt_step_end_async(); }
+        else nt_sync();
+        if (!i) continue;
+        const int l = i - 1, k = l & 1; const crop *c = &vc[l];
+        if (out) { char p[1200]; snprintf(p, sizeof p, "%s/answer-%d.f32", out, l); FILE *f = fopen(p, "wb"); if (!f || fwrite(u[k], 4, NQ, f) != NQ || (ph[k] && fwrite(ph[k], 8, NQ, f) != NQ) || (su[k] && fwrite(su[k], 4, NQ, f) != NQ) || fclose(f)) die("cannot write", p); }
+        judge(c, u[k], Q, &t, &tv[c->scr]); if (INNER) judge(c, u[k], INNER / 4, &ti[c->scr], nullptr);
+    }
+    PR.p = q, N24_READ = 0; fprintf(vf, "%lld", (long long)at), say(vf, &t), fputc('\n', vf), fflush(vf);
     printf("== val at %lld: wrong by over half a turn at .15 mm %.1f %%, .6 mm %.1f, 2.4 mm %.1f; kept %.2f of the turns\n", (long long)at, 100 * t.h[0] / fmax(t.n[0], 1), 100 * t.h[1] / fmax(t.n[1], 1), 100 * t.h[2] / fmax(t.n[2], 1), t.xy / fmax(t.xx, 1e-9)), fflush(stdout);
     for (int v = 0; NV > 1 && v < NV; v++) if (tv[v].n[0] > 0) printf("   %s: %.1f %%, %.1f, %.1f; kept %.2f\n", V[v].name, 100 * tv[v].h[0] / tv[v].n[0], 100 * tv[v].h[1] / fmax(tv[v].n[1], 1), 100 * tv[v].h[2] / fmax(tv[v].n[2], 1), tv[v].xy / fmax(tv[v].xx, 1e-9)), fflush(stdout);
     for (int v = 0; INNER && v < NV; v++) if (ti[v].n[0] > 0) printf("   %s, the middle %lld: %.2f %%, %.2f; kept %.3f (%.0f pairs)\n", V[v].name, (long long)INNER, 100 * ti[v].h[0] / ti[v].n[0], 100 * ti[v].h[1] / fmax(ti[v].n[1], 1), ti[v].xy / fmax(ti[v].xx, 1e-9), ti[v].n[1]), fflush(stdout);
-    free(tv), free(ti), free(ph), free(su);
+    free(tv), free(ti), free(u[1]); for (int k = 0; k < 2; k++) free(ph[k]), free(su[k]);
 }
 
 /* how far the net really looks: the val places once more with all that lies further than R voxels from the middle taken away, by blank (0: not scanned) and by another place's scan, its greys fitted; the answers go to OUT/blank-R and OUT/other-R, and
@@ -640,6 +679,7 @@ static int crop_read(const char *dir, int k, crop *c)
     const size_t Q = (size_t)P / 4, n[4] = {64 * Q * Q * Q, 4 * Q * Q * Q, Q * Q * Q, 4 * (6 * Q + 2)}; float *a = xm(n[3]); void *d[4] = {c->ct, c->f, c->w, a}; char p[1200];
     for (int i = 0; i < 4; i++) { snprintf(p, sizeof p, "%s/crop-%d.%s", dir, k, (const char *[]){"u8", "f32", "w8", "ax"}[i]); FILE *f = fopen(p, "rb"); const int ok = f && fread(d[i], 1, n[i], f) == n[i]; if (f) fclose(f); if (!ok) return free(a), 0; }
     for (int i = 0; i < 6; i++) memcpy(c->ax[i / 2][i % 2], a + (size_t)i * Q, 4 * Q);
+    c->scr = 0, c->in = 0; for (size_t i = 0; i < n[2]; i++) c->in += c->w[i] > 1;
     return c->mu = a[6 * Q], c->g = a[6 * Q + 1], free(a), 1;
 }
 static int folder(const char *p) { struct stat s; return !stat(p, &s) && S_ISDIR(s.st_mode); }
@@ -653,7 +693,7 @@ int main(int argc, char **argv)
 {
     if (argc < 3) return fprintf(stderr, "usage: the head of src/wind96.c\n"), 2;
     if (!strcmp(argv[1], "grey")) return grey(argv[2]);
-    const int dry = !strcmp(argv[1], "dry"), score = !strcmp(argv[1], "score"), grd = !strcmp(argv[1], "grad"), dir = grd && argc > 2 && folder(argv[2]), made = grd && argc > 2 && (dir || !strcmp(argv[2], "-")), tm = !strcmp(argv[1], "time") || made; int a0 = grd ? 4 : tm ? 2 : dry ? 5 : 4;
+    const int dry = !strcmp(argv[1], "dry"), score = !strcmp(argv[1], "score"), grd = !strcmp(argv[1], "grad"), dir = (grd || score) && argc > 2 && folder(argv[2]), made = dir || (grd && argc > 2 && !strcmp(argv[2], "-")), tm = !strcmp(argv[1], "time") || made; int a0 = grd || made ? 4 : tm ? 2 : dry ? 5 : 4;
     const char *net = "8,24,40,64,80,96/1,1,2,2,2,2/0,1,1,1,1", *from = nullptr, *rch = nullptr; int64_t steps = 20000, warm = 300, save = 1000, every = 500, valn = 12, workers = 6; double lr = 1e-3, ema = .999, minutes = 0; int places = 0, muon = 0, tsteps = 12, reads = 0; double alr = 3e-4;
     for (int i = a0; i + 1 < argc; i += 2) {
         const char *k = argv[i], *v = argv[i + 1];
@@ -701,10 +741,14 @@ int main(int argc, char **argv)
         mkdir(argv[3], 0777); if (!dir) return grads(1, &z0, ax, argv[3]), 0;
         vc = calloc((size_t)valn, sizeof *vc); int n = 0; while (n < valn && (crop_alloc(&vc[n]), crop_read(argv[2], n, &vc[n]))) n++;
         if (!n) die("no crops (crop-0.u8, .f32, .w8, .ax) of this --p in", argv[2]);
-        return grads(n, vc, ax, argv[3]), 0;
+        if (grd) return grads(n, vc, ax, argv[3]), 0;
+        if (!from) die("score: wants --from CKPT", nullptr);
+        snprintf(p, sizeof p, "%s/val.tsv", argv[3]); if (!(vf = fopen(p, "a"))) die("cannot write", p);
+        NV = 1, snprintf(V[0].name, sizeof V[0].name, "crops"); const double a = now(); val_all(0, n, vc, ax, av, U, vf, argv[3]); printf("%d places read and judged in %.2f s\n", n, now() - a);
+        return fclose(vf), 0;
     }
     if (tm && reads) {
-        double sum = 0;
+        double sum = 0; N24_READ = N24_NORM;   /* (--norm 0: as until 1 January 2027) */
         for (int i = 0; i < reads; i++) { const double a = now(); nt_step_begin(); nt y = wind_net(feed(&z0, ax), ax); nt_out(y, U); nt_step_end(); const double b = now(); sum = 0; for (int64_t q = 0; q < NQ; q++) sum += fabs((double)U[q]); printf("read %d sum %.6g, %.1f ms\n", i + 1, sum / (double)NQ, (b - a) * 1e3), fflush(stdout); }
         return 0;
     }
@@ -744,7 +788,7 @@ int main(int argc, char **argv)
             const double e = now(), ms = (e - fmax(f->b, last)) * 1e3, wait = (f->b - f->a) * 1e3; last = e; if (!isfinite(f->loss) || !isfinite(f->gn)) die("loss or gradient not finite", nullptr);
             if (tm) { printf("step %lld loss %.4f, %.1f ms\n", n, (double)f->loss, ms), fflush(stdout); continue; }
             fprintf(lf, "%lld\t%.4f\t%.0f\t%.0f\t%.3g\t%s\t%lld\t%lld\t%lld", n, (double)f->loss, ms, wait, (double)f->gn, V[c->scr].name, (long long)c->o[0], (long long)c->o[1], (long long)c->o[2]); for (int i = 0; i < 7 + NHEAD; i++) fprintf(lf, "\t%.4f", (double)f->pt[i]);
-            if (f->sc) { tally t = {0}; judge(c, U, Q, &t), say(lf, &t); } fputc('\n', lf);
+            if (f->sc) { tally t = {0}; judge(c, U, Q, &t, nullptr), say(lf, &t); } fputc('\n', lf);
             sum += f->loss, sn++; if (n % 50 == 0) fflush(lf), printf("step %lld loss %.4f, %.0f ms, waited %.0f\n", n, sum / sn, ms, wait), fflush(stdout), sum = sn = 0;
             pthread_mutex_lock(&LD.mu), c->ready = 0, LD.head++, pthread_cond_broadcast(&LD.cv), pthread_mutex_unlock(&LD.mu);
         }

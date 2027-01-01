@@ -1,5 +1,5 @@
 #!/bin/sh
-# windbench.sh [-i] [-r ROUNDS (3)] [-n STEPS (12)] [-d DIR (out/bench)] [-a "NET'S OPTIONS"] ARM...: how long a training step of the winding net takes (-i: a read), arms in turns (A B A B ..), on made numbers.
+# windbench.sh [-i] [-r ROUNDS (3)] [-n STEPS (12)] [-d DIR (out/bench)] [-a "NET'S OPTIONS"] ARM...: how long a training step of the winding net takes (-i: a read), arms in turns (A B C, B C A, ..), on made numbers.
 # An ARM is NAME=PROGRAM[,VAR=VALUE..][,--OPTION=VALUE..]: a wind96, nwc's settings, options of its own. The numbers of an arm, over all its rounds:
 #   step      ms from one step's end to the next: the fastest, a fifth, the median (the first three steps and the last are left out)
 #   card      ms the card works on a step by nwc's own clock (NWC_HOSTTIME): step less card is what it stands still
@@ -26,7 +26,7 @@ for r in $(seq "$R"); do for a in "$@"; do
   if [ -n "$H" ]; then rmdir "$CARD_LOCK"; H=; sleep 4; fi   # (others get their turn)
   [ $f = 0 ] || exit 1
   cat "$D/$n-$r.log" >> "$D/$n.all"
-done; done
+done; a=$1; shift; set -- "$@" "$a"; done   # (another one begins: the first to run finds the card cooler, or hotter, than the rest)
 printf '%-14s %8s %8s %8s %8s  %s\n' arm fastest fifth median card "$([ -n "$I" ] && echo 'answer' || echo "loss at $N")"
 for a in "$@"; do n=${a%%=*}; awk -v n="$n" -v N="$N" '
   /^(step|read) / { k = $2 + 0; if (k > 3 && k < N) t[++c] = $(NF - 1) + 0; if (k == N) l = $4 }
