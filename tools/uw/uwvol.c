@@ -3,7 +3,7 @@
    uw strip MAP UMB VOTES OUT --org Z,Y,X --dim NZ,NY,NX [--sense -1] [--leave BOXES.tsv] [--followed 1] [--slip FILE [--slipped OUT.tsv]]
    --slip FILE: places where the strip has run from a sheet to its neighbour, known from elsewhere (say from the columns of writing, which must run on across a cut). A line a stretch, after one of names: slip, first column, one past the last, first and last row, k, weight.
    The ground above a cut (lower rows) lies k turns further out than the strip says. The cut runs where it breaks the fewest followed pairs of neighbours, within the rows of each stretch; no piece goes across it, and each tie across it says k turns more, with that weight
-   (1: as much as the strip's own). Stretches of one slip that touch share one cut. Where the numbers step back beyond its ends is the solve's business. --slipped: the cut, a line for every 16th column: slip, column, row, k, broken so far
+   (1: as much as the strip's own). Stretches of one slip that touch share one cut. Where the numbers step back beyond its ends is the solve's business. --slipped: the cut, a line a column: slip, column, first row below it, k, broken so far (uw move takes it)
    --followed 1: nothing hangs together through ground that is only drawn (grade 1): a bridge over a crack can lead from a sheet to its neighbour
    the whole turns of an unwrapped strip (MAP: unroll.map, tools/strips.py; UMB: lines z y x, voxels) given to the patches of a slab kept with uw vote (VOTES.g, .lab.u8, .labt, .phi.i8): OUT.g, for
    uw solve OUT.g OUT.n, whose numbers uw paint takes.
@@ -121,7 +121,7 @@ static void slips(const char *file, const char *say, const uint8_t *G, const uin
             for (int r = 0; r < h; r++) { const int x = lo + r, e = (c ? E0[r] : 0) + (FO(x - 1, cc) && FO(x, cc)) + (x >= A[at].r0 && x <= A[at].r1 ? 0 : BIG); D0[r] = e < 2000 * BIG ? e : 2000 * BIG; }
         }
         int b = 0; for (int r = 0; r < h; r++) if (D0[r] < D0[b]) b = r; q->broken = D0[b] % BIG; const int cost = D0[b]; for (int c = m - 1; c >= 0; c--) { q->r[q->c0 + c] = lo + b; if (c) b = B[(size_t)c * (size_t)h + (size_t)b]; }
-        int64_t up = 0; for (int c = 0; c < m; c++) { const int cc = q->c0 + c, r = q->r[cc]; up += FO(r - 1, cc) && FO(r, cc); if (o && cc % 16 == 0) fprintf(o, "%d\t%d\t%d\t%d\t%lld\n", q->id, cc, r, q->k, (long long)up); }
+        int64_t up = 0; for (int c = 0; c < m; c++) { const int cc = q->c0 + c, r = q->r[cc]; up += FO(r - 1, cc) && FO(r, cc); if (o) fprintf(o, "%d\t%d\t%d\t%d\t%lld\n", q->id, cc, r, q->k, (long long)up); }
         printf("slip %d: columns %d to %d, %+d turns above it, weight %g; the cut breaks %lld followed pairs across it in %d columns (%.3f) and %lld along the strip%s\n", q->id, q->c0, q->c1, q->k, q->w, (long long)up, m, (double)up / m, (long long)(cost % BIG - up), cost >= BIG ? "; it leaves the rows it was given in places" : "");
         #undef FO
         free(D0), free(E0), free(S0), free(B); i = j;

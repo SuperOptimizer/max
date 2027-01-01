@@ -1,11 +1,11 @@
 """spiral.py SCROLL/segments/NAME WORK OUT: a laid strip (max-unroll-*) or a set of sheets (max-sheets-*) of the public mirror in two more forms, into OUT/SCROLL/segments/NAME:
 NAME's whole surface in one file of surface-compressor (SCROLL-NAME.sfc), and a tifxyz folder a wrap (wraps/w001 .. from the core outwards, wraps.tsv). Sheets have their folders already: they get the one file, all sheets side by side, and sheets-in-one.tsv.
-README.txt and files.tsv of the folder come along with the new lines in them. Needs numpy, zstandard, tifffile; ./turns and surface-compressor beside this file."""
+README.txt and files.tsv of the folder come along with the new lines in them. Needs numpy, zstandard, tifffile; ./turns and surface-compressor beside this file. MIRROR: another place to read from, say a folder that is not out yet under "python3 -m http.server" (http://127.0.0.1:PORT/)."""
 import sys, os, json, re, subprocess, urllib.request, time, hashlib, shutil, math
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import numpy as np, zstandard, tifffile
 from rise import rise
-B = "https://dl.ash2txt.org/community-uploads/forrest/volcomp/"; H = os.path.dirname(os.path.abspath(__file__)) + "/"; NP = int(os.environ.get("NP", "16"))
+B = os.environ.get("MIRROR", "https://dl.ash2txt.org/community-uploads/forrest/volcomp/"); H = os.path.dirname(os.path.abspath(__file__)) + "/"; NP = int(os.environ.get("NP", "16"))
 def get(u, f=None, none=False):
     for t in range(9):
         try:
