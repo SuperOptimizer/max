@@ -14,7 +14,7 @@
    times SENSE: so the sheets of one crop are the whole numbers of U, but for one shift a crop, which is not asked. The middle line is told to the net: how far off it is, and T. Only a crop with the line in it has a cut (opposite its middle), where nothing is asked.
    The answer is a plain U-Net's last map. Loss: U less F, less its mean, and its differences 2, 6, 16 and 48 cells apart, on papyrus alone: sqrt(r^2 + .05^2) - .05, the near ones weighed most: with the far ones loudest the net said the same spacing
    everywhere for 6,000 steps. --phase W: in training a second answer, cosine and sine of 2 pi F: where within its turn a cell lies, which each sheet shows by itself. --solve 1 (a trial, worse: 31 December): the net says how fast U rises and one least-squares solve adds that up.
-   Asked: papyrus read from the strip or tied to it (kinds 1 and 7). Not asked: cells that fall outwards (+32) and their neighbours, beyond the outermost read cell (+128), overruled, outside, film. A crop: mirrored and y, x swapped at random, each axis stretched by up to --scale, greys by --grey. */
+   Asked: papyrus read from the strip or tied to it (kinds 1 and 7), or on a surface traced by hand (kind 0, uw given). Not asked: cells that fall outwards (+32) and their neighbours, beyond the outermost read cell (+128), overruled, outside, film. A crop: mirrored and y, x swapped at random, each axis stretched by up to --scale, greys by --grey. */
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -48,7 +48,7 @@ static void centre(const scroll *v, double z, double *cy, double *cx)
     const double a = v->ln[i][0], b = v->ln[j][0], t = b > a ? fmin(fmax((z - a) / (b - a), 0), 1) : 0;
     *cy = v->ln[i][1] + t * (v->ln[j][1] - v->ln[i][1]), *cx = v->ln[i][2] + t * (v->ln[j][2] - v->ln[i][2]);
 }
-static int asked(uint8_t k) { const int q = k & 7; return k & (32 | 128) ? 0 : q == 1 || q == 7 ? 2 : q == 2 || q == 4 ? 1 : 0; }   /* 2: read from the strip, or tied to what was read (uw dense's mend: .3 % of hidden cells over half a turn off); 1: by v3's phase or filled: unsure (over a quarter off on 17 to 63 %) */
+static int asked(uint8_t k) { const int q = k & 7; return k & (32 | 128) ? 0 : q == 0 || q == 1 || q == 7 ? 2 : q == 2 || q == 4 ? 1 : 0; }   /* 2: read from the strip, or tied to what was read (uw dense's mend: .3 % of hidden cells over half a turn off); 1: by v3's phase or filled: unsure (over a quarter off on 17 to 63 %) */
 /* one chunk of a layer: W x 256 and kinds; 0: wholly outside */
 static int chunk(const layer *l, FILE *f, int64_t c, int32_t *w, uint8_t *k)
 {
@@ -256,9 +256,9 @@ static void crop_make(uint64_t i, int val, crop *c)
         }
         int64_t in = 0; double base = NAN;
         uint8_t *bad = calloc((size_t)(Q * Q * Q), 1);
-        /* by the box's axes: the label cell before a crop cell's middle and how far past it that lies; of the eight labels round it: how many are none (5, 6, 0), fall outwards, are asked, are sure, 4 bits each */
+        /* by the box's axes: the label cell before a crop cell's middle and how far past it that lies; of the eight labels round it: how many are none (5, 6), fall outwards, are asked, are sure, 4 bits each */
         int64_t *js = xm(3 * 8 * (size_t)Q), *jz = js, *jy = js + Q, *jx = js + 2 * Q; double *fs = xm(3 * 8 * (size_t)Q), *fz = fs, *fy = fs + Q, *fx = fs + 2 * Q; uint8_t *pap = xm((size_t)Q); uint32_t of[256], *sum = xm(4 * (size_t)Q);
-        for (int i = 0; i < 256; i++) of[i] = (uint32_t)((i & 7) == 5 || (i & 7) == 6 || (i & 7) == 0) | (uint32_t)((i & 32) > 0) << 4 | (uint32_t)(asked((uint8_t)i) > 0) << 8 | (uint32_t)(asked((uint8_t)i) > 1) << 12;
+        for (int i = 0; i < 256; i++) of[i] = (uint32_t)((i & 7) == 5 || (i & 7) == 6) | (uint32_t)((i & 32) > 0) << 4 | (uint32_t)(asked((uint8_t)i) > 0) << 8 | (uint32_t)(asked((uint8_t)i) > 1) << 12;
         for (int64_t j = 0; j < Q; j++) for (int k = 0; k < 3; k++) { const double u = ((k == 0 ? pz : k == sy ? py : px)[j] - .5) * .5; js[k * Q + j] = (int64_t)floor(u) - cl0[k], fs[k * Q + j] = u - floor(u); }
         for (int64_t z = 0; z < Q; z++) for (int64_t y = 0; y < Q; y++) {
             const int64_t q0 = (z * Q + y) * Q, d2 = cn[2], d1 = cn[1] * d2; int any = 0;
