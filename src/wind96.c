@@ -7,6 +7,7 @@
      wind96 score LIST OUT --from CKPT [the same]                         the val places once: the figures, and each answer as OUT/answer-K.f32: U, then the second answer, cosines and sines
      wind96 grey SCAN                        the grey between air and papyrus, for LIST
      wind96 time --net .. --p 1024           memory and ms a step on made numbers
+     --aug BEND,HOLES,GREY (0,0,0)           shares of the training crops, 0 to 1, that are bent (src/windaug.h), have pieces taken out, are sharpened or blurred, get another gamma, get noise (GREY: each of the three by itself)
      --at FILE (score, dry): the val places are the cubes with these corners, z y x in voxels, a line each, in the first scroll of LIST, whatever is kept back: for answers on neighbours that overlap
      --rim R: the val places' middles stay R voxels inside the boxes kept back (P / 2), --inner N: a score on the middle N^3 of them too: so nets of two crop sizes are judged on the same ground (both with the larger one's R and the smaller one's N)
      LIST: a line a scroll: NAME SCAN VOLUME LINE SENSE PAPYRUS WEIGHT [HOLD]: the scan's level as a zarr, the volume (VOLUME.zarr, windzarr's, or VOLUME.d, uw dense's layers), the centre line (z y x in voxels), +1 or -1, the grey from which a voxel is papyrus, its share of the crops, a file
@@ -24,6 +25,7 @@
 #include <time.h>
 #include <zstd.h>
 #include "cutbox.h"
+#include "windaug.h"
 #include "windzarr.h"
 #include "net24.h"
 #include "nt_data.h"
@@ -41,7 +43,7 @@ typedef struct { int32_t c[3]; int64_t n; } spot;   /* a chunk of 128 voxels: it
 typedef struct { char name[64]; nt_arr *ct; int64_t dim[3]; layer *L; int nl; double (*ln)[3]; int nln, sense, thr; double w; int64_t hold[MAXH][6]; int nh; uint8_t *mask; spot *s; int64_t ns; wz z; int zarr; } scroll;
 static scroll V[MAXV]; static int NV;
 static double WS; static int FIXED;
-static int64_t P = 512, RIM, INNER; static double SCALE = .15, GREY = .2, FILLW = 0; static uint64_t SEED = 1;
+static int64_t P = 512, RIM, INNER; static double SCALE = .15, GREY = .2, FILLW = 0; static uint64_t SEED = 1; static wa_how AUG;
 static FILE *rb(const char *p) { FILE *f = fopen(p, "rb"); if (!f) die("cannot read", p); return f; }
 static void centre(const scroll *v, double z, double *cy, double *cx)
 {
@@ -275,7 +277,7 @@ static void crop_make(uint64_t i, int val, crop *c)
             c->ax[1][0][j] = (float)(um * py[j] * (sw ? co : si)), c->ax[1][1][j] = (float)(um * v->sense * py[j] * (sw ? -si : co));
             c->ax[2][0][j] = (float)(um * px[j] * (sw ? si : co)), c->ax[2][1][j] = (float)(um * v->sense * px[j] * (sw ? co : -si));
         }
-        int64_t in = 0; double base = NAN;
+        const int bends = !val && AUG.bend > 0; int64_t in = 0; double base = NAN;
         uint8_t *bad = calloc((size_t)(Q * Q * Q), 1);
         /* by the box's axes: the label cell before a crop cell's middle and how far past it that lies; of the eight labels round it: how many are none (5, 6), fall outwards, are asked, are sure, 4 bits each */
         int64_t *js = xm(3 * 8 * (size_t)Q), *jz = js, *jy = js + Q, *jx = js + 2 * Q; double *fs = xm(3 * 8 * (size_t)Q), *fz = fs, *fy = fs + Q, *fx = fs + 2 * Q; uint8_t *pap = xm((size_t)Q); uint32_t of[256], *sum = xm(4 * (size_t)Q);
@@ -293,20 +295,25 @@ static void crop_make(uint64_t i, int val, crop *c)
             }
             for (int64_t x = 0; x < Q; x++) {
                 const int64_t q = q0 + x; const int yes = sum[x] >> 8 & 15, full = sum[x] >> 12;
-                if (sum[x] & 15 || (full < 5 && (yes < 6 || FILLW <= 0)) || pap[x] < 24) continue;
+                const int ask = !(full < 5 && (yes < 6 || FILLW <= 0)) && pap[x] >= 24;
+                if (sum[x] & 15 || !(ask || (bends && yes + full > 0))) continue;
                 const double A = (double)c->ax[0][0][z] + (double)c->ax[1][0][y] + (double)c->ax[2][0][x], B = (double)c->ax[0][1][z] + (double)c->ax[1][1][y] + (double)c->ax[2][1][x], T = atan2(B, A) / (2 * M_PI);
                 if (fabs(T) > .47) continue;
                 const int64_t iy = sw ? x : y, ix = sw ? y : x; const int32_t *e = W + jz[z] * d1 + jy[iy] * d2 + jx[ix]; double s_ = 0;
                 for (int k = 0; k < 8; k++) s_ += (k >> 2 ? fz[z] : 1 - fz[z]) * (k >> 1 & 1 ? fy[iy] : 1 - fy[iy]) * (k & 1 ? fx[ix] : 1 - fx[ix]) * e[(k >> 2) * d1 + (k >> 1 & 1) * d2 + (k & 1)];
                 const double F = s_ / 256 - T - v->sense * t0 / (2 * M_PI);
                 if (isnan(base)) base = rint(F);
-                c->f[q] = (float)(F - base), c->w[q] = full > 4 ? 100 : (uint8_t)(100 * FILLW), in++;
+                c->f[q] = (float)(F - base), c->w[q] = !ask ? 1 : full > 4 ? 100 : (uint8_t)(100 * FILLW), in += ask;   /* (1: known, not asked: for the bend to read between) */
             }
         }
         free(js), free(fs), free(pap), free(sum);
         for (int64_t z = 0; z < Q; z++) for (int64_t y = 0; y < Q; y++) for (int64_t x = 0; x < Q; x++) if (bad[(z * Q + y) * Q + x])   /* the neighbours of cells that fall outwards */
-            for (int64_t e = z ? z - 1 : 0; e <= z + 1 && e < Q; e++) for (int64_t g = y ? y - 1 : 0; g <= y + 1 && g < Q; g++) for (int64_t h = x ? x - 1 : 0; h <= x + 1 && h < Q; h++) in -= c->w[(e * Q + g) * Q + h] > 0, c->w[(e * Q + g) * Q + h] = 0;
+            for (int64_t e = z ? z - 1 : 0; e <= z + 1 && e < Q; e++) for (int64_t g = y ? y - 1 : 0; g <= y + 1 && g < Q; g++) for (int64_t h = x ? x - 1 : 0; h <= x + 1 && h < Q; h++) in -= c->w[(e * Q + g) * Q + h] > 1, c->w[(e * Q + g) * Q + h] = 0;
         free(bad), free(zy), free(py);
+        if (!val && (AUG.bend > 0 || AUG.holes > 0 || AUG.grey > 0)) {   /* (its own chances: the crops lie where they lie without it) */
+            static _Thread_local wa_room room; uint64_t ra = r ^ 0x6a09e667f3bcc909ull; const double jg = c->g * sq, jm = (c->mu - sm) / sq; in = wa_augment(c->ct, c->f, c->w, in, P, AUG, &room, &ra);
+            wa_hist(c->ct, P, hist), wa_spread(hist, &sm, &sq), c->g = (float)(jg / sq), c->mu = (float)(sm + jm * sq);
+        }
         if (in < Q * Q * Q / 50) continue;
         c->scr = s, c->in = in; for (int k = 0; k < 3; k++) c->o[k] = lo[k], c->sc[k] = sc[k];
         return;
@@ -516,7 +523,7 @@ int main(int argc, char **argv)
         const char *k = argv[i], *v = argv[i + 1];
         if (!strcmp(k, "--net")) net = v; else if (!strcmp(k, "--p")) P = atoll(v); else if (!strcmp(k, "--rim")) RIM = atoll(v); else if (!strcmp(k, "--inner")) INNER = atoll(v); else if (!strcmp(k, "--steps")) steps = atoll(v); else if (!strcmp(k, "--lr")) lr = atof(v); else if (!strcmp(k, "--warmup")) warm = atoll(v);
         else if (!strcmp(k, "--seed")) SEED = (uint64_t)atoll(v); else if (!strcmp(k, "--workers")) workers = atoll(v); else if (!strcmp(k, "--save")) save = atoll(v); else if (!strcmp(k, "--every")) every = atoll(v); else if (!strcmp(k, "--valn")) valn = atoll(v);
-        else if (!strcmp(k, "--from")) from = v; else if (!strcmp(k, "--at")) at_read(v); else if (!strcmp(k, "--ema")) ema = atof(v); else if (!strcmp(k, "--scale")) SCALE = atof(v); else if (!strcmp(k, "--grey")) GREY = atof(v); else if (!strcmp(k, "--fillw")) FILLW = atof(v); else if (!strcmp(k, "--loss")) { if (sscanf(v, "%lf,%lf,%lf,%lf,%lf,%lf", LW, LW + 1, LW + 2, LW + 3, LW + 4, &STEPW) != 6) die("--loss FAR,D2,D6,D16,D48,STEP, not", v); } else if (!strcmp(k, "--solve")) SOLVE = atoi(v); else if (!strcmp(k, "--fixed")) FIXED = atoi(v); else if (!strcmp(k, "--phase")) PHW = atof(v); else if (!strcmp(k, "--opt")) muon = !strcmp(v, "muon"); else if (!strcmp(k, "--alr")) alr = atof(v); else if (!strcmp(k, "--minutes")) minutes = atof(v); else if (!strcmp(k, "--places")) places = atoi(v);
+        else if (!strcmp(k, "--from")) from = v; else if (!strcmp(k, "--at")) at_read(v); else if (!strcmp(k, "--aug")) { if (sscanf(v, "%lf,%lf,%lf", &AUG.bend, &AUG.holes, &AUG.grey) != 3) die("--aug BEND,HOLES,GREY, not", v); } else if (!strcmp(k, "--ema")) ema = atof(v); else if (!strcmp(k, "--scale")) SCALE = atof(v); else if (!strcmp(k, "--grey")) GREY = atof(v); else if (!strcmp(k, "--fillw")) FILLW = atof(v); else if (!strcmp(k, "--loss")) { if (sscanf(v, "%lf,%lf,%lf,%lf,%lf,%lf", LW, LW + 1, LW + 2, LW + 3, LW + 4, &STEPW) != 6) die("--loss FAR,D2,D6,D16,D48,STEP, not", v); } else if (!strcmp(k, "--solve")) SOLVE = atoi(v); else if (!strcmp(k, "--fixed")) FIXED = atoi(v); else if (!strcmp(k, "--phase")) PHW = atof(v); else if (!strcmp(k, "--opt")) muon = !strcmp(v, "muon"); else if (!strcmp(k, "--alr")) alr = atof(v); else if (!strcmp(k, "--minutes")) minutes = atof(v); else if (!strcmp(k, "--places")) places = atoi(v);
         else die("what is", k);
     }
     if (net_parse(net)) die("--net W0,..W5/D0,..D5/U0,..U4, not", net);
