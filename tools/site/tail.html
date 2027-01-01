@@ -1,4 +1,6 @@
 <script>{
+/* pictures open in view.html, which can change contrast and gamma; without scripts the links lead to the files */
+for (const l of document.querySelectorAll('a[href]')) { const h = l.getAttribute('href'); if (!/^\w+:|^\/|[#?]/.test(h) && /\.(jpe?g|png|webp)$/i.test(h)) l.href = 'view.html#' + h; }
 const box = document.getElementById('find'), all = [...document.querySelectorAll('[data-k]')], secs = [...document.querySelectorAll('main section')];
 box.addEventListener('input', () => {
   const w = box.value.trim().toLowerCase().replace(/\s+/g, ' ');

@@ -1,6 +1,6 @@
 """index.py [--send]: the index page of the community folder, dl.ash2txt.org/community-uploads/forrest/, from what lies there now.
 crawl.py reads the listings, thumbs.py makes the previews; --send puts index.html and new previews up (the login comes on stdin and stays in memory). Everything on the page comes from the listings and the READMEs; only NOTE and FOLDERS below are written by hand."""
-import html, json, os, re, sys, time, hashlib
+import html, json, os, re, shutil, sys, time, hashlib
 H = os.path.dirname(os.path.abspath(__file__)) + "/"; sys.path.insert(0, H)
 import concurrent.futures as cf
 from crawl import crawl
@@ -25,7 +25,8 @@ def facts(r):
     return o
 def first(L, *n): return next((x for x in n if x in L), None)
 def a(u, t, c=""): return f'<a href="{E(u, True)}"{c}>{t}</a>'
-HAND = {"PHerc0804": ("PHerc0804-ink-s046", "ink2d-small-2.8m/", "sheet s046")}  # its only overview has 103 MB: one sheet, cut by hand, stands for it (NAME.jpg and NAME-s.webp in out/index-files)
+HAND = {"PHerc0804": ("PHerc0804-ink-s046", "ink2d-small-2.8m/", "sheet s046"), "PHerc0525": ("PHerc0525-ink-s059", "reader-v5/", "sheet s059"), "PHerc1585p": ("PHerc1585p-ink-sheets", "reader-v5/", "five sheets")}  # its only overview has 103 MB: one sheet, cut by hand, stands for it (NAME.jpg and NAME-s.webp in out/index-files); PHerc0525 (user, 2026-12-31): its plainest sheet instead of the overview of 148
+MORE = {"PHerc1585p": ("PHerc1585p-ink-s022", "PHerc. 1585p: sheet 22 read by two nets in two scans", "Ink, sheet 22: Reader V5 at 8.1 µm, the Challenge’s canonical net at 2.4 µm", (("PHerc1585p-ink-sheets-controls", "Five sheets with controls"), ("PHerc1585p-ink-s022-control", "Sheet 22 with its control")))}   # a second ink picture under the first, and links to larger ones (user, 2026-12-31: on the piece's own card, not under Discoveries: no first letters there)
 def pic(sc, d, q, jobs):
     """(preview job, link) of an unwrap and of its ink"""
     b = f"volcomp/{sc}/segments/{d}"; F = q["files"]; f = first(F, "overview-small.jpg", "overview-ct.jpg", "overview-filled.png"); S = I = None; n = f"{sc}-{d[:-1]}"
@@ -34,7 +35,7 @@ def pic(sc, d, q, jobs):
     for i in sorted(q["ink"], key=lambda x: x != lead):
         L = q["ink"][i]; f = first(L, "overview.jpg", "overview-RESERVED.jpg", "overview-ink.jpg", "overview-large-y.jpg", "overview-forward.jpg")
         if f: I = (f"{n}-{i[:-1]}", b + "ink/" + i + f, L[f][1] + L[f][0], "ink" if "unroll" in d else "sheets", i); jobs.append(I[:4]); break
-    if not I and sc in HAND and HAND[sc][1] in q["ink"]: I = ("hand-" + sc, f"index-files/{HAND[sc][0]}.jpg", "", "sheets", HAND[sc][1])
+    if (not I or sc in ("PHerc0525", "PHerc1585p")) and sc in HAND and HAND[sc][1] in q["ink"]: I = ("hand-" + sc, f"index-files/{HAND[sc][0]}.jpg", "", "sheets", HAND[sc][1])
     return S, I
 def rows(T):
     out = []; jobs = []
@@ -81,16 +82,18 @@ def row(r, th, top):
     size = f'{f["m"]:.2f} m long, {f["cm"]:.1f} cm high' if "m" in f else ""
     if not size and "sheets" in m: k = sum(bool(re.fullmatch(r"s\d+/", x)) for x in q["files"]); size = f"{k} sheets" if k else ""
     fig = lambda p, alt, cap: f'<figure>{a(p[1], f"""<img src="index-files/{th[p[0]]}" alt="{E(alt, True)}" width="720" height="450" loading="lazy">""")}<figcaption>{cap}</figcaption></figure>' if p and th.get(p[0]) else ""
+    X = MORE.get(n); more = lambda x: x if not X else f'<div>{x}<figure style="margin-top:14px"><a href="index-files/{X[0]}.jpg"><img src="index-files/{X[0]}-s.webp" alt="{E(X[1], True)}" width="720" height="450" loading="lazy"></a><figcaption>{X[2]}</figcaption></figure></div>'
     state = "" if J else ("Ink maps are being made" if any(x.startswith("reader-v3-v4-studio-max-") for x in s["pred"].get("ink/", {})) else "No ink maps yet"); cap = f"Ink, {nets(J[4])}{held}" if J else ""
     o = f'<article id="{E(n)}" data-k="{E((n + " " + name(n)).lower())}"><div class="who"><h3>{E(name(n))}</h3><p>{size}{"<br>" if size else ""}{made(m)}</p>{bar(f, top)}{"<p>" + NOTE[n] + "</p>" if n in NOTE else ""}</div>'
-    o += fig(S, f"{name(n)}: part of the unwrapped surface", "Surface") + (fig(J, f"{name(n)}: part of the ink map", cap) if J else f'<div class="none">{state}</div>')
+    o += fig(S, f"{name(n)}: part of the unwrapped surface", "Surface") + (more(fig(J, f"{name(n)}: part of the ink map", cap)) if J else f'<div class="none">{state}</div>')
     o += f'<div class="go"><p>{" ".join(links(n, m, q, s))}</p>'
+    if X: o += f'<p>{" ".join(a(f"index-files/{u}.jpg", t) for u, t in X[3])}</p>'
     if r["before"]: o += f'<p><span>Ink of the three nets, on the version before</span> {" ".join(links(n, r["before"], s["segments"][r["before"]], s))}</p>'
     if not r["main"]: o += "<p><span>The whole scroll in one strip, its reserved top third included.</span></p>"
     if r["main"] and r["res"]: o += f'<p><span>With the reserved third</span> {" ".join(links(n, r["res"], s["segments"][r["res"]], s))}</p>'
     o += f'<p>{" ".join(rest(s, r))}</p>'
     if r["old"]: o += f'<details><summary>Other and earlier versions</summary><p>{" ".join(a(f"volcomp/{n}/segments/{d}", E(d.strip("/"))) for d in sorted(r["old"], reverse=True))}</p></details>'
-    return o + "</div></article>"
+    return o + "</div></article>" + hand(f"extra-{n}.html").strip()   # a second card under a scroll's own, written by hand (PHerc1447, user, 2026-12-31: the unwrap through Samir's patches, pictures only)
 def latest(T):
     L = []
     for s in T["scrolls"]:
@@ -122,20 +125,21 @@ def numbers(R):
     return "".join(f"<div><dt>{a}</dt><dd>{b}</dd></div>" for a, b in L)
 def letters(R):
     """the scrolls and pieces listed under possible first letters; written by hand"""
-    G = {"ours": "0332 0826 1756p Paris3 cass94snumero".split()}
+    G = {"ours": "0332 0826 1592p 1756p Paris3 cass94snumero".split()}
     have = {r["n"] for r in R if r["kind"] != "scan"}; bad = [x for x in G["ours"] if x not in have and "PHerc" + x not in have]
     if bad: raise SystemExit(f"letters named on scrolls that are not laid out here: {bad}")
     return G
 def firsts(R):
     letters(R); V = "volcomp/"; I = "index-files/found-"; K = "/ink/reader-v3-v4-studio/"
     S94 = V + "cass94snumero/segments/max-sheets-20261223b/"; S3, S8 = V + "PHerc0332/segments/max-unroll-20261229", V + "PHerc0826/segments/max-unroll-20261229-v2-RESERVED"
-    OWN = {"1756p": ("1756p-sheet51", "1756p"), "cass94": ("cass94-reader-v5", "cass94"), "0332": ("0332-reader-v5", "0332-reader-v5")}  # full picture and preview, where they are not found-N.jpg and found-N-s.webp
+    OWN = {"1756p": ("1756p-sheet51", "1756p"), "1592p": ("1592p-s020-v5", "1592p"), "cass94": ("cass94-reader-v5", "cass94"), "0332": ("0332-reader-v5", "0332-reader-v5")}  # full picture and preview, where they are not found-N.jpg and found-N-s.webp
     one = lambda n, w, h, alt, text, L: f'<figure data-k="pherc{n} pherc. {n} first letters">{a(I + OWN.get(n, (n, n))[0] + ".jpg", f"""<img src="{I}{OWN.get(n, (n, n))[1]}-s.webp" alt="{E(alt, True)}" width="{w}" height="{h}" loading="lazy">""")}<figcaption><strong>{"Cassetto 94 senza numero" if n == "cass94" else "PHerc. " + n}</strong> {text}<span>{" ".join(a(u, x) for u, x in L)}</span></figcaption></figure>'
     BY = "Picture: Samir Lerognon."
     pic = lambda f, w, h, t, x: f'<figure data-k="pherc1756p pherc. 1756p first letters">{a(f"{I}1756p-{f}.jpg", f"""<img src="{I}1756p-{f}-s.webp" alt="{t} of PHerc. 1756p, ink maps{" by Samir Lerognon" if x else ""}" width="{w}" height="{h}" loading="lazy">""")}<figcaption><strong>{t}</strong> {x}</figcaption></figure>'
     return f'''<h3>Possible first letters</h3><p class="lead">Letter shapes standing in rows, on scrolls and loose pieces from which no letters are known to have been published before. No papyrologist has looked at them yet, so some may turn out not to be writing. Where no author is named, the picture is the mean of Reader V3, V4 and Studio on unwraps by @MAKER@, and each of the three shows the same shapes. PHerc. Paris 3 above belongs here too.</p><div class="firsts">{
         one("1756p", 1200, 640, "Two torn sheets with thick dark Greek capitals in rows, on ink maps", "The two outermost sheets of this loose piece, at its open face. Samir Lerognon (@qual) was the first to find and share ink on it, on a scan reconstructed by @MAKER@. This picture is by @MAKER@ and came later: the mean of three nets, which each show the same shapes. Read backwards as a check, the layers show no letters.", [("#samir1756p", "Samir's first pictures"), ("#closer1756p", "Closer look"), (V + "PHerc1756p/segments/max-sheets-20261223/ink/reader-v3-v4-studio/", "Ink pictures of all sheets"), (V + "PHerc1756p/segments/max-sheets-20261223/", "All its sheets")])}{
-        one("cass94", 1200, 640, "Dark rows of joined Greek letter shapes on four sheets, on ink maps by Reader V5", "Rows on four single sheets of this loose piece. Ink net and picture by Domenico Russo (@Klavis), Reader V5, on sheets cut by @MAKER@.", [(I + "cass94-s062.jpg", "Sheet s062, three other nets"), (I + "cass94-long-sheet.jpg", "A long torn sheet"), (I + "cass94-s057-s059.jpg", "Sheets s057 to s059"), (S94 + "ink/", "All ink pictures"), (S94, "All its sheets")])}{
+        one("cass94", 1200, 640, "Dark rows of joined Greek letter shapes on four sheets, on ink maps by Reader V5", "Rows on four single sheets of this loose piece. Ink net and picture by Domenico Russo (@Klavis), Reader V5, on sheets cut by @MAKER@.", [(I + "cass94-s062.jpg", "Sheet s062, three other nets"), (I + "cass94-long-sheet.jpg", "A long torn sheet"), (I + "cass94-s057-s059.jpg", "Sheets s057 to s059 (the “reverse” panels are mirror images)"), (S94 + "ink/", "All ink pictures"), (S94, "All its sheets")])}{
+        one("1592p", 1200, 640, "Three rows of dark joined strokes on a torn sheet, on an ink map by Reader V5", "Rows about 5.5 mm apart on sheet s020 of this loose piece. Ink net: Reader V5 by Domenico Russo (@Klavis), on the Challenge’s 2.4 µm scan; sheets cut and read by @MAKER@. Reader V3, V4, Studio and the Challenge’s canonical net each show the same rows. Read backwards as a check, the layers do not show them. Which way is up is a guess, and no letter has been read yet.", [(I + "1592p-s020-v5.jpg", "Whole sheet with its check"), (I + "1592p-s020-canonical.jpg", "The canonical net"), (I + "1592p-s020-three-nets.jpg", "Reader V3, V4 and Studio, each alone"), (I + "1592p-s048-s054-v5.jpg", "Two more sheets"), (V + "PHerc1592p/segments/max-sheets-20261223/", "All its sheets")])}{
         one("0826", 1200, 640, "Two groups of dark letter shapes in rows, with clear ground between them, on an ink map", "Two columns side by side, 74 to 80 cm from the core. Four more rows stand lower down, 107 to 110 cm from the core. This picture is from the reserved top third: not for training.", [(S8 + K + "ink-RESERVED-008.jpg", "50 cm around it"), (S8 + "/", "Unwrap")])}{
         one("0332", 1200, 627, "Rows of dark Greek letter shapes below the torn upper edge of a scroll, on an ink map by Reader V5", 'Rows at the upper edge, about 7.5 cm wide. Ink and picture by Domenico Russo (@Klavis), Reader V5, which has never learnt from this scroll. The three-net map by @MAKER@ shows the same shapes, blurred, 63 to 67 cm from the core. Another author has had <a href="https://huggingface.co/datasets/zappazappa/PHerc0332-line05-closeup">seven ink maps of a strip of this scroll</a> online since 22 December 2026, without a reading.', [(I + "0332-reader-v5.jpg", "Beside Reader V4 and V3"), (I + "0332.jpg", "Three-net map of the place"), (S3 + K + "ink-003.jpg", "50 cm around it"), (S3 + "/", "Unwrap")])}</div>
 <h3 id="samir1756p">PHerc. 1756p: the first ink, by Samir Lerognon</h3><p class="lead">The first ink pictures of this piece, made and shared by Samir Lerognon (@qual), on a scan reconstructed by @MAKER@. Ink is orange. The sheets are mirrored left to right, so the letters look reversed.</p><div class="gal">{
@@ -152,7 +156,7 @@ def page(T):
     m = sum(facts(r["s"]["segments"][r["res"] or r["main"]].get("readme", "")).get("m", 0) for r in R if r["kind"] in ("prize", "scroll")); hero = "index-files/" + next((x for x in os.listdir(H + "out/index-files") if x.startswith("hero-")), "")
     sec = lambda i, t, p, L: f'<section id="{i}"><h2>{t}</h2><p class="lead">{p}</p>{"".join(row(r, th, top) for r in L)}</section>'
     scan = by("scan") + wait
-    b = f'''<header><div class="in"><h1>Herculaneum scrolls, unrolled</h1><p>Unwrapped surfaces, ink maps, scans and labels for the carbonised papyri of the Vesuvius Challenge. {len([r for r in R if r["kind"] in ("prize", "scroll")])} scrolls laid flat so far, {m:.0f} m of papyrus. Free to take.</p></div>
+    b = f'''<header><div class="in"><h1>Herculaneum scrolls, unrolled</h1><p>Unwrapped surfaces, ink maps, scans and labels for the carbonised papyri of the Vesuvius Challenge. {len([r for r in R if r["kind"] in ("prize", "scroll")])} scrolls laid flat so far, {m:.0f} m of papyrus. Free to take. Every picture opens in a viewer with contrast, gamma, colours, and the ink laid over the papyrus.</p></div>
 <a class="hero" href="volcomp/PHerc0139/segments/max-unroll-20261228-vctomo/"><img src="{hero}" alt="Columns of writing on PHerc. 0139 as an ink map" width="2400" height="640"></a><p class="in cap">PHerc. 0139, about a third of a metre. Dark is where three ink nets say there is ink.</p></header>
 <nav><div class="in"><a href="#found">Discoveries</a><a href="#prize">Prize scrolls</a><a href="#scrolls">Other scrolls</a><a href="#pieces">Loose pieces</a><a href="#scans">Scans</a><a href="#models">Models</a><a href="#folders">All folders</a><a href="#thanks">Acknowledgments</a><label for="find">Find a scroll</label><input id="find" type="search" placeholder="0125" autocomplete="off"></div></nav>
 <main class="in"><section id="new"><h2>Latest</h2><ul class="new">{"".join(f"<li><time>{when(t)}</time>{a(u, f'<strong>{E(name(n))}</strong> {E(w)}')}</li>" for t, n, w, u in latest(T))}</ul></section>
@@ -173,11 +177,11 @@ def page(T):
 def send(login, H=H):
     sys.path[:0] = [H + "../atlas", H + "lib", os.environ.get("PYLIB", H + "lib")]   # pub.py lies in tools/atlas, paramiko where PYLIB says
     import pub; pub.init(login); known = json.load(open(H + "sent.json")) if os.path.exists(H + "sent.json") else {}; n = 0
-    L = ["index-files/" + f for f in sorted(os.listdir(H + "out/index-files"))] + ["index.html"]; h = {f: hashlib.sha256(open(H + "out/" + f, "rb").read()).hexdigest() for f in L}
+    L = ["index-files/" + f for f in sorted(os.listdir(H + "out/index-files"))] + ["view.html", "index.html"]; shutil.copyfile(H + "view.html", H + "out/view.html"); h = {f: hashlib.sha256(open(H + "out/" + f, "rb").read()).hexdigest() for f in L}
     if pub.BAD.search(open(H + "out/index.html", "rb").read()): raise SystemExit("the page holds a private path: not sent")
     pub.mkdirs("/index-files")
     for f in L:
-        if known.get(f) != h[f]: pub.put(H + "out/" + f, "/" + f, f == "index.html"); known[f] = h[f]; n += 1; json.dump(known, open(H + "sent.json", "w"))
+        if known.get(f) != h[f]: pub.put(H + "out/" + f, "/" + f, f in ("index.html", "view.html")); known[f] = h[f]; n += 1; json.dump(known, open(H + "sent.json", "w"))
     pub.drop(); return n
 def once(login):
     T = json.load(open(H + "tree.json", encoding="utf-8")) if "--words" in sys.argv else crawl(); p = page(T)   # --words: only the wording changed, the folders are not read again

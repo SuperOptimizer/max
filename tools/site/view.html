@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Picture viewer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Zoom into the ink maps and surfaces of the Herculaneum scrolls and change contrast, gamma and more.">
+<style>
+:root{color-scheme:light;--map:#c8c8c8;--sheet:#e6e6e4;--ink:#1b1b1a;--soft:#4a4a47;--deep:#0c1430;--blue:#4b73cf;--rule:#b4b4b0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 300px;height:100dvh;overflow:hidden;background:var(--map);color:var(--ink);font:16px/1.4 Optima,Candara,"Noto Sans","Segoe UI",sans-serif;font-variant-numeric:lining-nums tabular-nums}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 20px;padding:6px 16px;background:var(--deep);color:#fff}
+header a{color:#fff;text-decoration:none;padding:9px 0}header a:hover{text-decoration:underline}
+h1{font-size:17px;line-height:1.25;margin:0;flex:1 1 200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stage{position:relative;overflow:hidden;touch-action:none;cursor:grab;background:var(--map);user-select:none;-webkit-user-select:none}
+#stage.drag{cursor:grabbing}#stage:focus-visible{outline-offset:-3px}
+#look,#under{position:absolute;inset:0;overflow:hidden}
+#pic,#under img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;display:block;-webkit-user-drag:none;will-change:transform}
+#say{position:absolute;inset:auto 0 0 0;margin:0;padding:10px 16px;background:rgba(12,20,48,.88);color:#fff;font-size:15px}
+#zoom{position:absolute;right:12px;top:12px;display:flex;gap:4px}
+#panel{overflow-y:auto;padding:14px 16px 20px;background:var(--sheet);border-left:1px solid var(--rule)}
+button,select{font:inherit;font-size:15px;min-height:40px;padding:0 12px;border:1px solid #8e8e8a;border-radius:3px;background:#fff;color:var(--ink);cursor:pointer}
+button:hover,select:hover{border-color:var(--ink)}button[aria-pressed=true]{background:var(--deep);border-color:var(--deep);color:#fff}
+#zoom button{min-width:44px;min-height:44px;padding:0 10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 8px}.two .all{grid-column:1/-1}
+h2{font-size:16px;margin:18px 0 6px}
+#hist{display:block;width:100%;height:64px;background:#fff;border:1px solid var(--rule)}
+.s{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin:10px 0 0;font-size:15px}.s output{color:var(--soft)}
+.s input{grid-column:1/-1;width:100%;height:26px;margin:0;accent-color:var(--deep);cursor:pointer}
+#more{display:grid;gap:8px}#more select{width:100%}#more .nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:0 0 10px}.seg button{border-radius:0;margin-left:-1px;padding:0 4px}.seg button:first-child{border-radius:3px 0 0 3px;margin-left:0}.seg button:last-child{border-radius:0 3px 3px 0}
+.lab{font-size:15px;margin:0 0 4px}
+.c{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-size:15px}.c label{flex:1}.c select{min-width:120px}
+input[type=color]{width:44px;height:40px;padding:3px;border:1px solid #8e8e8a;border-radius:3px;background:#fff;cursor:pointer}
+#bgs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}#bgs button{min-width:40px;padding:0;border:1px solid #8e8e8a}#bgs button[aria-pressed=true]{outline:3px solid var(--deep);outline-offset:1px}#bgs button.asis{background:#fff;color:var(--ink);padding:0 10px}#bgl{display:flex}#bgl.on input{outline:3px solid var(--deep);outline-offset:1px}
+.note{font-size:14px;color:var(--soft);margin:10px 0 0}.note a{color:var(--deep)}
+#fold{display:none}
+@media(max-width:760px){body{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}#panel{border:0;border-top:1px solid var(--rule);max-height:46dvh;padding:8px 14px 14px}#panel.shut>:not(#fold){display:none}#fold{display:block;width:100%;margin:0 0 8px}#panel.shut #fold{margin:0}h1{flex-basis:100%;order:3;padding-bottom:4px}}
+</style></head><body>
+<header><a href="./">All scrolls</a><h1 id="name">Picture viewer</h1><a id="file" hidden>Original file</a><a id="dir" hidden>Folder</a></header>
+<div id="stage" tabindex="0" role="application" aria-label="Picture. Drag to move, scroll or pinch to zoom, arrow keys move, plus and minus zoom.">
+<div id="under" hidden></div><div id="look"><img id="pic" alt="" draggable="false" hidden></div>
+<div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">&minus;</button><button id="fit">Fit</button><button id="one" title="One pixel of the picture on one of the screen">1:1</button></div>
+<p id="say" role="status">Loading</p></div>
+<div id="panel"><button id="fold" aria-expanded="true" aria-controls="panel">Hide the controls</button>
+<div class="seg" id="views" role="group" aria-label="What is shown" hidden><button id="v-ink" aria-pressed="true">Ink</button><button id="v-both" aria-pressed="false" title="Ink on papyrus">Both</button><button id="v-ct" aria-pressed="false">Papyrus</button></div>
+<div id="adjust" hidden><p class="lab">These controls change</p><div class="seg" role="group" aria-label="Which layer the controls change"><button id="a-ink" aria-pressed="true">the ink</button><button id="a-ct" aria-pressed="false">the papyrus</button></div></div>
+<div class="two"><button id="auto" title="Sets black and white points from the part in view">Auto contrast</button><button id="reset">Reset</button><button id="invert" aria-pressed="false">Invert</button><button id="orig" title="Hold the button, or the O key">Hold: original</button></div>
+<canvas id="hist" width="268" height="64" role="img" aria-label="How often each grey occurs in the part in view, with the black and white points"></canvas>
+<div id="sliders"></div>
+<h2>Colours</h2>
+<div class="c" id="c-tint" hidden><label for="tint">Papyrus</label><select id="tint"><option value="" id="asis">As in the file</option><option value="tan">Tan</option><option value="brown">Brown</option><option value="gold">Gold</option><option value="grey">Grey</option><option value="own">Own colour</option></select><input type="color" id="own" aria-label="Own colour for the papyrus" hidden></div>
+<div class="c" id="c-ink" hidden><label for="inkc">Ink</label><input type="color" id="inkc"></div>
+<div class="s" id="c-o" hidden><label for="s-o">Strength of the ink</label><output id="o-o" for="s-o"></output><input type="range" id="s-o" min="0.1" max="1" step="0.05"></div>
+<div class="c"><label for="bgc">Background, where nothing was read</label></div><div id="bgs"><button data-c="" class="asis" aria-pressed="false" title="The grey of the file, which contrast does not change">As in the file</button><button data-c="#ffffff" class="" aria-pressed="false" style="background:#ffffff" aria-label="White" title="White"></button><button data-c="#000000" class="" aria-pressed="false" style="background:#000000" aria-label="Black" title="Black"></button><button data-c="#6f7f95" class="" aria-pressed="false" style="background:#6f7f95" aria-label="Slate blue" title="Slate blue"></button><button data-c="#2f4f7f" class="" aria-pressed="false" style="background:#2f4f7f" aria-label="Blue" title="Blue"></button><button data-c="#4f7a5a" class="" aria-pressed="false" style="background:#4f7a5a" aria-label="Green" title="Green"></button><button data-c="#a8434b" class="" aria-pressed="false" style="background:#a8434b" aria-label="Red" title="Red"></button><span id="bgl"><input type="color" id="bgc" title="Any other colour" aria-label="Any other background colour"></span></div>
+<h2>View</h2><div class="two"><button id="flip" aria-pressed="false">Mirror</button><button id="turn">Turn 90°</button><button id="save">Save this view</button><button id="link">Copy link</button></div>
+<div id="more" hidden><h2>In this folder</h2><select id="pick" aria-label="Pictures in this folder"></select><div class="nav"><button id="prev">Previous</button><button id="next">Next</button></div></div>
+<p class="note" id="res" hidden>From a third of the scroll that is reserved for judging: nobody should train on it.</p>
+<p class="note">The controls only change how the picture is shown. The file stays as it is. Keys: 1 ink, 2 ink on papyrus, 3 papyrus.</p></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="f" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"></filter><filter id="fc" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"></filter></svg>
+<script>{
+'use strict';
+const $ = i => document.getElementById(i), stage = $('stage'), say = $('say');
+/* name: key in the link, label, lowest, highest, step, neutral, how it is written */
+const S = [['b', 'Black point', 0, 254, 1, 0], ['w', 'White point', 1, 255, 1, 255], ['g', 'Gamma', .2, 5, .01, 1, 2], ['c', 'Contrast', .2, 5, .01, 1, 2], ['l', 'Brightness', -1, 1, .01, 0, 2], ['s', 'Sharpen', 0, 5, .1, 0, 1], ['n', 'Smooth', 0, 12, .25, 0, 2], ['e', 'Even out the background', 0, 1, .01, 0, 2]];
+const zero = () => ({ ...Object.fromEntries(S.map(a => [a[0], a[5]])), i: 0 });
+/* two layers: the picture that was opened, and under it the scan on the same surface where there is one. Each has settings of its own */
+const top_ = { box: $('look'), img: $('pic'), parts: [{ img: $('pic'), at: [0, 0, 1, 1] }], f: 'f', v: zero(), kind: 'ink', nd: null, mid: .78, N: null, W: 0, H: 0, M: 0 }, ct = { box: $('under'), parts: [], f: 'fc', v: zero(), kind: 'ct', nd: 0, mid: .5, N: null, W: 0, M: 0, src: '' };
+let V = { m: 0, r: 0, view: 'ink' }, adj = 'ink', path = '', W = 0, H = 0, z = 1, x = 0, y = 0, off = false, list = [], partner = null, turnNo = 0;
+/* colours: kept in the browser from one picture to the next; those in a link go first */
+const RAMP = { grey: ['#000', '#fff'], tan: ['#1c120a', '#785434', '#c4a070', '#f3e2c4'], brown: ['#100905', '#55331d', '#9a6a43', '#e2c09c'], gold: ['#1a1204', '#7d5a1c', '#cfa64e', '#fbeab9'] };
+const PREF = { tint: 'tan', own: '#b98a5a', ink: '#000000', o: .85, bg: '' }; let C = { ...PREF }, C1 = { ...PREF };
+try { C = { ...PREF, ...JSON.parse(localStorage.getItem('view-colours') || '{}') }; } catch { }
+const keep = () => { try { localStorage.setItem('view-colours', JSON.stringify(C)); } catch { } };
+const hex = s => { s = s.replace('#', ''); if (s.length === 3) s = s.replace(/./g, '$&$&'); return [0, 2, 4].map(i => parseInt(s.substr(i, 2), 16)); }, isHex = s => /^#[0-9a-f]{6}$/i.test(s);
+const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t);
+function ramp() { const name = tintOf(); if (!name) return null; const o = hex(C.own), P = name === 'own' ? [mix(o, [0, 0, 0], .9), mix(o, [0, 0, 0], .45), o, mix(o, [255, 255, 255], .75)] : RAMP[name].map(hex); return t => { const q = Math.min(1, Math.max(0, t)) * (P.length - 1), i = Math.min(P.length - 2, Math.floor(q)); return mix(P[i], P[i + 1], q - i); }; }
+/* a picture without a partner keeps its own colours unless one is chosen for it */
+let lone = ''; const tintOf = () => partner || top_.kind === 'ct' ? C.tint : lone;
+const now = () => V.view === 'ct' || V.view === 'both' && adj === 'ct' ? ct : top_;
+const LOG = { g: 1, c: 1 };   /* these two move by factors, so that 1 lies in the middle */
+const toBar = (k, q, a) => LOG[k] ? Math.log(q) / Math.log(a[3]) : q, fromBar = (k, q, a) => LOG[k] ? Math.pow(a[3], q) : q;
+for (const a of S) {
+  const [k, label, lo, hi, st] = a, d = document.createElement('div'); d.className = 's';
+  d.innerHTML = `<label for="s-${k}">${label}</label><output id="o-${k}" for="s-${k}"></output><input type="range" id="s-${k}" min="${LOG[k] ? -1 : lo}" max="${LOG[k] ? 1 : hi}" step="${LOG[k] ? .005 : st}">`;
+  $('sliders').append(d); const r = d.lastChild;
+  r.addEventListener('input', () => { const v = now().v; v[k] = +fromBar(k, +r.value, a).toFixed(3); if (LOG[k] && Math.abs(v[k] - 1) < .015) v[k] = 1; if (k === 'b' && v.b >= v.w) v.w = Math.min(255, v.b + 1); if (k === 'w' && v.w <= v.b) v.b = Math.max(0, v.w - 1); show(); });
+  d.addEventListener('dblclick', e => { if (e.target !== r) { now().v[k] = a[5]; show(); } });
+}
+/* the curve a grey goes through: black and white points, gamma, contrast about the middle, brightness, inverted */
+const curve = (v, t) => { let q = Math.min(1, Math.max(0, (t * 255 - v.b) / Math.max(1, v.w - v.b))); q = Math.pow(q, 1 / v.g); q = (q - .5) * v.c + .5 + v.l; q = Math.min(1, Math.max(0, q)); return v.i ? 1 - q : q; };
+const flat = v => { const n = zero(); return Object.keys(n).every(k => v[k] === n[k]); };
+const grey = k => `rgb(${k},${k},${k})`, back = () => C.bg || (top_.nd !== null && W ? grey(top_.nd) : '#c8c8c8');
+const sds = v => ({ n: Math.min(90, v.n * z), s: Math.min(90, Math.max(.6, (v.n + 1.5) * z)), e: Math.min(140, Math.max(14, 300 * z)) });   /* the blurs in pixels of the screen */
+/* ground on which nothing stands is one flat grey in these pictures: that grey, and enough of it side by side, so that a stroke's soft edge is not taken for it */
+const wide = () => [Math.min(6, Math.max(.7, 2 * z)), Math.min(4, Math.max(1, 1.5 * z))], MOST = .45;
+const isNd = (L, k) => L.nd === null ? false : L.kind === 'ct' ? k < 9 : Math.abs(k - L.nd) <= 2;
+/* the same steps as a filter of the browser: nothing-here found, smooth, sharpen, the wide blur taken away (as its negative added, so that nothing turns see-through), the curve, the colours */
+const RGB = (s, f) => 'RGB'.replace(/./g, c => f(c)), num = q => (+q).toFixed(4);
+function filter1(L) {
+  const v = off ? zero() : L.v, d = sds(v), over = L === top_ && V.view === 'both', R = L.kind === 'ink' ? null : ramp(), m = off ? 0 : Math.ceil(3 * Math.max(v.n > 0 ? d.n : 0, v.s > 0 ? d.s : 0, v.e > 0 ? d.e : 0));
+  if (m !== L.M) { L.M = m; L.box.style.inset = -m + 'px'; if (W) place(); }
+  if (!over && (off || flat(v)) && (off || !R) && (L.nd === null || !C.bg && L.kind === 'ink')) { L.box.style.filter = 'none'; return; }
+  let at = 'g', h = `<feFlood flood-color="${grey(L.nd === null ? 200 : L.nd)}" result="w"/><feMerge result="g"><feMergeNode in="w"/><feMergeNode in="SourceGraphic"/></feMerge>`;
+  if (L.nd !== null) {
+    const T = Array.from({ length: 256 }, (_, k) => isNd(L, k) ? 1 : 0).join(' '), [e, g] = wide();
+    h += `<feComponentTransfer in="g"><feFuncR type="discrete" tableValues="${T}"/></feComponentTransfer><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0" result="k"/>`;
+    h += `<feGaussianBlur in="k" stdDeviation="${num(e)}"/><feComponentTransfer result="k"><feFuncA type="discrete" tableValues="${Array.from({ length: 20 }, (_, i) => i / 20 >= MOST ? 1 : 0).join(' ')}"/></feComponentTransfer>`; if (g) h += `<feMorphology in="k" operator="dilate" radius="${num(g)}" result="k"/>`;
+  }
+  if (v.n > 0) h += `<feGaussianBlur in="${at}" stdDeviation="${num(d.n)}" result="n"/>`, at = 'n';
+  if (v.s > 0) h += `<feGaussianBlur in="${at}" stdDeviation="${num(d.s)}" result="s0"/><feComposite in="${at}" in2="s0" operator="arithmetic" k1="0" k2="${1 + v.s}" k3="${-v.s}" k4="0" result="s"/>`, at = 's';
+  if (v.e > 0) h += `<feGaussianBlur in="${at}" stdDeviation="${num(d.e)}" result="e0"/><feComponentTransfer in="e0" result="e1">${RGB('', c => `<feFunc${c} type="linear" slope="-1" intercept="1"/>`)}</feComponentTransfer><feComposite in="${at}" in2="e1" operator="arithmetic" k1="0" k2="1" k3="${v.e}" k4="${-v.e * (1 - L.mid)}" result="e"/>`, at = 'e';
+  if (R) h += `<feColorMatrix in="${at}" values=".299 .587 .114 0 0 .299 .587 .114 0 0 .299 .587 .114 0 0 0 0 0 1 0" result="l"/>`, at = 'l';
+  const K = Array.from({ length: 129 }, (_, k) => curve(v, k / 128)), Q = R ? K.map(R) : null;
+  h += `<feComponentTransfer in="${at}" result="t">${['R', 'G', 'B'].map((c, i) => `<feFunc${c} type="table" tableValues="${(Q ? Q.map(q => q[i] / 255) : K).map(num).join(' ')}"/>`).join('')}</feComponentTransfer>`; at = 't';
+  if (over) { const c = hex(C.ink).map(q => num(q / 255)); h += `<feColorMatrix in="t" values="0 0 0 0 ${c[0]} 0 0 0 0 ${c[1]} 0 0 0 0 ${c[2]} ${-C.o} 0 0 0 ${C.o}" result="u"/>`, at = 'u'; }
+  if (L.nd !== null) h += `<feComposite in="${at}" in2="k" operator="out" result="c"/>`, at = 'c';
+  h += `<feComposite in="${at}" in2="SourceAlpha" operator="in"/>`;
+  $(L.f).innerHTML = h; L.box.style.filter = 'none'; void L.box.offsetWidth; L.box.style.filter = `url(#${L.f})`;
+}
+function filter() { stage.style.background = back(); if (V.view !== 'ct') filter1(top_); if (V.view !== 'ink') filter1(ct); }
+/* mirrored first, then turned by quarters, then zoomed and moved: x, y is where the turned picture's own corner stands on the screen */
+const size = () => V.r % 2 ? [H, W] : [W, H];
+function place() {
+  const [w, h] = size(), sw = stage.clientWidth, sh = stage.clientHeight, m = 60;
+  x = Math.min(sw - m, Math.max(m - w * z, x)), y = Math.min(sh - m, Math.max(m - h * z, y));
+  const A = [[1, 0, 0, 1, 0, 0], [0, 1, -1, 0, H, 0], [-1, 0, 0, -1, W, H], [0, -1, 1, 0, 0, W]][V.r], M = V.m ? [-A[0], -A[1], A[2], A[3], A[4] + A[0] * W, A[5] + A[1] * W] : A, P = M.slice(0, 4).map(q => q * z);
+  for (const L of [top_, ct]) for (const p of L.parts) { const [X, Y, fx, fy] = p.at; p.img.style.transform = `matrix(${P.map((q, i) => q * (i < 2 ? fx : fy)).join(',')},${x + M[4] * z + P[0] * X + P[2] * Y + L.M},${y + M[5] * z + P[1] * X + P[3] * Y + L.M})`; p.img.style.imageRendering = z * fx * devicePixelRatio > 3 && L === top_ ? 'pixelated' : 'auto'; }
+}
+function fit() { const [w, h] = size(); z = Math.min(stage.clientWidth / w, stage.clientHeight / h); x = (stage.clientWidth - w * z) / 2, y = (stage.clientHeight - h * z) / 2; moved(); }
+function zoomAt(f, cx = stage.clientWidth / 2, cy = stage.clientHeight / 2) { const [w, h] = size(), low = Math.min(1, stage.clientWidth / w, stage.clientHeight / h) / 2, q = Math.min(32, Math.max(low, z * f)); x = cx - (cx - x) * q / z, y = cy - (cy - y) * q / z, z = q; moved(); }
+let later = 0, rest = 0;
+function moved() { place(); if (!later) later = requestAnimationFrame(() => { later = 0; filter(); }); clearTimeout(rest); rest = setTimeout(() => { hist(); note(); }, 250); }
+const press = (id, on) => $(id).setAttribute('aria-pressed', !!on);
+function show() {
+  const v = now().v, both = V.view === 'both', ctOn = V.view !== 'ink', single = !partner;
+  for (const a of S) { const k = a[0]; $('s-' + k).value = toBar(k, v[k], a); $('o-' + k).textContent = v[k].toFixed(a[6] || 0); }
+  press('invert', v.i), press('flip', V.m); $('views').hidden = single; for (const k of ['ink', 'both', 'ct']) press('v-' + k, V.view === k); $('adjust').hidden = !both; press('a-ink', adj === 'ink'), press('a-ct', adj === 'ct');
+  $('c-tint').hidden = single ? top_.kind === 'ink' : !ctOn; $('asis').hidden = !single || top_.kind === 'ct'; $('tint').value = tintOf(); $('own').hidden = tintOf() !== 'own', $('own').value = C.own;
+  $('c-ink').hidden = $('c-o').hidden = !both; $('inkc').value = C.ink, $('s-o').value = C.o, $('o-o').textContent = Math.round(C.o * 100) + ' %';
+  let hit = false; for (const b of $('bgs').querySelectorAll('button')) { const on = b.dataset.c === C.bg; b.setAttribute('aria-pressed', on), hit ||= on; } $('bgc').value = isHex(C.bg) ? C.bg : '#c8c8c8'; $('bgl').classList.toggle('on', !hit);
+  top_.box.hidden = V.view === 'ct', ct.box.hidden = V.view === 'ink'; filter(); draw(); clearTimeout(rest); rest = setTimeout(note, 250);
+}
+/* ---- the part in view as pixels of our own, at most `most` on a side ---- */
+function part(L, most) {
+  const c = document.createElement('canvas'), sw = stage.clientWidth, sh = stage.clientHeight, [w, h] = size(), x0 = Math.max(0, x), y0 = Math.max(0, y), x1 = Math.min(sw, x + w * z), y1 = Math.min(sh, y + h * z);
+  if (!W || !L.W || x1 - x0 < 1 || y1 - y0 < 1) return null;
+  const k = Math.min(1 / z, most / Math.max(x1 - x0, y1 - y0)); c.width = Math.max(1, Math.round((x1 - x0) * k)), c.height = Math.max(1, Math.round((y1 - y0) * k));
+  const g = c.getContext('2d', { willReadFrequently: true }), B = L.parts.map(p => new DOMMatrix(p.img.style.transform)); g.fillStyle = grey(L.nd === null ? 200 : L.nd), g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; L.parts.forEach((p, i) => { const t = B[i]; if (p.img.hidden) return; g.setTransform(k * t.a, k * t.b, k * t.c, k * t.d, k * (t.e - L.M - x0), k * (t.f - L.M - y0)); g.drawImage(p.img, 0, 0); });
+  return { c, g, k };
+}
+function hist() {
+  const L = now(), p = part(L, 420); if (!p) { if (L === ct) L.N = null, draw(); return; } const d = p.g.getImageData(0, 0, p.c.width, p.c.height).data; L.N = new Float64Array(256);
+  for (let i = 0; i < d.length; i += 4) L.N[Math.round(.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2])]++;
+  if (L.nd !== null) for (let k = 0; k < 256; k++) if (isNd(L, k)) L.N[k] = 0;
+  draw();
+}
+/* the grey below which a share q of the part in view lies. Flat ground (one grey far more common than those about it: margins, borders) does not count */
+const share = (N, q) => { const m = k => { let a = 0, n = 0; for (let j = Math.max(0, k - 6); j <= Math.min(255, k + 6); j++) if (Math.abs(j - k) > 1) a += N[j], n++; return a / n; }, all = N.reduce((a, b) => a + b, 0), R = N.map((a, k) => a > .02 * all && a > 6 * m(k) ? 0 : a), s = R.reduce((a, b) => a + b, 0) > .002 * all ? R : N, t = q * s.reduce((a, b) => a + b, 0); let n = 0; for (let k = 0; k < 256; k++) if ((n += s[k]) >= t) return k; return 255; };
+function draw() {
+  const L = now(), N = L.N, c = $('hist'), g = c.getContext('2d'), w = c.width, h = c.height; g.clearRect(0, 0, w, h); if (!N) return;
+  const top = [...N].sort((a, b) => b - a)[4] || 1; g.fillStyle = '#6d6d69'; for (let k = 0; k < 256; k++) { const q = Math.min(1, Math.sqrt(N[k] / top)) * (h - 4); g.fillRect(k * w / 256, h - q, w / 256 + .5, q); }
+  g.strokeStyle = '#4b73cf', g.lineWidth = 2, g.beginPath(); for (let k = 0; k <= 128; k++) { const q = h - 2 - curve(L.v, k / 128) * (h - 4); k ? g.lineTo(k * w / 128, q) : g.moveTo(0, q); } g.stroke();
+}
+function auto(L = now()) { const l = now(); if (L !== l) { const p = V.view, a = adj; adj = L === ct ? 'ct' : 'ink'; hist(); adj = a, V.view = p; } else hist(); const N = L.N; if (!N) return; L.mid = share(N, .5) / 255; const q = L.kind === 'ink' ? [.004, .85] : [.005, .995], v = L.v; let b = share(N, q[0]), w = share(N, q[1]); if (w - b < 12) b = Math.max(0, w - 12); v.b = b, v.w = Math.max(b + 1, w), v.g = v.c = 1, v.l = 0; show(); }
+/* ---- save: the same steps on the pixels themselves (not every browser can put a filter on a canvas) ---- */
+function blur(a, w, h, sd) {
+  if (sd < .3) return a; let s = a, t = new Float32Array(a.length); const r = Math.max(1, Math.round((Math.sqrt(4 * sd * sd + 1) - 1) / 2)), n = 2 * r + 1;
+  const run = (s, t, len, step, lines, jump) => { for (let l = 0; l < lines; l++) { const o = l * jump; let q = 0; for (let i = -r; i <= r; i++) q += s[o + Math.min(len - 1, Math.max(0, i)) * step]; for (let i = 0; i < len; i++) { t[o + i * step] = q / n; q += s[o + Math.min(len - 1, i + r + 1) * step] - s[o + Math.max(0, i - r) * step]; } } };
+  s = a.slice(); for (let k = 0; k < 3; k++) run(s, t, w, 1, h, w), run(t, s, h, w, w, 1); return s;
+}
+/* the most, or the least, of the square about each pixel */
+const square = (a, w, h, r, f) => { if (r < .5) return a; const q = Math.round(r), b = new Float32Array(a.length), t = new Float32Array(a.length); const run = (s, t, len, step, lines, jump) => { for (let l = 0; l < lines; l++) for (let i = 0; i < len; i++) { let m = s[l * jump + i * step]; for (let d = -q; d <= q; d++) { const j = i + d; if (j >= 0 && j < len) m = f(m, s[l * jump + j * step]); } t[l * jump + i * step] = m; } }; run(a, b, w, 1, h, w), run(b, t, h, w, w, 1); return t; };
+function done(L, p) {   /* red, green, blue and how much of it covers what lies below, one layer */
+  const { c, g, k } = p, w = c.width, h = c.height, d = g.getImageData(0, 0, w, h).data, v = L.v, s = sds(v), over = L === top_ && V.view === 'both', R = L.kind === 'ink' ? null : ramp(), n = w * h, out = [0, 1, 2].map(() => new Float32Array(n)); let A = new Float32Array(n).fill(1);
+  if (L.nd !== null) { const [e, q] = wide(); let m = new Float32Array(n); for (let i = 0; i < n; i++) m[i] = isNd(L, d[4 * i]) ? 1 : 0; m = blur(m, w, h, e * k); for (let i = 0; i < n; i++) m[i] = m[i] >= MOST ? 1 : 0; m = square(m, w, h, q * k, Math.max); for (let i = 0; i < n; i++) A[i] = 1 - m[i]; }
+  for (let q = 0; q < (R || over ? 1 : 3); q++) {
+    let a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = R ? (.299 * d[4 * i] + .587 * d[4 * i + 1] + .114 * d[4 * i + 2]) / 255 : d[4 * i + q] / 255;
+    if (v.n > 0) a = blur(a, w, h, s.n * k);
+    if (v.s > 0) { const b = blur(a, w, h, s.s * k); for (let i = 0; i < n; i++) a[i] = Math.min(1, Math.max(0, a[i] + v.s * (a[i] - b[i]))); }
+    if (v.e > 0) { const b = blur(a, w, h, s.e * k); for (let i = 0; i < n; i++) a[i] = Math.min(1, Math.max(0, a[i] - v.e * (b[i] - L.mid))); }
+    if (over) { const o = hex(C.ink); for (let i = 0; i < n; i++) { A[i] *= C.o * (1 - curve(v, a[i])); for (let j = 0; j < 3; j++) out[j][i] = o[j]; } }
+    else if (R) { const T = Array.from({ length: 1025 }, (_, j) => R(curve(v, j / 1024))); for (let i = 0; i < n; i++) { const t = T[Math.round(a[i] * 1024)]; for (let j = 0; j < 3; j++) out[j][i] = t[j]; } }
+    else for (let i = 0; i < n; i++) out[q][i] = 255 * curve(v, a[i]);
+  }
+  return { out, A, w, h };
+}
+async function save() {
+  const L = [V.view !== 'ink' && ct, V.view !== 'ct' && top_].filter(Boolean).map(l => { const p = part(l, 4096); return p && done(l, p); }).filter(Boolean); if (!L.length) return;
+  const { w, h } = L[0], c = document.createElement('canvas'); c.width = w, c.height = h; const g = c.getContext('2d'), D = g.createImageData(w, h), d = D.data, b = C.bg ? hex(C.bg) : [0, 0, 0].fill(top_.nd === null ? 200 : top_.nd);
+  for (let i = 0; i < w * h; i++) { for (let q = 0; q < 3; q++) { let s = b[q]; for (const l of L) s += (l.out[q][i] - s) * l.A[i]; d[4 * i + q] = s; } d[4 * i + 3] = 255; }
+  g.putImageData(D, 0, 0); const B = await new Promise(r => c.toBlob(r, 'image/png')), l = document.createElement('a'); l.href = URL.createObjectURL(B), l.download = path.split('/').pop().replace(/\.\w+$/, '') + (V.view === 'ink' ? '' : V.view === 'ct' ? '-papyrus' : '-on-papyrus') + '-view.png', l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 9000);
+}
+/* ---- the link holds the picture and the settings ---- */
+function address() {
+  const n = zero(), q = Object.keys(n).filter(k => top_.v[k] !== n[k]).map(k => k + '=' + top_.v[k]); if (V.view !== 'ink') q.push('view=' + V.view, ...Object.keys(n).filter(k => ct.v[k] !== n[k]).map(k => 'p' + k + '=' + ct.v[k]));
+  if (V.m) q.push('m=1'); if (V.r) q.push('r=' + V.r); if (V.view !== 'ink' || !partner && tintOf()) q.push('tint=' + (tintOf() === 'own' ? C.own.slice(1) : tintOf())); if (V.view === 'both') q.push('ink=' + C.ink.slice(1), 'o=' + C.o); if (C.bg) q.push('bg=' + C.bg.slice(1));
+  if (W) { const [w, h] = size(); q.push('at=' + [((stage.clientWidth / 2 - x) / z / w).toFixed(4), ((stage.clientHeight / 2 - y) / z / h).toFixed(4), z.toFixed(4)].join(',')); } return '#' + encodeURI(path) + (q.length ? '?' + q.join('&') : '');
+}
+function note() { if (path && W) history.replaceState(null, '', address()); }
+const good = p => /^[\w.~ ()+,=@-]+(\/[\w.~ ()+,=@-]+)*\.(jpe?g|png|webp)$/i.test(p) && !p.split('/').some(s => /^\.+$/.test(s));
+const NETS = [['/ink/reader-v3-v4-studio', 'ink by Reader V3, Reader V4 and Studio'], ['/ink/ink2d-small-2.8m', 'ink by the small 2D net'], ['/ink/reader-v5', 'ink by Reader V5'], ['/ct/', 'the scan on the surface']];
+const scroll = s => s.replace(/^PHerc(Paris)?\.?\s*/, (_, q) => 'PHerc. ' + (q ? 'Paris ' : '')).replace(/MAN(?=\w)/, 'MAN ');
+function title(p) { const f = /^index-files\/(?:found-)?(.+)\.\w+$/.exec(p); if (f) return scroll(f[1].replace(/-/g, ' ').replace(/^paris3/, 'PHercParis3').replace(/^\d{3,4}/, 'PHerc$&').replace(/^cass94/, 'PHerc. Cass. 94'));
+  const s = /PHerc[^/]*/.exec(p), n = s && scroll(s[0]), k = NETS.find(a => p.includes(a[0])); return [n, k && k[1], p.split('/').pop()].filter(Boolean).join(', '); }
+/* the flat grey that stands for "nothing here": one grey far more common than its neighbours, in a picture without colours */
+function findNd(L) {
+  if (L.kind === 'ct') return 0; if (L.kind !== 'ink') return null;
+  const c = document.createElement('canvas'), q = Math.min(1, 1100 / Math.max(L.W, L.H)); c.width = Math.max(1, L.W * q), c.height = Math.max(1, L.H * q); const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = false; g.drawImage(L.img, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height).data, N = new Float64Array(256); for (let i = 0; i < d.length; i += 4) if (d[i] === d[i + 1] && d[i] === d[i + 2]) N[d[i]]++;
+  let best = null, all = d.length / 4; for (let k = 60; k < 250; k++) { let a = 0; for (const j of [-6, -5, -4, -3, 3, 4, 5, 6]) a += N[k + j] || 0; if (N[k] > .004 * all && N[k] > 5 * a / 8 && (best === null || N[k] > N[best])) best = k; } return best;
+}
+/* the scan on the same surface: UNWRAP/ct/ct.json says which pictures there are and how they lie under the ink */
+const INFO = {};
+async function find(p) {
+  const m = /^(.*\/segments\/[^/]+\/)ink\/[^/]+\/([^/]+)$/.exec(p); if (!m || /outer|partial|grades/.test(m[2])) return null; const dir = m[1] + 'ct/';
+  if (!(dir in INFO)) try { const r = await fetch(encodeURI(dir + 'ct.json')); INFO[dir] = r.ok ? await r.json() : null; } catch { return null; }
+  const J = INFO[dir], s = /^ink-(?:RESERVED-)?(\d{3})\.jpg$/.exec(m[2]); if (!J) return null; const f = J.f, n3 = k => String(k).padStart(3, '0');
+  if (s) {   /* cut like the unwrap's own strips; or, by the small net, every 49 cm from the outer end, 50 cm long: then two strips lie under a picture */
+    const k = +s[1], q = J.strips || {}, one = (i, X) => ({ src: dir + `ct-${n3(i)}.jpg`, at: [X + f / 2, J.top - f / 2, f, f] }); if (q[k] && Math.abs(q[k] * f - W) < 5) return [one(k, 0)];
+    const X0 = Math.round(49 * k / (9.362 * 2e-4)); if (!p.includes('/ink2d-small') || !J.from) return null; const L = Object.keys(q).filter(i => J.from[i] < X0 + W && J.from[i] + q[i] * f > X0 + 2); return L.length ? L.map(i => one(i, J.from[i] - X0)) : null;
+  }
+  const o = /^overview/.test(m[2]) && J.overviews && J.overviews[W + 'x' + H]; return o ? [{ src: dir + o, at: [0, 0, 1, 1] }] : null;
+}
+/* the scan is only fetched when somebody asks to see it */
+function drop() { for (const p of ct.parts) p.img.remove(); ct.parts = [], ct.W = 0, ct.N = null, ct.src = ''; }
+function under() {
+  if (!partner || V.view === 'ink' || ct.src === partner[0].src) return; const t = turnNo; drop(); ct.src = partner[0].src; say.hidden = false, say.textContent = 'Loading the papyrus'; let left = partner.length, bad = 0;
+  ct.parts = partner.map(q => { const i = new Image(); i.alt = '', i.draggable = false, i.hidden = true; ct.box.append(i); return { img: i, at: q.at }; });
+  const end = () => { if (--left || t !== turnNo) return; if (bad) { say.textContent = 'The papyrus picture could not be loaded.'; drop(); return; } ct.W = 1, say.hidden = true; for (const p of ct.parts) p.img.hidden = false, p.img.style.width = p.img.naturalWidth + 'px'; place(); if (flat(ct.v)) auto(ct); show(); hist(); };
+  ct.parts.forEach((p, i) => { p.img.onload = end, p.img.onerror = () => { bad++; end(); }; p.img.src = encodeURI(partner[i].src); });
+}
+function view(k) { if (!partner) k = 'ink'; V.view = k; if (k === 'both' && flat(top_.v)) auto(top_); under(); show(); hist(); }
+function open(p, at) {
+  if (!good(p)) { say.hidden = false; say.textContent = 'No picture named. Choose one on the page of all scrolls.'; return; }
+  const t = ++turnNo, want = V.view, L = top_; path = p, W = 0, L.W = 0, L.N = null, partner = null; drop(); const dir = p.slice(0, p.lastIndexOf('/') + 1); $('name').textContent = $('name').title = title(p), document.title = title(p);
+  L.kind = /\/ct\/[^/]*$/.test(p) ? 'ct' : /\/ink\/[^/]+\/[^/]*$/.test(p) || /^index-files\/(found|PHerc.*ink)/.test(p) ? 'ink' : 'other', L.nd = null;
+  $('file').href = encodeURI(p), $('dir').href = encodeURI(dir), $('file').hidden = false, $('dir').hidden = !dir || dir === 'index-files/', $('res').hidden = !/RESERVED/.test(p);
+  say.hidden = false, say.textContent = 'Loading the picture', L.img.hidden = true, L.img.alt = title(p);
+  L.img.onload = async () => {
+    if (t !== turnNo) return; W = L.W = L.img.naturalWidth, H = L.H = L.img.naturalHeight; L.nd = findNd(L); L.img.hidden = false, say.hidden = true, L.img.style.width = W + 'px'; V.view = 'ink';
+    if (at) { const [w, h] = size(); z = at[2], x = stage.clientWidth / 2 - at[0] * w * z, y = stage.clientHeight / 2 - at[1] * h * z; moved(); } else fit(); hist(); if (L.N) L.mid = share(L.N, .5) / 255; show();
+    const f = await find(p); if (t !== turnNo) return; partner = f; view(f ? want : 'ink');
+  };
+  L.img.onerror = () => { say.textContent = 'This picture could not be loaded. Try the original file.'; }; L.img.src = encodeURI(p); folder(dir, p);
+}
+async function folder(dir, p) {
+  $('more').hidden = true; if (!dir || dir === 'index-files/') return; const s = $('pick');
+  if (s.dataset.dir !== dir) { try { const t = await (await fetch(encodeURI(dir))).text(), d = new DOMParser().parseFromString(t, 'text/html'); list = [...d.querySelectorAll('a[href]')].map(a => { try { return decodeURIComponent(a.getAttribute('href')); } catch { return ''; } }).filter(n => !n.includes('/') && good(dir + n)); } catch { list = []; } s.dataset.dir = dir; s.replaceChildren(...list.map(n => new Option(n, n))); }
+  const i = list.indexOf(p.slice(dir.length)); if (p !== path || list.length < 2 || i < 0) return; s.value = list[i], $('prev').disabled = !i, $('next').disabled = i === list.length - 1, $('more').hidden = false;
+}
+const go = n => { const p = $('pick').dataset.dir + n; open(p); history.pushState(null, '', '#' + encodeURI(p)); };
+const step = d => { const i = list.indexOf($('pick').value) + d; if (!$('more').hidden && list[i]) go(list[i]); };
+function start() {
+  let h = location.hash.slice(1), i = h.indexOf('?'), p = i < 0 ? h : h.slice(0, i), at = null; try { p = decodeURI(p); } catch { p = ''; } top_.v = zero(), ct.v = zero(), V = { m: 0, r: 0, view: 'ink' }, lone = '', adj = 'ink';
+  if (i >= 0) for (const [k, q] of new URLSearchParams(h.slice(i + 1))) {
+    const n = +q, inP = k.length === 2 && k[0] === 'p', a = S.find(a => a[0] === (inP ? k[1] : k)), L = inP ? ct : top_, c = '#' + q.toLowerCase();
+    if (k === 'at') { const t = q.split(',').map(Number); if (t.length === 3 && t.every(Number.isFinite) && t[2] > 0) at = t; } else if (k === 'view') V.view = ['both', 'ct'].includes(q) ? q : 'ink'; else if (k === 'ink') { if (isHex(c)) C.ink = c; } else if (k === 'bg') { if (isHex(c)) C.bg = c; }
+    else if (k === 'tint') { if (RAMP[q]) lone = C.tint = q; else if (isHex(c)) C.own = c, lone = C.tint = 'own'; } else if (Number.isFinite(n) && q !== '') { if (a) L.v[a[0]] = Math.min(a[3], Math.max(a[2], n)); else if (k === 'i' || k === 'pi') L.v.i = n ? 1 : 0; else if (k === 'm') V.m = n ? 1 : 0; else if (k === 'r') V.r = (n | 0) & 3; else if (k === 'o') C.o = Math.min(1, Math.max(.1, n)); }
+  }
+  open(p, at); show();
+}
+/* ---- hands ---- */
+const P = new Map(); let was = null;
+const where = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+const pair = () => { const [a, b] = [...P.values()]; return b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])] : [a[0], a[1], 0]; };
+stage.addEventListener('pointerdown', e => { if (e.target.closest('button') || e.button) return; stage.setPointerCapture(e.pointerId); P.set(e.pointerId, where(e)); was = pair(); stage.classList.add('drag'); });
+stage.addEventListener('pointermove', e => { if (!P.has(e.pointerId)) return; P.set(e.pointerId, where(e)); const n = pair(); x += n[0] - was[0], y += n[1] - was[1]; if (n[2] && was[2]) zoomAt(n[2] / was[2], n[0], n[1]); else moved(); was = n; });
+for (const t of ['pointerup', 'pointercancel']) stage.addEventListener(t, e => { P.delete(e.pointerId); if (P.size) was = pair(); else stage.classList.remove('drag'); });
+stage.addEventListener('wheel', e => { e.preventDefault(); const [a, b] = where(e); zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? .05 : e.ctrlKey ? .01 : .0018)), a, b); }, { passive: false });
+stage.addEventListener('dblclick', e => { if (!e.target.closest('button')) zoomAt(2, ...where(e)); });
+$('in').onclick = () => zoomAt(1.5), $('out').onclick = () => zoomAt(1 / 1.5), $('fit').onclick = fit, $('one').onclick = () => zoomAt(1 / z / devicePixelRatio);
+$('auto').onclick = () => auto(), $('reset').onclick = () => { now().v = zero(); show(); }, $('invert').onclick = () => { now().v.i ^= 1; show(); };
+for (const k of ['ink', 'both', 'ct']) $('v-' + k).onclick = () => view(k); for (const k of ['ink', 'ct']) $('a-' + k).onclick = () => { adj = k; show(); hist(); };
+$('tint').onchange = () => { const q = $('tint').value; if (partner || top_.kind === 'ct') C.tint = q, keep(); else lone = q; show(); };
+$('own').oninput = () => { C.own = $('own').value; keep(); show(); }, $('inkc').oninput = () => { C.ink = $('inkc').value; keep(); show(); }, $('s-o').oninput = () => { C.o = +$('s-o').value; keep(); show(); }, $('bgc').oninput = () => { C.bg = $('bgc').value; keep(); show(); };
+$('bgs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) C.bg = b.dataset.c, keep(), show(); });
+const again = () => { const [w, h] = size(), a = [(stage.clientWidth / 2 - x) / z / w, (stage.clientHeight / 2 - y) / z / h]; return (fx, fy) => { const [w2, h2] = size(); x = stage.clientWidth / 2 - fx(a) * w2 * z, y = stage.clientHeight / 2 - fy(a) * h2 * z; moved(); show(); }; };
+$('flip').onclick = () => { const f = again(); V.m ^= 1; if (V.r % 2) V.r = (V.r + 2) % 4; f(a => 1 - a[0], a => a[1]); }, $('turn').onclick = () => { const f = again(); V.r = (V.r + 1) % 4; f(a => 1 - a[1], a => a[0]); };
+const peek = o => { if (off !== o) off = o, filter(); };
+$('orig').addEventListener('pointerdown', () => peek(true)); for (const t of ['pointerup', 'pointerleave', 'pointercancel']) $('orig').addEventListener(t, () => peek(false));
+$('save').onclick = save, $('link').onclick = async () => { note(); const b = $('link'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link copied'; } catch { b.textContent = 'Copy the address bar'; } setTimeout(() => b.textContent = 'Copy link', 1800); };
+$('pick').onchange = () => go($('pick').value), $('prev').onclick = () => step(-1), $('next').onclick = () => step(1);
+$('fold').onclick = () => { const s = $('panel').classList.toggle('shut'); $('fold').textContent = s ? 'Show the controls' : 'Hide the controls', $('fold').setAttribute('aria-expanded', !s); };
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT)$/.test(e.target.tagName)) return; const k = e.key, d = 80;
+  const f = { '+': () => zoomAt(1.25), '=': () => zoomAt(1.25), '-': () => zoomAt(.8), '0': fit, '1': () => view('ink'), '2': () => view('both'), '3': () => view('ct'), i: () => $('invert').click(), a: () => auto(), r: () => $('reset').click(), o: () => peek(true), '[': () => step(-1), ']': () => step(1), ArrowLeft: () => { x += d; moved(); }, ArrowRight: () => { x -= d; moved(); }, ArrowUp: () => { y += d; moved(); }, ArrowDown: () => { y -= d; moved(); } }[k];
+  if (f) { e.preventDefault(); f(); } });
+addEventListener('keyup', e => { if (e.key === 'o') peek(false); }); addEventListener('blur', () => peek(false));
+addEventListener('popstate', start); addEventListener('hashchange', start); new ResizeObserver(() => { if (W) moved(); }).observe(stage); start();
+}</script></body></html>
