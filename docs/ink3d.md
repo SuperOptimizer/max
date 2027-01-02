@@ -22,7 +22,7 @@ Each step started from the one before; the first from random weights.
 | 4 | more crops with strokes in them | `tools/ens/stroke.sh` |
 | 5 | the long run: 300,000 crops of 512^3 on strips of the contest scrolls, below the reserved thirds; the mean of the last eight saves is kept | `tools/ens/contrun.sh` |
 
-The rented machine's paths stand in these scripts as they were. They document what was done; they are not a button to press.
+The rented machine's paths stand in these scripts as they were. They document what was done; they are not a button to press. Only `PX_TRIES=1` in the long runs' scripts came later, for the next ones ([unroll.md](unroll.md), "A run of many hours").
 
 ## How good it is
 
