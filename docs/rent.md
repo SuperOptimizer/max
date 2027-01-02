@@ -5,6 +5,7 @@ Machines from vast.ai, rented by hand with one shell script: curl, ssh and awk a
 | file | what it does |
 |---|---|
 | `rent.sh` | offers, renting, the list, a command on a machine, its end, giving it back; the first lines say how |
+| `check.sh`, `cardtest.cu` | is a rented machine sound? `take` runs them before it hands the machine over (two minutes) and gives a bad one back; `rent.sh check ID` at any time |
 | `names.c` | does a file tell whose it is? Nothing goes to a machine before it has passed (`mcc -std=gnu23 -O2 tools/rent/names.c -o out/names`) |
 | `sendmax.sh` | files and folders of this repo, each looked at by `names`, packed and sent |
 | `gpu.sh` | a queue for the card at home |
@@ -60,3 +61,9 @@ At the prices of that month the 5070 Ti and the 5080 did the same work for a thi
 | EPYC 7K62, others' work beside it | 46 | 68 |
 
 Run `solvebench.sh` before a machine gets its first scroll, and judge it by solves for a dollar. For cutting and laying a strip, 24 to 32 fast threads beat 96 slow ones.
+
+## The check
+
+It asks of the machine itself what the offer only promises: processors (work done by all of them against one), memory, disk (speed, and the same bytes back), the line, and all cards at once: nearly all memory written and read twice, the same sums over and over for 20 seconds, bit for bit, the speed at the end against the start, copies both ways.
+The marks are in the environment (`CORES`, `MEM_GB`, `DISK_GB`, `NET_MBS`, ...: first lines of `check.sh`); set them to what the job needs. `cardtest` is built once, on Linux: `mcc -O2 cardtest.cu $MCCDIR/cuda/lib64/libcudart.a -o cardtest`; `SPOIL=mem|sum|copy` plants a fault, to see that it is found.
+It does not find what shows only in hours, nor faults of a driver: a long run still saves often.

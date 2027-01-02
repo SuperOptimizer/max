@@ -5,10 +5,12 @@
 #   rent.sh take OFFER LABEL HOURS [IMAGE] rents it, gives it our public ssh key ($SSH_PUB), waits until it answers and sets its end: it destroys itself after HOURS
 #   rent.sh list                           what runs: id, label, state, card, $/h, ssh; last the sum an hour
 #   rent.sh ssh ID [CMD]                   a command (or what stands on standard input) on it
+#   rent.sh check ID                       is it sound? processors, memory, disk, line, and every card: its memory, its sums, its copies, its heat (check.sh, cardtest.cu). `take` does it too and gives a bad one back at once
+#                                          (it needs the built cardtest, $CARDTEST or beside this file; the marks are in the environment: see check.sh. CHECK=no: without)
 #   rent.sh end ID HOURS                   its end, counted from now
 #   rent.sh give ID                        gives it back: all on it is gone. Looks again until the list no longer shows it
-# A limit: $RENT_MAX dollars an hour for all machines together; `take` refuses what would go over it, and refuses to work without it.
-set -u; A=https://console.vast.ai/api/v0; DISK=80
+# DISK (80): GB of disk to rent. A limit: $RENT_MAX dollars an hour for all machines together; `take` refuses what would go over it, and refuses to work without it.
+set -u; A=https://console.vast.ai/api/v0; DISK=${DISK:-80}; HERE=$(cd "$(dirname "$0")" && pwd); CT=${CARDTEST:-$HERE/cardtest}
 api() { k=$(tr -d '\r\n ' < "${VAST_KEY_FILE:-$HOME/vastai}") || exit 1; m=$1 p=$2; shift 2   # (the key goes to curl over its standard input: not seen in the list of programs)
   printf 'header = "Authorization: Bearer %s"\n' "$k" | curl -s -m 60 -K - -H 'Content-Type: application/json' -X "$m" "$@" "$A/$p"; }
 # the JSON objects that stand in the answer's list, a line each with the keys wanted, in order, with tabs; what lies deeper in them is passed over. Code 1 if the answer holds no list
@@ -21,6 +23,11 @@ pick() { LC_ALL=C awk -v ks="$1" 'BEGIN { n = split(ks, k, " ") } { t = t $0 " "
 list() { api GET instances/ | pick "id label actual_status gpu_name dph_total ssh_host ssh_port"; }
 on() { i=$1; shift; a=$(list | awk -F'\t' -v i="$i" '$1 == i && $6 != "null" && $7 != "null" { print $7, "root@" $6 }'); [ -n "$a" ] || { echo "no address yet for $i" >&2; return 1; }
   ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new -p $a "$@"; }
+# 0: good; 1: something is BAD; 2: it could not be tried
+check() { [ -s "$CT" ] || { echo "no cardtest at $CT: see tools/rent/cardtest.cu" >&2; return 2; }
+  tar -C "$(dirname "$CT")" -cf - "$(basename "$CT")" -C "$HERE" check.sh | on "$1" "mkdir -p /root/rentcheck && tar -C /root/rentcheck -xf - && chmod +x /root/rentcheck/cardtest" || return 2
+  on "$1" "CARDS=${CARDS:-1} CORES=${CORES:-4} MEM_GB=${MEM_GB:-16} DISK_GB=${DISK_GB:-20} DISK_MBS=${DISK_MBS:-300} NET_MBS=${NET_MBS:-40} COPY_GBS=${COPY_GBS:-3} DROP=${DROP:-.85} SECS=${SECS:-20} sh /root/rentcheck/check.sh" | tee "${TMPDIR:-/tmp}/check.$1"
+  case $(tail -n 1 "${TMPDIR:-/tmp}/check.$1") in GOOD) return 0;; NOT*) return 1;; *) return 2;; esac; }
 num() { case $1 in ''|*[!0-9]*) echo "rent.sh: not a number: $1" >&2; exit 2;; esac; }
 case ${1:-} in
 offers) n=${3:-1}; num "$n"; num "${4:-15}"; num "${5:-80}"
@@ -48,7 +55,8 @@ nohup setsid sh /root/watch.sh > /dev/null 2>&1 &
 c=$(printf 'header = "Authorization: Bearer %s"\n' "$CONTAINER_API_KEY" | curl -s -K - -o /dev/null -w '%{http_code}' "https://console.vast.ai/api/v0/instances/$CONTAINER_ID/"); [ "$c" = 200 ] || { echo "its own key does not work ($c)"; exit 1; }
 echo "destroys itself at $(date -u -d "@$END" +%FT%RZ)"
 R
-  ;;
+  [ "${CHECK:-yes}" = no ] && exit 0; check "$i"; case $? in 0) ;; 1) echo "$i is not good: given back" >&2; sh "$0" give "$i"; exit 1;; *) echo "$i could NOT be tried: look at it before you trust it" >&2; exit 3;; esac;;
+check) num "$2"; check "$2";;
 list) l=$(list) || { echo "the list could not be read" >&2; exit 1; }; echo "$l" | awk -F'\t' '{ print; s += $5 } END { printf "%d machines, %.3f dollars an hour\n", NR, s }';;
 ssh) num "$2"; i=$2; shift 2; on "$i" "${@:-sh -s}";;
 end) num "$2"; num "$3"; on "$2" "echo $(($(date +%s) + $3 * 3600)) > /root/deadline.new && mv /root/deadline.new /root/deadline && date -u -d @\$(cat /root/deadline) +%FT%RZ";;   # (by a rename: an empty file would end it at once)
