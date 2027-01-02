@@ -1,4 +1,4 @@
-/* made by font.py from Aileron (CC0); do not edit */
+/* the letters of Aileron (CC0), each as distances to its edge, 30 pixels high; a made file: do not edit */
 #define FONT_EM 30
 #define FONT_W 512
 #define FONT_H 178

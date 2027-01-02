@@ -284,10 +284,11 @@ int main(int argc, char **argv) {
     if (bench) { double s = 0, w = now(); for (int i = 0; i < bench; i++) { cu += vpp, frame(); s += gpu_ms; } gpu_idle(); printf("bench: %d pictures, %.2f ms each on the card, %.2f ms in all\n", bench, s / bench, (now() - w) / bench * 1000); }
     frame(); int w, h; u8 *o = gpu_shot(&w, &h); png_write(shot, o, w, h); return G ? nload != 0 : 1;
   }
-  int seen = -1; double drawn = 0; bool more = false;
-  while (!quit) {
+  int seen = -1; double drawn = 0; bool more = false; const char *secs = getenv("LAYERS_SECONDS"); const double end = secs ? now() + atof(secs) : 1e300;   /* (for tests: ends by itself) */
+  while (!quit && now() < end) {
     Ev e; bool any = false; int ms = more ? 0 : P[S_BLINK] > 0 ? 100 : *note && now() - note_at < 7 ? 500 : 2000; while (plat_next(&e, ms)) { event(&e); any = true, ms = 0; }
     const int nw = news; if (!any && !more && nw == seen && P[S_BLINK] <= 0 && now() - drawn < 1.5) continue; more = nw != seen || any; seen = nw; frame(); drawn = now();
   }
+  if (secs) printf("window %d x %d, %s, %d of %d pieces, %.2f ms\n", winw, winh, G ? G->path : "nothing open", nall - nload, nall, gpu_ms), fflush(stdout);
   settings(true); gpu_idle(); _Exit(0);
 }
