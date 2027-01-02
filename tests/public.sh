@@ -6,7 +6,7 @@
 set -u -o pipefail; export LC_ALL=C; cd "$(dirname "$0")/.." || exit 2; T=$(mktemp -d) || exit 2; trap 'rm -r "$T"' EXIT
 die() { echo "public: $*: nothing was looked at to its end" >&2; exit 2; }
 L=${PUBLIC_WORDS:-$(git config max.words)}; L=${L/#\~/$HOME}; N=0; free=; W=(); X=(); F=(); : > "$T/keys"
-rule() { W+=("$1"); X+=("$2"); F+=("$3"); }   # what it is, expression, files in which it may stand
+rule() { W+=("$1"); X+=("$2"); F+=("${3:-}"); }   # what it is, expression, files in which it may stand
 if [ -z "$L" ]; then echo "public: no list of private words is named (PUBLIC_WORDS, git config max.words): that part is left out"; else [ -f "$L" ] || die "the list of private words is not at its place"
   while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}; case $l in ''|'#'*) continue;; esac
     k=${l%%$'\t'*}; r=${l#*$'\t'}; a=${r%%$'\t'*}; b=; c=; case $r in *$'\t'*) b=${r#*$'\t'}; c=${b#*$'\t'}; [ "$c" != "$b" ] || c=; b=${b%%$'\t'*};; esac; N=$((N + 1))
@@ -14,13 +14,13 @@ if [ -z "$L" ]; then echo "public: no list of private words is named (PUBLIC_WOR
       re) rule "$a" "$b" "$c";;
       free) free="$free|\\Q$a\\E";;
       key) f=${a/#\~/$HOME}; [ ! -f "$f" ] || tr -s ' \t\r\n:=' '\n' < "$f" | awk 'length >= 20' >> "$T/keys";;
-      *) [ -n "$a" ] && rule "$k" "(?i)${b:+(?<!\\Q$b\\E)}\\Q$a\\E" "tests/spot.py";;
+      *) [ -n "$a" ] && rule "$k" "(?i)${b:+(?<!\\Q$b\\E)}\\Q$a\\E";;
     esac; done < "$L"; fi
-rule "a home folder" "(?i)(?:(?<![\\w.}\$*)-])/home/|(?:(?<![\\w.}\$*)-])|\\b[a-z]:|/[a-z])[/\\\\]+Users[/\\\\]+)(?!(?:runner|runneradmin|conda|vsts|builder|user|myuser|u|root|x+$free)(?![\\w.-]))[a-z0-9][\\w.-]*" "tests/spot.py"
-rule "a mail address" "(?i)(?<![\\w.%+-])(?!git@github|[\\w.%+-]*no-?reply|[\\w.%+-]+@example\\.|[\\w.%+-]+@ssh\\d*\\.vast\\.ai$free)[a-z0-9][\\w.%+-]{0,63}@(?![a-z0-9.-]*noreply)(?:[a-z0-9-]+\\.)+(?:com|org|net|edu|gov|io|dev|me|ai|de|uk)\\b" "tests/spot.py"
+rule "a home folder" "(?i)(?:(?<![\\w.}\$*)-])/home/|(?:(?<![\\w.}\$*)-])|\\b[a-z]:|/[a-z])[/\\\\]+Users[/\\\\]+)(?!(?:runner|runneradmin|conda|vsts|builder|user|myuser|u|root|x+$free)(?![\\w.-]))[a-z0-9][\\w.-]*"
+rule "a mail address" "(?i)(?<![\\w.%+-])(?!git@github|[\\w.%+-]*no-?reply|[\\w.%+-]+@example\\.|[\\w.%+-]+@ssh\\d*\\.vast\\.ai$free)[a-z0-9][\\w.%+-]{0,63}@(?![a-z0-9.-]*noreply)(?:[a-z0-9-]+\\.)+(?:com|org|net|edu|gov|io|dev|me|ai|de|uk)\\b"
 rule "a key" "(?<![\\w+/-])(?:hf_[A-Za-z0-9]{30,}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\\w{20,}|rpa_[A-Z0-9]{30,}|sk-ant-[\\w-]{20,}|AKIA[0-9A-Z]{16})|BEGIN [A-Z ]*PRIVATE KEY-----|X-Amz-Signature=[0-9a-f]{20,}|ssh-(?:rsa|ed25519) AAAA[\\w+/]{20,}" "tests/spot.py,tools/rent/names.py,tests/public.sh"
 rule "an address" "(?<![\\d.])(?!(?:0|10|127|169\\.254|192\\.168|255|172\\.(?:1[6-9]|2\\d|3[01]))\\.)(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d{4,5}\\b|(?= -p ?\\d))|\\bssh\\d+\\.vast\\.ai\\b(?=.{0,20}\\d{5})|-p \\d{5} root@|root@(?:\\d{1,3}\\.){3}\\d{1,3}" "tests/spot.py,tests/public.sh"
-rule "it says that it is private" "(?i)(?:leaves?|stays? in|remains? in) th(?:is|e) re""po\\b" "tests/spot.py"
+rule "it says that it is private" "(?i)(?:leaves?|stays? in|remains? in) th(?:is|e) re""po\\b"
 NAMES='(^|/)(\.env|id_(rsa|ed25519)|credentials[^/]*|settings\.local\.json|\.claude)(/|$)|\.pem$|(^|/)docs/(?!(README|unroll|flat-ink|ink3d|labels|fibres|forbidden|rent)\.md$)'
 bad=0; files=0; say() { bad=$((bad + 1)); printf 'PRIVATE\t%s\t%s\t%s\n' "$1" "$2" "$3"; }
 hit() { # where what: lines "place" from standard input

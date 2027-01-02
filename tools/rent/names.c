@@ -1,4 +1,4 @@
-// names WORDS FILE..: may these files go to a rented machine? Small plain texts only (sources, scripts): what names.py looks for in packages, for the files that are sent one by one; where the two differ, this one is the stricter.
+// names WORDS FILE..: may these files go to a rented machine? Small plain texts only (sources, scripts): for the files that are sent, each by itself or by sendmax.sh.
 //   One line a file, CLEAN or REFUSED with the rule, how many places and the first one's line; the words themselves are never printed. Code 0: all clean; 1: something refused; 2: not looked at to the end (then nothing may go).
 //   WORDS (outside the repository): "kind <tab> word <tab> what may stand right before it"; "free <tab> word": allowed as a home or an address; "key <tab> ~/file": the long words of that file.
 // Refused without a look inside: archives, a zero byte or other control characters, packed text (120 letters without a break), tables (.tsv, .csv: their words may tell of a place on a papyrus), over 64 MB.
