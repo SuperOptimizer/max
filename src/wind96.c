@@ -6,7 +6,7 @@
      wind96 dry LIST OUT N [the same] [--places 1: the val places]        no net: the first N crops, their figures, and OUT/crop-K.{u8,f32,w8,ax}
      wind96 score LIST|DIR OUT --from CKPT [the same]                         the val places once: the figures, and each answer as OUT/answer-K.f32: U, then the second answer, cosines and sines
      wind96 grey SCAN                        the grey between air and papyrus, for LIST
-     wind96 grad LIST|DIR|- OUT [--from CKPT] [the same]   the loss and every parameter's gradient at the val places (DIR: on the crops dry wrote there, --valn of them; -: on made numbers), OUT/grad-K.f32 (tools/gradcmp.py: two such folders): is a faster step still the same step
+     wind96 grad LIST|DIR|- OUT [--from CKPT] [the same]   the loss and every parameter's gradient at the val places (DIR: on the crops dry wrote there, --valn of them; -: on made numbers), OUT/grad-K.f32 (tools/gradcmp.c: two such folders): is a faster step still the same step
      wind96 time --net .. --p 1024           memory and ms a step on made numbers: 12 steps (--steps N), or --reads N: that many answers with no training (tools/bench/windbench.sh: two programs or settings in turns)
      --heads SCALE,EDGE,DIR,SURE,FIBRES (0,0,0,0,0)   weights of more to learn by: the turns on cells of 32, 16 and 8 voxels (under the answer), where a wrap ends, which way is outwards, whether the answer may be trusted (also given to score: it is the last map of an answer), the fibres' layer
      --aug BEND,HOLES,GREY (0,0,0)           shares of the training crops, 0 to 1, that are bent (src/windaug.h), have pieces taken out, are sharpened or blurred, get another gamma, get noise (GREY: each of the three by itself)
