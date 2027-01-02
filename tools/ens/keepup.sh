@@ -1,6 +1,0 @@
-#!/bin/bash
-# keepup.sh: (on the rented machine) every finished label volume of the long run (its .txt is written last) becomes one tar with its sha256 in /root/spot/keep/labels, from where tools/rent/spot.py's guest sends it to the private store by signed links: no token on the machine. One at a time, and only while 45 GB of disk are free
-cd /root/lab; echo 900 > /proc/self/oom_score_adj; K=/root/sh/kept.txt; O=/root/spot/keep/labels; mkdir -p $O; touch $K
-while :; do for t in big/ens-*.txt set/ens-*.txt; do [ -s "$t" ] || continue; grep -qx "$t" $K && continue; d=${t%%/*} n=$(basename $t .txt); [ -d $d/$n.zarr ] || continue
-    [ $(df --output=avail -BG /root | tail -1 | tr -dc 0-9) -lt 45 ] && break; f=$O/$d-$n.tar
-    nice -n 15 tar cf $f.part -C $d $(cd $d; ls -d $n.zarr $n-c8.zarr $n.txt $n.tsv 2>/dev/null) && (cd $O; nice -n 15 sha256sum $f.part | sed "s| .*/| *|; s|.part$||" > $f.sha256.part) && mv $f.sha256.part $f.sha256 && mv $f.part $f && echo $t >> $K && echo "$(date -u +%H:%M:%S) $t laid out, $(($(stat -c %s $f)/1000000)) MB" >> /root/sh/log/keepup.log; break; done; for f in $O/*.tar; do [ -e "$f" ] && grep -q "sent keep/labels/$(basename $f) " /root/spot/w.log && rm "$f"; done; sleep 5; done   # (what the store has goes from the disk; the volume itself stays in /root/lab)

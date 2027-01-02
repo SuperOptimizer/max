@@ -1,6 +1,0 @@
-#!/bin/bash
-# winsize.sh NAME=NET.nwc SHEET WORD SCAN UM P:T ..: one taught sheet read with windows of P cells of 9.6 um, of which the middle T scan voxels are kept: what does the net gain from seeing more round a place? twin/NAME-pP-tT/h-SHEET.npz (ceilflat.py, EDGE=T); dgap.py sets them side by side. Reading only
-cd /root/arm; . /root/env.sh; export PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=2; n=${1%%=*} f=${1#*=} s=$2 w=$3 S=$(ls -d /root/scans/$4*.zarr) u=$5; shift 5; NET=8,48,128,256,320,320/0,1,2,2,4,3/0,0,1,1,1,0/8,384,1
-for a in "$@"; do P=${a%:*} T=${a#*:}; o=twin/$n-p$P-t$T; mkdir -p $o; awk -v k=$((192/T)) '{for(a=0;a<k;a++)for(b=0;b<k;b++)for(c=0;c<k;c++)print $1*k+a,$2*k+b,$3*k+c}' twin/$s.blocks > $o/$s.lst
-  t=$(date +%s); flock card.lock env -u NWC_ACT NWC_VRAM=14000M timeout 1500 /root/maxy/out/infer $f $S/0 $o/$(basename $S) --um $u --list $o/$s.lst --p $P --t $T --net24 $NET --out 2.4 --holes 1 --workers 6 > $o/$s.log 2>&1 < /dev/null || { echo "WINFAILED $a $(tail -n 1 $o/$s.log | cut -c1-200)"; continue; }; echo "$(date -u +%T) $a $(tail -n 1 $o/$s.log | cut -c1-120) $(($(date +%s)-t)) s with the wait"
-  EDGE=$T HIST=$o/h-$s.npz nice python3 ceilflat.py twin/$s.places /root/lab/set $o "ceil/t-$s.npz%$w" > $o/$s.txt 2>&1; done; echo WINDONE

@@ -1,5 +1,0 @@
-# add7.py SCROLL URLFOLDER [LOCALDIR]: one more dense volume at hand: address, counts and the .ok file vol7.py reads, all for feed.py and passes.py; the scan's address must stand in remote.txt already
-import sys,os,json; sys.path.insert(0,"/root/arm"); import feed
-n,U=sys.argv[1],sys.argv[2].rstrip("/"); d=sys.argv[3] if len(sys.argv)>3 else "/root/lab/dense"; R="/root/arm/p7/remote.txt"; ok=json.loads(feed.get(U+"/OK.json")[0]); z=ok["volume"]; T=open(R).read(); loc=f"{d}/{z}/0"; url=f"{U}/{z}/0"
-assert "/"+z.split("-ink3d")[0]+".zarr/" in T,"no address of the scan"; c="/root/arm/p7/counts/"+z[:-5]+".npz"; assert loc+" " not in T and not os.path.exists(c),"it is here already"
-b=feed.get(U+"/counts.npz")[0]; open(c+".t","wb").write(b); os.replace(c+".t",c); open(R,"a").write(("" if T.endswith("\n") else "\n")+loc+" "+url+"\n"); open(f"/root/lab/dense/{n}.ok","w").write(z+" "+url+"\n"); print(n,loc,"depth_in_code",ok.get("depth_in_code"),"told",ok["told_mm3"],"ink over .56",ok.get("ink_over_56_mm3"))

@@ -1,7 +1,0 @@
-#!/bin/bash
-# wall7.sh BOXES.tsv OUT NAME=NET.nwc: what a net says where there is no stroke: on the written face, on the papyrus behind it, and on the even wall the scans' masks leave at their outer edge (BOXES.tsv as for grab7.py; the first box holds ink and sets the threshold). Counts stay in OUT/h-NAME.npz, so every later net is held against those before it. Lines "WALL7 .." for the log
-B=$1 O=$2 n=${3%%=*} f=${3#*=}; cd /root/arm; . /root/env.sh; export PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=4 LOCK=/root/arm/card.lock; NET=8,48,128,256,320,320/0,1,2,2,4,3/0,0,1,1,1,0/8,384,1; mkdir -p $O
-[ -e $O/grabbed ] || { python3 grab7.py $B $O /root/maxx/out/box > $O/grab.txt 2>&1 && touch $O/grabbed || { echo "WALL7FAILED grab: $(tail -n 1 $O/grab.txt | cut -c1-200)"; exit 1; }; cat $O/grab.txt; }
-[ -s $O/h-$n.npz ] || { [ ! -s /root/arm/p7/remote.txt ] || nice python3 wallget.py $B | tail -n 1; while read -r nm z y x d ct la um; do m=$O/m/$nm; mkdir -p $O/m; flock $LOCK env -u NWC_ACT NWC_VRAM=14000M timeout 600 /root/maxy/out/infer $f $ct $m --um $um --list $O/blocks-$nm.lst --p 256 --net24 $NET --out 2.4 --holes 1 --workers 8 > $O/m.log 2>&1 < /dev/null || { echo "WALL7FAILED reading $n on $nm: $(tail -n 1 $O/m.log | cut -c1-200)"; exit 1; }; done < <(grep -v "^#" $B)
-  python3 wall7.py count $B $O $n $(dirname $B) || { echo "WALL7FAILED count $n"; exit 1; }; rm -rf $O/m; }
-python3 wall7.py show $O $n
