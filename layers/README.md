@@ -32,13 +32,15 @@ Looks into an unwrapped scroll through the layers of its CT scan, to look for in
 
 **Ink over it:** the ink pictures of the nets that read this unwrap, with opacity, colour and a window of strength. They are answers of nets, not checked ink. Small squares without colour inside strong ink are places that the nets did not read.
 
+**Bridged ground:** where the file of the surface tells its grades (a fourth channel, `grade`: 0 none, 1 bridged, 2 likely, 3 trusted), ground that was drawn across between followed places is tinted blue; a switch takes the tint away. Holes stay open.
+
 **Reserved parts** (names with RESERVED) are the top thirds that the Vesuvius Challenge holds back. They are to look at only: nothing seen there may teach a net.
 
     layers [--scroll PHerc0172 | --seg volcomp/SCROLL/segments/NAME] [--at X,Y | --sheet s020] [--zoom Z]
-           [--net NAME] [--set NAME=VALUE].. [--gpu N] [--list] [--mb MEMORY]
+           [--surface FILE.sfc] [--net NAME] [--set NAME=VALUE].. [--gpu N] [--list] [--mb MEMORY]
            [--shot FILE.png [--size WxH] [--wait SECONDS] [--bench N]]
 
-`--at` counts pixels of 18.724 um from the outer end and the upper edge, as in the ink pictures. `--help` lists the settings. What was fetched is kept in `~/Library/Caches/layers` or `%LOCALAPPDATA%\layers`, at most 24 GB and at most a tenth of the free disk; `LAYERS_CACHE` names another folder.
+`--surface` shows a surface on this disk in place of the published one of that unwrap (same rows and columns), say after a repair. `--at` counts pixels of 18.724 um from the outer end and the upper edge, as in the ink pictures. `--help` lists the settings. What was fetched is kept in `~/Library/Caches/layers` or `%LOCALAPPDATA%\layers`, at most 24 GB and at most a tenth of the free disk; `LAYERS_CACHE` names another folder.
 
 ## Inside
 

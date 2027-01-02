@@ -3,7 +3,7 @@
 #include "common.glsl"
 layout(set = 0, binding = 4) uniform sampler3D atlas; layout(set = 0, binding = 5) uniform sampler2D inks[4];
 layout(location = 0) in vec2 f; layout(location = 1) flat in int id; layout(location = 2) in vec2 uv; layout(location = 0) out vec4 o;
-Inst I; int S0;
+Inst I; int S0; float drawn = 0.;   // drawn: how far the last place asked for was bridged
 // ---- the scan: chunks of 128^3 in an atlas, found through a table that wraps round every 64 chunks; a chunk that is not there yet is read from the next coarser level ----
 uint pg(int l, ivec3 c) { uint e = page[(l << 18) | ((c.z & 63) << 12) | ((c.y & 63) << 6) | (c.x & 63)]; return (e >> 13) == uint(((c.z >> 6) & 127) << 12 | ((c.y >> 6) & 63) << 6 | ((c.x >> 6) & 63)) ? e & 8191u : 0u; }
 ivec3 corner(uint e) { int s = int(e) - 2; return ivec3(s & 7, (s >> 3) & 7, s >> 6) * 128; }
@@ -25,16 +25,16 @@ bool at(vec2 g, out vec3 P, out vec3 N, out vec3 Tu, out vec3 Tv) {
   g = clamp(g + float(M), vec2(0), vec2(E) - 1.001); ivec2 i = ivec2(g); vec2 t = g - vec2(i); int k = S0 + i.y * E + i.x; uvec4 a = node[k], b = node[k + 1], c = node[k + E], d = node[k + E + 1];
   vec3 A = uintBitsToFloat(a.xyz), B = uintBitsToFloat(b.xyz), C = uintBitsToFloat(c.xyz), D = uintBitsToFloat(d.xyz); vec4 w = vec4((1. - t.x) * (1. - t.y), t.x * (1. - t.y), (1. - t.x) * t.y, t.x * t.y);
   P = A * w.x + B * w.y + C * w.z + D * w.w; N = nrm(a.w) * w.x + nrm(b.w) * w.y + nrm(c.w) * w.z + nrm(d.w) * w.w; N /= max(length(N), 1e-6); Tu = mix(B - A, D - C, t.y) / I.a.z; Tv = mix(C - A, D - B, t.x) / I.a.z;
-  return dot(w, vec4(a.w >> 30, b.w >> 30, c.w >> 30, d.w >> 30)) > .5;
+  uvec4 s = uvec4(a.w, b.w, c.w, d.w); drawn = dot(w, vec4(s >> 31)); return dot(w, vec4((s >> 30) & 1u)) > .5;
 }
 vec3 grad(vec3 q, float h, vec3 a, vec3 b, vec3 n) { return vec3(scan(q + a * h) - scan(q - a * h), scan(q + b * h) - scan(q - b * h), scan(q + n * h) - scan(q - n * h)); }
 float lit(vec3 q, vec3 a, vec3 b, vec3 n) {   // raking light on the density at q: 1 where the surface faces the lamp
   vec3 g = -grad(q, exp2(float(U.lev.x)), a, b, n); float m = length(g); if (m < .004) return 1.; vec3 L = normalize(vec3(U.light.xy, .45)); return clamp(dot(g / m, L), 0., 1.);
 }
 // ---- the modes: 0 maximum, 1 mean, 2 minimum, 3 median, 4 alpha, 5 Beer-Lambert, 6 volumetric, 7 relief, 8 peak, 9 mid-grey; front to back ----
-float V[129];
+float V[129], here = 0.;   // here: drawn, of the place under the pixel
 float blend(vec2 g, out bool ok) {
-  vec3 P, N, Tu, Tv; ok = false; int m = U.mode.x, n = 0; vec2 sh = vec2(0); if (!at(g, P, N, Tu, Tv)) return 0.;
+  vec3 P, N, Tu, Tv; ok = false; int m = U.mode.x, n = 0; vec2 sh = vec2(0); if (!at(g, P, N, Tu, Tv)) return 0.; here = drawn;
   if (m == 6 && U.mode.z == 0) { vec3 d = U.eye.w > 0. ? vec3(I.a.xy + g * I.a.z, 0.) - U.eye.xyz : U.eye.xyz; sh = d.xy / d.z * U.ray.w / I.a.z; }
   float best = 0., acc = 0., A = 0., T = 1., sum = 0., last = -1.; bool tilt = dot(sh, sh) > 1e-9;
   for (int k = 0; k < U.mode.y; k++) {
@@ -53,10 +53,10 @@ float blend(vec2 g, out bool ok) {
   return best;
 }
 void main() {
-  I = inst[id]; S0 = int(I.a.w) * E * E; int s = U.lev.w & 255; vec2 dx = dFdx(f) / float(s), dy = dFdy(f) / float(s); float v = 0., w = 0.;
-  for (int j = 0; j < s; j++) for (int i = 0; i < s; i++) { bool ok; float x = blend(f + dx * (float(i) - .5 * float(s - 1)) + dy * (float(j) - .5 * float(s - 1)), ok); if (ok) v += x, w++; }
+  I = inst[id]; S0 = int(I.a.w) * E * E; int s = U.lev.w & 255; vec2 dx = dFdx(f) / float(s), dy = dFdy(f) / float(s); float v = 0., w = 0., br = 0.;
+  for (int j = 0; j < s; j++) for (int i = 0; i < s; i++) { bool ok; float x = blend(f + dx * (float(i) - .5 * float(s - 1)) + dy * (float(j) - .5 * float(s - 1)), ok); if (ok) v += x, w++, br += here; }
   if (w == 0.) discard;
   float ink = 0.;
   for (int k = 0; k < U.mode.w; k++) { vec2 t = uv * U.ink[k].xy + U.ink[k].zw; if (any(lessThan(t, vec2(0))) || any(greaterThan(t, vec2(1)))) continue; float x = k == 0 ? textureLod(inks[0], t, 0.).r : k == 1 ? textureLod(inks[1], t, 0.).r : k == 2 ? textureLod(inks[2], t, 0.).r : textureLod(inks[3], t, 0.).r; ink = max(ink, x); }
-  o = vec4(v / w, ink, 1, 1);
+  o = vec4(v / w, ink, 1, br / w);
 }

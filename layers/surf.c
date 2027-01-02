@@ -21,12 +21,13 @@ static Pg *piece(Surf *s, i64 k) {   /* comes back with its count raised (state 
   }
   p->seen = ++tick; p->state++; UNLOCK(pm); return p;
 }
+const char *surf_file; static pthread_mutex_t fm = PTHREAD_MUTEX_INITIALIZER;
 static int read_at(void *u, uint64_t off, void *d, size_t n) {
-  Surf *s = u; u8 *o = d; while (n) { const i64 k = (i64)(off / PG); const size_t a = (size_t)(off % PG); Pg *p = piece(s, k); if (!p) return 1; const size_t m = a < p->n ? MIN(n, p->n - a) : 0; if (m) memcpy(o, p->b + a, m); LOCK(pm); p->state--; UNLOCK(pm); if (!m) return 1; o += m, off += m, n -= m; } return 0;
+  Surf *s = u; u8 *o = d; if (s->own) { LOCK(fm); const bool bad = fseeko(s->own, (off_t)off, SEEK_SET) || fread(d, 1, n, s->own) != n; UNLOCK(fm); return bad; } while (n) { const i64 k = (i64)(off / PG); const size_t a = (size_t)(off % PG); Pg *p = piece(s, k); if (!p) return 1; const size_t m = a < p->n ? MIN(n, p->n - a) : 0; if (m) memcpy(o, p->b + a, m); LOCK(pm); p->state--; UNLOCK(pm); if (!m) return 1; o += m, off += m, n -= m; } return 0;
 }
 
 /* ---- blocks of 64 x 64 nodes ---- */
-typedef struct Bl { u64 key; struct Bl *next; int state, use; u32 seen; float (*p)[3]; u8 *ok; } Bl;
+typedef struct Bl { u64 key; struct Bl *next; int state, use; u32 seen; float (*p)[3]; u8 *ok; } Bl;   /* ok: 1 a place, 3 a place that was bridged, not followed (the channel "grade", where the file has one) */
 static Bl *bls[2048]; static int nbl; static pthread_mutex_t bm = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t bc = PTHREAD_COND_INITIALIZER;
 static Bl *block(Surf *s, int bx, int by) {
   const u64 key = (u64)s->id << 48 | (u64)by << 24 | (u64)bx; const unsigned h = (unsigned)(key * 0x9e3779b97f4a7c15u >> 53); LOCK(bm); Bl *p;
@@ -34,14 +35,16 @@ static Bl *block(Surf *s, int bx, int by) {
   if (!p) { p = calloc(1, sizeof *p); p->key = key, p->next = bls[h], bls[h] = p, nbl++; }
   if (p->state == 0) {
     p->state = 1; if (nbl > 4000) for (int i = 0; i < 2048 && nbl > 3000; i++) for (Bl **q = &bls[i]; *q;) { Bl *o = *q; if (o->state == 2 && !o->use && tick - o->seen > 2000) { *q = o->next; free(o->p), free(o->ok), free(o), nbl--; } else q = &o->next; }
-    UNLOCK(bm); float (*x)[3] = malloc(4096 * sizeof *x); u8 *ok = malloc(4096); const bool good = sfc_read_xyz(s->rd, 0, (u64)bx, (u64)by, x, 12, 768, ok) == SFC_OK; LOCK(bm); if (good) p->p = x, p->ok = ok, p->state = 2; else free(x), free(ok), p->state = 0; pthread_cond_broadcast(&bc); if (!good) { UNLOCK(bm); return 0; }
+    UNLOCK(bm); float (*x)[3] = malloc(4096 * sizeof *x); u8 *ok = malloc(4096); bool good = sfc_read_xyz(s->rd, 0, (u64)bx, (u64)by, x, 12, 768, ok) == SFC_OK;
+    if (good && s->grade > 0) { u8 g[4096], on[4096]; good = sfc_read_block(s->rd, (u32)s->grade, (u64)bx, (u64)by, g, 1, 64, on) == SFC_OK; if (good) for (int i = 0; i < 4096; i++) if (ok[i] && on[i] && g[i] == 1) ok[i] = 3; }
+    LOCK(bm); if (good) p->p = x, p->ok = ok, p->state = 2; else free(x), free(ok), p->state = 0; pthread_cond_broadcast(&bc); if (!good) { UNLOCK(bm); return 0; }
   }
   p->seen = ++tick; p->use++; UNLOCK(bm); return p;
 }
 Surf *surf_open(const char *path, int sign) {   /* path " " size */
-  static int ids; Surf *s = calloc(1, sizeof *s); const char *q = strrchr(path, ' '); snprintf(s->path, sizeof s->path, "%.*s", (int)(q - path), path); s->size = atoll(q + 1), s->id = (++ids << 1 | (sign < 0)) & 0xffff; sfc_reader *r = 0;
-  if (sfc_open(read_at, s, (u64)s->size, &r) != SFC_OK) { free(s); return 0; }
-  const sfc_channel *c = sfc_channel_info(r, 0); s->rd = r, s->cols = (int)c->width, s->rows = (int)c->height, s->every = 8; const size_t n = (size_t)sfc_metadata_size(r); char *m = calloc(n + 1, 1); double k; if (n && sfc_read_metadata(r, m, n) == SFC_OK) { const char *a = json_at(m, "scale"); if (a && (k = strtod(a + 1, 0)) > 0) s->every = 1 / k; json_str(m, "volume", s->volume, sizeof s->volume); if (json_num(m, "level", &k)) s->level = (int)k; json_num(m, "voxel_um", &s->um); } free(m); return s;
+  static int ids; Surf *s = calloc(1, sizeof *s); const char *q = strrchr(path, ' '); snprintf(s->path, sizeof s->path, "%.*s", (int)(q - path), path); s->size = atoll(q + 1), s->id = (++ids << 1 | (sign < 0)) & 0xffff; sfc_reader *r = 0; if (surf_file) { if (!(s->own = fopen(surf_file, "rb"))) { free(s); return 0; } fseeko(s->own, 0, SEEK_END); s->size = ftello(s->own); }
+  if (sfc_open(read_at, s, (u64)s->size, &r) != SFC_OK) { if (s->own) fclose(s->own); free(s); return 0; }
+  const sfc_channel *c = sfc_channel_info(r, 0); s->rd = r, s->cols = (int)c->width, s->rows = (int)c->height, s->every = 8; { const int g = sfc_find_channel(r, "grade"); const sfc_channel *d = g > 0 ? sfc_channel_info(r, (u32)g) : 0; if (d && d->dtype == SFC_U8 && d->width == c->width && d->height == c->height) s->grade = g; } const size_t n = (size_t)sfc_metadata_size(r); char *m = calloc(n + 1, 1); double k; if (n && sfc_read_metadata(r, m, n) == SFC_OK) { const char *a = json_at(m, "scale"); if (a && (k = strtod(a + 1, 0)) > 0) s->every = 1 / k; json_str(m, "volume", s->volume, sizeof s->volume); if (json_num(m, "level", &k)) s->level = (int)k; json_num(m, "voxel_um", &s->um); } free(m); return s;
 }
 
 /* ---- patches ---- */
@@ -56,7 +59,7 @@ static int build(u64 key, Patch *o) {   /* fills base, node and good of o */
   float (*P)[3] = calloc(nn, sizeof *P), (*S)[4] = calloc(nn, sizeof *S), (*T)[4] = malloc(nn * sizeof *T); u8 *ok = calloc(nn, 1); int good = 0, res = C_READY; double m[3] = {0};
   for (int by = MAX(0, r0) >> 6; by <= MIN(s->rows - 1, r0 + n - 1) >> 6; by++) for (int bx = MAX(0, c0) >> 6; bx <= MIN(s->cols - 1, c0 + n - 1) >> 6; bx++) {
     Bl *b = block(s, bx, by); if (!b) { res = C_FAILED; goto out; }
-    for (int j = MAX(by * 64, r0); j < MIN(MIN(by * 64 + 64, s->rows), r0 + n); j++) for (int i = MAX(bx * 64, c0); i < MIN(MIN(bx * 64 + 64, s->cols), c0 + n); i++) { const int k = (j & 63) * 64 + (i & 63); const size_t q = (size_t)(j - r0) * (size_t)n + (size_t)(i - c0); if (b->ok[k] && b->p[k][2] > 0) { ok[q] = 1, good++; for (int a = 0; a < 3; a++) P[q][a] = b->p[k][a], m[a] += b->p[k][a]; } }
+    for (int j = MAX(by * 64, r0); j < MIN(MIN(by * 64 + 64, s->rows), r0 + n); j++) for (int i = MAX(bx * 64, c0); i < MIN(MIN(bx * 64 + 64, s->cols), c0 + n); i++) { const int k = (j & 63) * 64 + (i & 63); const size_t q = (size_t)(j - r0) * (size_t)n + (size_t)(i - c0); if (b->ok[k] && b->p[k][2] > 0) { ok[q] = b->ok[k], good++; for (int a = 0; a < 3; a++) P[q][a] = b->p[k][a], m[a] += b->p[k][a]; } }
     LOCK(bm); b->use--; UNLOCK(bm);
   }
   if (good < 8) { res = C_EMPTY; goto out; }
@@ -70,7 +73,7 @@ static int build(u64 key, Patch *o) {   /* fills base, node and good of o */
     const size_t q = (size_t)(j * st + e) * (size_t)n + (size_t)(i * st + e); const int k = j * PE + i; u32 w = 0;
     if (ok[q]) memcpy(Q[k], P[q], 12), has[k] = 1; else if (S[q][3] > 0) memcpy(Q[k], S[q], 12), has[k] = 1; else left++;
     float d[2][3]; bool fine = true; for (int a = 0; a < 2; a++) { const size_t h = a ? 1 : (size_t)n; const int u = S[q + h][3] > 0, v = S[q - h][3] > 0; if (!u && !v) { fine = false; break; } const float *A = u ? S[q + h] : S[q], *B = v ? S[q - h] : S[q]; for (int b = 0; b < 3; b++) d[a][b] = A[b] - B[b]; }
-    if (fine && ok[q]) { const float sg = s->id & 1 ? -1.f : 1.f; float v[3] = {sg * (d[0][1] * d[1][2] - d[0][2] * d[1][1]), sg * (d[0][2] * d[1][0] - d[0][0] * d[1][2]), sg * (d[0][0] * d[1][1] - d[0][1] * d[1][0])}; const float len = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); if (len > 1e-6f) { for (int b = 0; b < 3; b++) w |= (u32)(511.5f + 511 * v[b] / len) << 10 * b; w |= 1u << 30; if (j >= PM && j < PE - PM && i >= PM && i < PE - PM) o->good++; } }
+    if (fine && ok[q]) { const float sg = s->id & 1 ? -1.f : 1.f; float v[3] = {sg * (d[0][1] * d[1][2] - d[0][2] * d[1][1]), sg * (d[0][2] * d[1][0] - d[0][0] * d[1][2]), sg * (d[0][0] * d[1][1] - d[0][1] * d[1][0])}; const float len = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); if (len > 1e-6f) { for (int b = 0; b < 3; b++) w |= (u32)(511.5f + 511 * v[b] / len) << 10 * b; w |= ok[q] == 3 ? 3u << 30 : 1u << 30; if (j >= PM && j < PE - PM && i >= PM && i < PE - PM) o->good++; } }
     o->node[k][3] = w;
   }
   while (left) {   /* the holes are filled from their edges, so that the net of triangles stays whole */

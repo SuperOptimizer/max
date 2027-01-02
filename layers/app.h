@@ -66,8 +66,9 @@ typedef struct Patch {
   int base[3]; u32 (*node)[4]; int good;                                   /* base: the chunk its places count from, x y z; good: nodes with surface */
   u64 *need; int nneed, needl; float needa, needb;                         /* chunks it touches at level needl for layers needa .. needb */
 } Patch;
-typedef struct { char path[500]; void *rd; i64 size; int cols, rows, id, level; double every, um; char volume[200]; } Surf;   /* every: voxels of the finest level to a node; um: their size */
+typedef struct { char path[500]; void *rd; i64 size; int cols, rows, id, level, grade; FILE *own; double every, um; char volume[200]; } Surf;   /* every: voxels of the finest level to a node; um: their size; grade: its channel of grades, 0: none */
 Surf *surf_open(const char *path, int sign);   /* sign: 1, or -1 to look from the other side */
+extern const char *surf_file; /* a surface on this disk to look at in place of the published one */
 void surf_start(void);
 Patch *patch(Surf *s, int l, int r, int c, bool make);   /* patch r, c of 64 << l nodes; under surf_lock */
 void surf_lock(void); void surf_unlock(void); void surf_want(Patch **q, int n); void patch_drop(Patch *);
