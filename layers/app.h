@@ -97,11 +97,11 @@ u8 *gpu_shot(int *w, int *h);           /* the window as it was drawn last, r g 
 void gpu_idle(void); extern char gpu_name[256]; extern double gpu_ms;
 
 /* ---- ui.c ---- */
-typedef struct { float x, y, w, h; } Rect;
+typedef struct { float x, y, w, h; } Box;
 extern const Vtx *ui_vtx; extern int ui_nvtx;
 void ui_begin(float scale, float mx, float my, bool down, bool pressed, float wheel, int key);
 bool ui_end(void);                      /* true: to be drawn again at once */
-void ui_panel(Rect r); void ui_panel_end(void);
+void ui_panel(Box r); void ui_panel_end(void);
 void ui_head(const char *s); void ui_text(const char *s); void ui_gap(float h); void ui_line(void);
 bool ui_slider(const char *id, const char *name, float *v, float lo, float hi, float def, float step, const char *fmt);
 bool ui_check(const char *name, float *v);
@@ -110,7 +110,7 @@ bool ui_button(const char *name, bool on);
 bool ui_two(const char *a, const char *b, int *which);
 bool ui_combo(const char *id, const char *name, const char *const *items, int n, int *v);
 void ui_curve(const float *y, int n, float a, float b);
-void ui_rect(Rect r, u32 rgba); float ui_str(float x, float y, float px, u32 rgba, const char *s); float ui_width(float px, const char *s);
+void ui_rect(Box r, u32 rgba); float ui_str(float x, float y, float px, u32 rgba, const char *s); float ui_width(float px, const char *s);
 extern bool ui_hot;                     /* the pointer belongs to the controls */
 void png_write(const char *path, const u8 *rgba, int w, int h);
 #endif

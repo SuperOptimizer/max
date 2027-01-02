@@ -95,7 +95,7 @@ void stream_lock(void) { pthread_mutex_lock(&mu); } void stream_unlock(void) { p
 static unsigned ckh(u64 k) { return (unsigned)(k * 0x9e3779b97f4a7c15u >> 51); }
 Ck *chunk(u64 key, bool make) { Ck *p = tab[ckh(key)]; while (p && p->key != key) p = p->next; if (!p && make) { p = calloc(1, sizeof *p); p->key = key, p->slot = -1, p->next = tab[ckh(key)], tab[ckh(key)] = p; } return p; }
 void chunk_drop(Ck *c) { Ck **p = &tab[ckh(c->key)]; while (*p != c) p = &(*p)->next; *p = c->next; free(c->data); free(c); }
-void stream_want(Ck **q, int n) { static int cap; if (n > cap) want = realloc(want, (size_t)(cap = n + 1024) * sizeof *want); memcpy(want, q, (size_t)n * sizeof *q); nwant = n, atw = 0; if (n) pthread_cond_broadcast(&cv); }
+void stream_want(Ck **q, int n) { static int cap; if (n > cap) want = realloc(want, (size_t)(cap = n + 1024) * sizeof *want); if (n) memcpy(want, q, (size_t)n * sizeof *q); nwant = n, atw = 0; if (n) pthread_cond_broadcast(&cv); }
 static int fetch(u64 key, u8 **out, u16 *hist) {
   const int vid = (int)(key >> 48), l = (int)(key >> 42 & 63), k[3] = {(int)(key >> 28 & 16383), (int)(key >> 14 & 16383), (int)(key & 16383)}; const Vol *v = vol_of(vid); if (!v) return C_FAILED;
   const int N = v->l[l].N; char f[500], name[600]; snprintf(f, sizeof f, "%s/%d/c/%d/%d/%d", v->path, l, k[0] / N, k[1] / N, k[2] / N); snprintf(name, sizeof name, "ck %s/%d/%d.%d.%d", v->path, l, k[0], k[1], k[2]); u8 *b = 0; size_t n = 0;

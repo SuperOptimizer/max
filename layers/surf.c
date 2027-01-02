@@ -50,7 +50,7 @@ void surf_lock(void) { LOCK(mu); } void surf_unlock(void) { UNLOCK(mu); }
 static unsigned ph(u64 k) { return (unsigned)(k * 0x9e3779b97f4a7c15u >> 53); }
 Patch *patch(Surf *s, int l, int r, int c, bool make) { const u64 key = (u64)s->id << 48 | (u64)l << 44 | (u64)r << 22 | (u64)c; Patch *p = tab[ph(key)]; while (p && p->key != key) p = p->next; if (!p && make) { own[s->id] = s; p = calloc(1, sizeof *p); p->key = key, p->slot = -1, p->next = tab[ph(key)], tab[ph(key)] = p; } return p; }
 void patch_drop(Patch *c) { Patch **p = &tab[ph(c->key)]; while (*p != c) p = &(*p)->next; *p = c->next; free(c->node), free(c->need), free(c); }
-void surf_want(Patch **q, int n) { static int cap; if (n > cap) want = realloc(want, (size_t)(cap = n + 256) * sizeof *want); memcpy(want, q, (size_t)n * sizeof *q); nwant = n, atw = 0; if (n) pthread_cond_broadcast(&cv); }
+void surf_want(Patch **q, int n) { static int cap; if (n > cap) want = realloc(want, (size_t)(cap = n + 256) * sizeof *want); if (n) memcpy(want, q, (size_t)n * sizeof *q); nwant = n, atw = 0; if (n) pthread_cond_broadcast(&cv); }
 static int build(u64 key, Patch *o) {   /* fills base, node and good of o */
   Surf *s = own[key >> 48]; const int l = (int)(key >> 44 & 15), st = 1 << l, e = 6, r0 = (int)(key >> 22 & 0x3fffff) * 64 * st - PM * st - e, c0 = (int)(key & 0x3fffff) * 64 * st - PM * st - e, n = (PE - 1) * st + 2 * e + 1; const size_t nn = (size_t)n * (size_t)n;
   float (*P)[3] = calloc(nn, sizeof *P), (*S)[4] = calloc(nn, sizeof *S), (*T)[4] = malloc(nn * sizeof *T); u8 *ok = calloc(nn, 1); int good = 0, res = C_READY; double m[3] = {0};
@@ -64,7 +64,7 @@ static int build(u64 key, Patch *o) {   /* fills base, node and good of o */
   const float org[3] = {(float)o->base[0] * 128, (float)o->base[1] * 128, (float)o->base[2] * 128}; float G[13]; for (int i = 0; i < 13; i++) G[i] = expf(-(float)((i - 6) * (i - 6)) / 4.5f);
   for (size_t q = 0; q < nn; q++) if (ok[q]) { for (int a = 0; a < 3; a++) P[q][a] -= org[a], S[q][a] = P[q][a]; S[q][3] = 1; }
   for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { float v[4] = {0}; for (int k = MAX(0, i - 6); k <= MIN(n - 1, i + 6); k++) for (int a = 0; a < 4; a++) v[a] += G[k - i + 6] * S[j * n + k][a]; memcpy(T[j * n + i], v, sizeof v); }
-  for (int j = 0; j < n; j++) { float *v = calloc((size_t)n * 4, sizeof *v); for (int k = MAX(0, j - 6); k <= MIN(n - 1, j + 6); k++) for (int i = 0; i < 4 * n; i++) v[i] += G[k - j + 6] * T[k * n][i]; for (int i = 0; i < n; i++) { const float w = v[4 * i + 3]; for (int a = 0; a < 3; a++) S[j * n + i][a] = w > 1e-3f ? v[4 * i + a] / w : 0; S[j * n + i][3] = w > 1e-3f ? 1 : 0; } free(v); }
+  for (int j = 0; j < n; j++) { float *v = calloc((size_t)n * 4, sizeof *v); for (int k = MAX(0, j - 6); k <= MIN(n - 1, j + 6); k++) { const float *t = (const float *)(T + k * n); for (int i = 0; i < 4 * n; i++) v[i] += G[k - j + 6] * t[i]; } for (int i = 0; i < n; i++) { const float w = v[4 * i + 3]; for (int a = 0; a < 3; a++) S[j * n + i][a] = w > 1e-3f ? v[4 * i + a] / w : 0; S[j * n + i][3] = w > 1e-3f ? 1 : 0; } free(v); }
   o->node = malloc(PE * PE * sizeof *o->node); o->good = 0; static const int dj[8] = {-1, -1, -1, 0, 0, 1, 1, 1}, di[8] = {-1, 0, 1, -1, 1, -1, 0, 1}; float (*Q)[3] = malloc(PE * PE * sizeof *Q); u8 *has = calloc(PE * PE, 1); int left = 0;
   for (int j = 0; j < PE; j++) for (int i = 0; i < PE; i++) {
     const size_t q = (size_t)(j * st + e) * (size_t)n + (size_t)(i * st + e); const int k = j * PE + i; u32 w = 0;

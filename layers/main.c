@@ -79,7 +79,7 @@ static void *library(void *u) {
 static void ask(const char *sc, const char *sg) { pthread_mutex_lock(&lm); snprintf(ask_scroll, sizeof ask_scroll, "%s", sc ? sc : ""); snprintf(ask_seg, sizeof ask_seg, "%s", sg ? sg : ""); pthread_cond_signal(&lc); pthread_mutex_unlock(&lm); }
 
 /* ---- the view ---- */
-static Seg *G; static double cu, cv, vpp = 4; static float yaw, pitch; static int winw, winh, netk, want_net = -1; static float ui = 1, mx, my; static u32 frameno; static int viewx, viewy, vieww, viewh; static bool quit, headless; static u32 gen; static int nload, nall, nlay, L0; static double want_at[3]; static bool has_at;
+static Seg *G; static double cu, cv, vpp = 4; static float yaw, pitch; static int winw, winh, netk; static float ui = 1, mx, my; static u32 frameno; static int viewx, viewy, vieww, viewh; static bool quit, headless; static u32 gen; static int nload, nall, nlay, L0; static double want_at[3]; static bool has_at;
 static char want_netname[80], want_sheet[24];
 static double lunit(void) { return G ? (double)(1 << G->lv) : 1; }
 static void limit(void) { if (!G) return; const double u = lunit(), e = G->s->every; vpp = MIN(MAX(vpp, u / 16), u * 24); cu = MIN(MAX(cu, 0), G->s->cols * e); cv = MIN(MAX(cv, 0), G->s->rows * e); }
@@ -174,7 +174,6 @@ static void sweep(void) {   /* what was asked for and is no longer in view; now 
 static float volq(double q) { double s = 0; for (int k = 0; k < 64; k++) { if (s + volhist[k] >= q && volhist[k] > 0) return (float)(4 * (k + (q - s) / volhist[k])); s += volhist[k]; } return 255; }
 
 /* ---- a picture ---- */
-static void mul(float *o, const float *a, const float *b) { float r[16]; for (int c = 0; c < 4; c++) for (int i = 0; i < 4; i++) { r[c * 4 + i] = 0; for (int k = 0; k < 4; k++) r[c * 4 + i] += a[k * 4 + i] * b[c * 4 + k]; } memcpy(o, r, sizeof r); }
 static float hist[128], histmax; static bool pressed, mdown; static float wheel; static int key_; static bool drag; static int dragb; static char note[300]; static double note_at, blink_at; static bool still, savenow; static const char *shot;
 static u32 sumof(const void *p, size_t n, u32 h) { const u8 *b = p; for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u; return h; }
 static void tell(const char *s) { snprintf(note, sizeof note, "%s", s); note_at = now(); }
@@ -216,16 +215,16 @@ static void frame(void) {
 }
 static void zoom_at(double k, float x, float y) { const double ax = (x - (float)viewx - .5 * vieww) * vpp, ay = (y - (float)viewy - .5 * viewh) * vpp, o = vpp; vpp /= k; limit(); if (P[S_ROLL] <= 0) cu += ax * (1 - vpp / o), cv += ay * (1 - vpp / o); limit(); }
 static void panel(void) {
-  char t[300]; ui_begin(ui, mx, my, mdown, pressed, wheel, key_); const float s = ui, W = (float)winw, pw = W - (float)vieww; ui_rect((Rect){0, 0, W, 42 * s}, 0x0b132bffu);
+  char t[300]; ui_begin(ui, mx, my, mdown, pressed, wheel, key_); const float s = ui, W = (float)winw, pw = W - (float)vieww; ui_rect((Box){0, 0, W, 42 * s}, 0x0b132bffu);
   if (G) snprintf(t, sizeof t, "%s: layers", G->scroll); else snprintf(t, sizeof t, "Layers"); ui_str(16 * s, 11 * s, 16 * s, 0xffffffffu, t);
   static double lt, lb, rate; const double n = now(), b = (double)net_bytes; if (n - lt > .5) rate = (b - lb) / (n - lt), lt = n, lb = b; pthread_mutex_lock(&lm); char ls[200]; snprintf(ls, sizeof ls, "%s", libsay); pthread_mutex_unlock(&lm);
   if (*ls) snprintf(t, sizeof t, "%s", ls); else if (nlay || nload) snprintf(t, sizeof t, "Loading: %d of %d pieces of the scan here%s, %.0f MB/s", nall - nload, nall, nlay ? ", surface" : "", rate * 1e-6); else snprintf(t, sizeof t, "%s, %.1f ms", gpu_name, gpu_ms); ui_str(W - 16 * s - ui_width(12.5f * s, t), 13 * s, 12.5f * s, 0xd8def0ffu, t);
-  if (G) { double mm = .1; const double px = 1000 / (G->um / lunit()) / vpp; while (mm * px < 70 * s) { mm *= 2; if (mm * px >= 70 * s) break; mm *= 2.5; if (mm * px >= 70 * s) break; mm *= 2; } const float w = (float)(mm * px), x = (float)vieww - 16 * s - w, y = (float)winh - 16 * s; ui_rect((Rect){x - 8 * s, y - 24 * s, w + 16 * s, 32 * s}, 0x00000090u); ui_rect((Rect){x, y, w, 3 * s}, 0xffffffffu); snprintf(t, sizeof t, "%g mm", mm); ui_str(x + (w - ui_width(13 * s, t)) / 2, y - 20 * s, 13 * s, 0xffffffffu, t); }
-  if (G && G->reserved) { const char *r = "Reserved part: to look at only. Nothing seen here may teach a net."; ui_rect((Rect){12 * s, 52 * s, ui_width(13 * s, r) + 20 * s, 28 * s}, 0x7a1414f0u); ui_str(22 * s, 58 * s, 13 * s, 0xffffffffu, r); }
-  if (*note && now() - note_at < 6) { ui_rect((Rect){12 * s, (float)winh - 44 * s, ui_width(13 * s, note) + 20 * s, 30 * s}, 0x0b132bf0u); ui_str(22 * s, (float)winh - 38 * s, 13 * s, 0xffffffffu, note); }
+  if (G) { double mm = .1; const double px = 1000 / (G->um / lunit()) / vpp; while (mm * px < 70 * s) { mm *= 2; if (mm * px >= 70 * s) break; mm *= 2.5; if (mm * px >= 70 * s) break; mm *= 2; } const float w = (float)(mm * px), x = (float)vieww - 16 * s - w, y = (float)winh - 16 * s; ui_rect((Box){x - 8 * s, y - 24 * s, w + 16 * s, 32 * s}, 0x00000090u); ui_rect((Box){x, y, w, 3 * s}, 0xffffffffu); snprintf(t, sizeof t, "%g mm", mm); ui_str(x + (w - ui_width(13 * s, t)) / 2, y - 20 * s, 13 * s, 0xffffffffu, t); }
+  if (G && G->reserved) { const char *r = "Reserved part: to look at only. Nothing seen here may teach a net."; ui_rect((Box){12 * s, 52 * s, ui_width(13 * s, r) + 20 * s, 28 * s}, 0x7a1414f0u); ui_str(22 * s, 58 * s, 13 * s, 0xffffffffu, r); }
+  if (*note && now() - note_at < 6) { ui_rect((Box){12 * s, (float)winh - 44 * s, ui_width(13 * s, note) + 20 * s, 30 * s}, 0x0b132bf0u); ui_str(22 * s, (float)winh - 38 * s, 13 * s, 0xffffffffu, note); }
 #define SL(k) ui_slider(set[k].id, set[k].name, &P[k], set[k].lo, set[k].hi, set[k].def, set[k].step, set[k].fmt)
 #define CH(k) ui_check(set[k].name, &P[k])
-  ui_panel((Rect){(float)vieww, 42 * s, pw, (float)winh - 42 * s}); pthread_mutex_lock(&lm); int a = -1, c = -1; for (int i = 0; i < scrolls.n; i++) if (G && !strcmp(scrolls.s[i], G->scroll)) a = i; for (int i = 0; i < segs.n; i++) if (G && !strcmp(segs.s[i], G->name)) c = i; const List S = scrolls, Q = segs; pthread_mutex_unlock(&lm);
+  ui_panel((Box){(float)vieww, 42 * s, pw, (float)winh - 42 * s}); pthread_mutex_lock(&lm); int a = -1, c = -1; for (int i = 0; i < scrolls.n; i++) if (G && !strcmp(scrolls.s[i], G->scroll)) a = i; for (int i = 0; i < segs.n; i++) if (G && !strcmp(segs.s[i], G->name)) c = i; const List S = scrolls, Q = segs; pthread_mutex_unlock(&lm);
   if (ui_combo("scroll", "Scroll", (const char *const *)S.s, S.n, &a)) ask(S.s[a], 0);
   if (ui_combo("seg", "Unwrap", (const char *const *)Q.s, Q.n, &c)) { char p[400]; snprintf(p, sizeof p, "volcomp/%s/segments/%s", got_scroll, Q.s[c]); ask(0, p); }
   if (G) { const double e = G->s->every; if (G->flat) { int k = -1; for (int i = 0; i < G->nsh; i++) { const Sheet *q = G->sh + i; if (cu / e >= q->c && cu / e < q->c + q->w && cv / e >= q->r && cv / e < q->r + q->h) k = i; } if (ui_combo("sheet", "Sheet", G->shp, G->nsh, &k)) sheet_go(k); } else { const float len = (float)(G->end * INKUM * 1e-4); float x = len - (float)((cu / e * G->f) * INKUM * 1e-4), o = x; if (ui_slider("place", "Place, cm from the core", &x, 0, len, len / 2, .1f, "%.1f") && x != o) cu = (len - x) / (INKUM * 1e-4) / G->f * e; } int w = P[S_ROLL] > 0 ? 2 : 1; if (ui_two("Flat", "As in the scroll (R)", &w)) P[S_ROLL] = w == 2, yaw = pitch = 0; }
