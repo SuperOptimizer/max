@@ -3,7 +3,7 @@ import json, os, re, subprocess, sys, tempfile
 H = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."); sys.path.insert(0, H + "/tools")
 from reserved import check, reach, table
 T = table(H + "/data/reserved.tsv"); assert T["20250821151737"][1] == 9829 and T["20250821151531"][1] is None
-g = re.findall(r'"(PHerc\w+)": \("(\d+)", (\d+)\)', open(H + "/tools/vcbox.py").read()); assert len(g) == 13 and all(T[v][:2] == (s, int(z)) for s, v, z in g)   # the other place that knows them
+g = [l for l in open(H + "/data/reserved.tsv", encoding="utf8") if "\tP, N " in l]; assert len(g) == 13   # the prize page's thirteen
 with tempfile.TemporaryDirectory() as d:
     d = d.replace("\\", "/"); ct = d + "/20250821151737-9.362um.zarr/0"; os.makedirs(ct); N = [14744, 200, 200]; json.dump({"shape": N}, open(ct + "/zarr.json", "w"))
     def vol(name, zs, f=1, n=None):

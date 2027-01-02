@@ -3,7 +3,7 @@ A dense winding volume (a winding for every place of a scroll) from what lies on
   fetch   the strip's map and lists, the votes (dphi, pap); every hash checked        mask    where the scroll is, from the votes (votemask.py)
   slide   does the ink agree with the count of turns? (--slide: the folder with slide.py; without it: not tried). A slip in every ink map there is: it ends here, code 3; --anyway goes on and the README says so
   numbers uw line, strip, pair, quick, loop: one number for every node of the strip    dense   uw dense --along 1: the cells, slab by slab, begun again where it stood if it hangs
-  walk    uw walk: how well do numbers hold along the sheets?      film    uw beyond with the scan at the cells' size: film round the scroll is no papyrus (not where vcbox.py refuses the scan)
+  walk    uw walk: how well do numbers hold along the sheets?      film    uw beyond with the scan at the cells' size: film round the scroll is no papyrus (not where vcget refuses the scan)
   cut     with --given, or --cut: the volume's surfaces, a tifxyz a turn (ROOT/SCROLL-PART/turns; not packed), and the report on the patches, turns/given.tsv
   pics    three planes coloured by wrap                             pack    ROOT/out/SCROLL/representations/predictions/windings/dense-9.6um-DAY[-RESERVED][-NOT-FOR-TRAINING]: layers, centre line, README, readwind.py, files.tsv
 What each scroll needs stands in windvol.tsv beside this file. PART: whole, lower or reserved, if a scroll has two. ROOT/SCROLL-PART is the work folder; a step that has ended is not done again (ROOT/SCROLL-PART/times.tsv).
@@ -111,8 +111,8 @@ def dense():
 def walk(): run("walk", U, "walk", W + "/whole/w", W + "/whole/line.txt", W + "/votes", "--sense", T["sense"], "--every", 8, log=W + "/whole/walk.txt")
 def film():
     r = W + "/whole/rim.txt"; run("list", U, "beyond", W + "/whole/w", "-", "-", "--list", r); L = sorted(set(open(r).read().split("\n")) - {""}); open(r, "w", newline="\n").write("\n".join(L) + "\n")
-    p = subprocess.run([sys.executable, os.path.join(HERE, "..", "vcbox.py"), f"{SC}/volumes/{T['scan']}", str(int(T["level"]) + 1), "--list", r, W + "/whole/rim.zarr", "--threads", "48"], capture_output=True, text=True); s = (p.stdout + p.stderr).strip().split("\n")[-1]; say(" ", s[:200])
-    if p.returncode and not re.search(r"reserved by the prize|test scroll|a DLS scan", s): raise SystemExit("FAILED vcbox.py")
+    p = subprocess.run([os.path.join(HERE, "..", "..", "out", "vcget"), f"{SC}/volumes/{T['scan']}", str(int(T["level"]) + 1), "--list", r, W + "/whole/rim.zarr", "--threads", "48"], capture_output=True, text=True, env={**os.environ, "RESERVED": os.path.join(HERE, "..", "..", "data", "reserved.tsv")}); s = (p.stdout + p.stderr).strip().split("\n")[-1]; say(" ", s[:200])
+    if p.returncode not in (0, 3): raise SystemExit("FAILED vcget")   # (3: refused)
     if p.returncode: open(W + "/nofilm.txt", "w").write(s); return   # the scan may not be read here: no film mark, and the README says so
     run("film", U, "beyond", W + "/whole/w", W + "/whole/line.txt", W + "/votes", "--scan", W + "/whole/rim.zarr", log=W + "/whole/film.txt")
 def cut():
