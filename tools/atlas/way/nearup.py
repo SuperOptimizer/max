@@ -1,6 +1,0 @@
-"""nearup.py ID SEGMENT DIR: the close pictures (near-, full-, agree-, alone-, trio-) that clos.py and trio.py drew in DIR on the second laying machine, straight from there into the unwrap's ink folder on ash2txt; the login goes over ssh's stdin into pub.py's memory"""
-import sys,os,subprocess; sys.path.insert(0,"strips"); import far
-i,seg,d=sys.argv[1:4]; d="/root/a80a/"+d; m=[x for x in far.machines() if x[0].startswith("max-spot-lay2")][0]; R=f"/root/a80a/ready/{i}-near"
-r=subprocess.run(far.ssh(m)+[f"mkdir -p {R} && for f in {d}/near-*.jpg {d}/full-*.jpg {d}/agree-*.jpg {d}/alone-*.jpg {d}/trio-*.jpg {d}/twice-*.jpg; do [ -f $f ] && ln -f $f {R}/; done; ls {R}/*.jpg > /dev/null && ls -l {R}"],stdin=subprocess.DEVNULL,capture_output=True,text=True); print(r.stdout[-700:],r.stderr[-200:] if r.returncode else ""); assert r.returncode==0
-with open(os.path.expanduser("~/ash2txt"),"rb") as k: r=subprocess.run(far.ssh(m)+[f"cd /root/a80a && exec v/bin/python -u pub.py {R} {seg}/ink/reader-v3-v4-studio -n 4 --readall"],stdin=k,capture_output=True,text=True)
-print(r.stdout.strip().split("\n")[-1][-400:],r.stderr[-300:] if r.returncode else ""); assert r.returncode==0 and " 0 faults" in r.stdout
