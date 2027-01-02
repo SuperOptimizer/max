@@ -1,7 +1,7 @@
 #!/bin/sh
 # hooks.sh [--words LIST] [--private] [CLONE]: once in every clone of this repository (CLONE: this one if not said; its worktrees have it too): what git does before each push.
 # 1. The history that is pushed must begin where the other side's main begins, and an empty other side takes a single first commit and nothing else: so the history of another repository, a private one, never gets in here, by whatever branch or address.
-# 2. tests/public.py looks at everything the push would bring (--private: not in this clone, whose other side is not public).
+# 2. tests/public.sh looks at everything the push would bring (--private: not in this clone, whose other side is not public).
 # LIST: private words, a file outside this repository (git config max.words)
 set -e; T=$(cd "$(dirname "$0")/.." && pwd); W= P=
 while :; do case $1 in --words) [ -f "$2" ] || { echo "no such file: $2" >&2; exit 1; }; W=$2; shift 2;; --private) P=1; shift;; *) break;; esac; done
@@ -24,8 +24,7 @@ echo "$I" | { while read -r _ S _ _; do
     for f in $F; do case $B in *$f*) ;; *) no "$S comes from the history of another repository (it begins at $f), which must not get into $2";; esac; done
 done; } || exit 1
 [ "$(git config max.private)" = true ] && exit 0
-cd "$(git rev-parse --show-toplevel)" || exit 1; [ -f tests/public.py ] || no "tests/public.py is not there"
-P=$(python3 -c "" 2> /dev/null && echo python3 || echo python)
-echo "$I" | $P tests/public.py --push || exit 1
+cd "$(git rev-parse --show-toplevel)" || exit 1; [ -f tests/public.sh ] || no "tests/public.sh is not there"
+echo "$I" | bash tests/public.sh --push || exit 1
 P
 chmod +x "$H.new"; mv -f "$H.new" "$H"; echo "$H$([ -z "$P" ] || echo ' (only the history is looked at)')$([ -n "$(git config max.words)" ] || echo '; no list of private words')"

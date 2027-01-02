@@ -1,5 +1,0 @@
-#!/bin/bash
-# pool.sh: every piece the next long run may use: the last run's pieces without the published spiral fits, the organisers' segments read by the 2D nets, Paris 4's 3D map, 0500P2 and all old labels of PHerc0211 and ATLAS' of PHerc1447; with the two whole strips (cut); checked: levels, held-out boxes, nets; what of the scans is not on the disk
-cd /root/arm/long2; . /root/env.sh; export PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=1 SCANS=/root/scans VOLGET=/root/scans; N=/root/maxn/tools
-awk -F'\t' '$1!="map" && $2!~/^ens-(E[0-9]|P[0-9])/ && $2!~/0500p2/ && $2!~/pherc0211/ && $2!~/atlas-pherc1447/' /root/ph2/long/pieces.tsv > old.tsv; wc -l < old.tsv; cat old.tsv ../cols/pieces.tsv ../w1447/pieces.tsv > all.tsv; cut -f5 all.tsv > all.lst; wc -l all.lst; cut -f2 all.tsv | sed 's/-z[0-9].*//' | sort | uniq -c | sort -rn | head -60
-python3 $N/ph2/havit.py all.lst > havit.log 2>&1; tail -4 havit.log | cut -c1-300; python3 $N/ph2/near.py all.lst /root/ph2/run/mix.boxes 2>&1 | tail -2 | cut -c1-300; python3 $N/labelnets.py all.lst 2>&1 | tail -2 | cut -c1-300; echo "$(date -u +%T) POOLDONE"

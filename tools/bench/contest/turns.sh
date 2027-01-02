@@ -1,2 +1,0 @@
-# turns.sh A B: scroll B's solves run only while no laying (laysheet.py, 40 threads that wait on each other) of A does; ends when A is laid
-A=$1; B=$2; s=x; while ! grep -qs "LAY DONE" /root/$A-whole-RESERVED/logs/layall.log; do pgrep -f "laysheet.py J home" > /dev/null && n=stop || n=cont; [ $n = $s ] || { echo "$(date -u +%T) $(python3 /root/pkg/tree.py $n $B)"; s=$n; }; sleep 5; done; python3 /root/pkg/tree.py cont $B; echo "$(date -u +%T) TURNS DONE"

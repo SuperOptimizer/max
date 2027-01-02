@@ -39,6 +39,8 @@ villa's licence:
 
 **From our own repositories**, all MIT, copyright (c) 2026 SuperOpt: `src/wsmtrain.c` and `tools/synscroll` (mega), `tools/uw/volcomp.h` (the volcomp codec), the flattening in `tools/uw/uwflat.c` (ufsm).
 
+**The viewer `layers/`** holds copies of our own volcomp.h (volume-compressor) and surface-compressor, MIT, the latter with its licence and commit beside it. `layers/font.h`: the letters of Aileron by Sora Sagano, CC0.
+
 **Methods from papers, our own code:** SLIM, scalable locally injective mappings (Rabinovich, Poranne, Panozzo, Sorkine-Hornung 2017), in `tools/uw/uwflat.c`.
 
 **Run beside max, not contained in it:** Qualzz's AFV fibre tracer (`AVF_SPLINE_GENERATOR`, Apache-2.0), which `tools/bench/fib/setup.sh` fetches; atlas-fiber-2D (MIT), which `tools/bench/fib/flatnet.py` calls. `src/fibre.c` cuts and blends its tiles as fibrs (praveenperera, Apache-2.0) and villa's `lasagna/qualzz_inference.py` do; the code is ours.

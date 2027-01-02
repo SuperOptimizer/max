@@ -1,4 +1,0 @@
-# opensense.sh SCROLL S KS..: opencut.py on slabs of a scroll, PAR at a time (a sixth of the processors: each solve takes four; 30 December 2026: three at a time took 6 minutes a round over 31 slabs)
-S=$1; s=$2; shift 2; cd /root/$S; . /root/env.sh; export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONWARNINGS=ignore UW_THREADS=4; mkdir -p Jo logs; Q=${PAR:-$(( $(nproc) / 6 ))}; [ $Q -ge 3 ] || Q=3; [ $Q -le 12 ] || Q=12
-one() { k=$1; [ -s logs/open-$k.txt ] && return; nice python3 /root/pkg/opencut.py cut $k Jw Jo $s > logs/opencut$k.log 2>&1 && nice bin/uwk solve Jo/$k.g Jo/$k.n --slot Jw/$k.s --sect 128,32,8 --all 0 > logs/opens$k.log 2>&1 && nice python3 /root/pkg/opencut.py read $k Jw Jo $s > logs/open-$k.part 2>> logs/opens$k.log && mv logs/open-$k.part logs/open-$k.txt; rm -f -- Jo/$k.*; }
-for k in "$@"; do while [ $(jobs -rp | wc -l) -ge $Q ]; do sleep 1; done; one $k & done; wait; echo "$S OPEN ENDS"

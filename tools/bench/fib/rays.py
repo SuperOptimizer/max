@@ -1,8 +1,0 @@
-"""rays.py RAYS.f4 OUT N SEED: cuts round N rays by lot whose face lies over 4 voxels from the strip's usual depth: 160 voxels along the row, -24 .. 24 along the normal (outwards plus), for the eye"""
-import sys, json, numpy as np, tight as T; from scipy.ndimage import gaussian_filter
-r=T.load(sys.argv[1]); f=T.face(r[:,5:]); M=np.nanmedian(f); k=np.isfinite(f)&(abs(f-M)>4)&((r[:,2]<10200)|(r[:,2]>14400))&(r[:,1]>60)&(r[:,1]<132900)&(r[:,0]>12)&(r[:,0]<2750); i=np.where(k)[0]; g=np.random.default_rng(int(sys.argv[4])); i=g.permutation(i)[:int(sys.argv[3])]; h,w=2768,133039; X=np.memmap("s.xyz.f4","f4","r",shape=(h,w,3)); cen=np.nanmedian(X[::97,:4000:41],(0,1))[1:]; L=[]; K=[]
-for j in i:
-    y,c=int(r[j,0]),int(r[j,1]); p=np.asarray(X[y-8:y+9,c-24:c+25]).astype("f4"); ok=np.isfinite(p[...,:1]); q=gaussian_filter(ok.astype("f4"),(.75,.75,0)); s=gaussian_filter(np.where(ok,p,0),(.75,.75,0))/np.maximum(q,1e-3); n=np.cross(np.gradient(s,axis=0)[8],np.gradient(s,axis=1)[8]); n/=np.linalg.norm(n,axis=1)[:,None]+1e-9; a=p[8]
-    if np.nanmedian(((a[:,1:]-cen)*n[:,1:]).sum(1))<0: n=-n
-    t=24-10+np.arange(80)/4; m=t.astype(int); u=(t-m)[:,None]; P=a[m]*(1-u)+a[m+1]*u; N=n[m]*(1-u)+n[m+1]*u; d=np.arange(-24,24)/2; L+=[P[None]+d[:,None,None]*N[None],np.full((4,80,3),np.nan)]; K.append((int(j),y,c,float(f[j])))
-S=np.concatenate(L).astype("f4"); o=sys.argv[2]; S.tofile(o+".xyz.f4"); np.where(np.isfinite(S[...,0]),3,0).astype("u1").tofile(o+".g.u8"); open(o+".txt","w").write(f"{S.shape[0]} {S.shape[1]} 0 0 4.0\n"); json.dump(dict(M=float(M),rays=K,greys=r[i][:,5:].round(0).tolist()),open(o+".json","w")); print(S.shape,"middle",M,"over 4 off",k.sum(),"of shown",np.isfinite(f).sum())

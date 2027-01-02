@@ -1,5 +1,0 @@
-#!/bin/bash
-# drawn.sh NAME=NET.nwc ..: the drawn-ink judge (pub/drawn2.lst: hand labels of PHerc0841, 0009B, 0846A, 0846B, 0172, 462 places, 8.3 cm2 of ink; the start has learnt them, so it parts arms from one start and says nothing of skill on new ground); each net against the first, errors by blocks of 4.4 mm
-cd /root/arm; . /root/env.sh; U=/root/arm/undrawn; mkdir -p $U; NET=8,48,128,256,320,320/0,1,2,2,4,3/0,0,1,1,1,0/8,384,1
-for a in "$@"; do n=${a%%=*}; [ -s $U/$n.bin ] || { NWC_STORE_BF16=40 NWC_VRAM=14000M ${LOCKED-flock card.lock} /root/maxg/out/first24 score /root/arm/pub/drawn2.lst $U/$n.d --from $(readlink -f ${a#*=}) --degrade /root/degrade9.bin --net24 $NET --out 2.4 --dense 4.8 --p 1024 --rim 32 --stretch 0 > $U/$n.log 2>&1 < /dev/null && mv $U/$n.d/val-0.bin $U/$n.bin || echo "DRAWNFAILED $n $(tail -n 1 $U/$n.log | cut -c1-250)"; }; done
-F=; for a in "$@"; do F="$F $U/${a%%=*}.bin"; done; python3 /root/maxg/tools/ph1/unseen.py --of ${OF:-0841,0009B,0846A,0846B,0172} $F | cut -c12-; echo "DRAWNDONE $(date -u +%T)"

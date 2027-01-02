@@ -1,0 +1,42 @@
+# builds the viewer in layers/ on a Mac with an Apple chip and on Linux, and lets it make pictures there; on Linux under Vulkan's checks, with a processor in place of a graphics card
+name: layers
+on:
+  push:
+    paths: ["layers/**", ".github/workflows/layers.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    defaults: {run: {working-directory: layers}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install molten-vk vulkan-headers
+      - run: make CFLAGS=-O3
+      - run: ./layers --list
+      - run: ./layers --shot flat.png --scroll PHerc0172 --at 230251,5844 --zoom .5 --size 1000x700 --wait 240 --bench 20
+      - run: ./layers --shot rolled.png --scroll PHerc0172 --at 230251,5844 --zoom .25 --size 1000x700 --wait 240 --set rolled=1 --set mode=4
+      - name: the window opens and closes by itself
+        run: LAYERS_SECONDS=15 ./layers --scroll PHerc0172 --at 230251,5844 --zoom .5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: mac, path: layers/*.png}
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: {run: {working-directory: layers}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers libcurl4-openssl-dev
+      - run: make CFLAGS="-O2 -g -fsanitize=address,undefined"
+      - name: every way to blend, under Vulkan's checks
+        run: |
+          export LAYERS_CHECK=1 ASAN_OPTIONS=detect_leaks=0
+          for m in 0 1 2 3 4 5 6 7 8 9; do ./layers --shot mode$m.png --scroll PHerc0172 --at 230251,5844 --zoom .25 --size 700x400 --mb 600 --wait 240 --set mode=$m --set tilt=30 2>&1 | tee -a log.txt; done
+          ./layers --shot rolled.png --scroll PHerc0172 --at 230251,5844 --zoom .25 --size 700x400 --mb 600 --wait 240 --set rolled=1 2>&1 | tee -a log.txt
+          ! grep -iE "VUID|runtime error|AddressSanitizer" log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: linux, path: layers/*.png}

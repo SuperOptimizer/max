@@ -1,6 +1,0 @@
-# queue4.sh: PHerc0358 once more, from vctomo's upload (0358vct): its lower part from PHerc1447's last slab on, laid as it is; its upper slabs (RESERVED: reading and unwrapping only) from the lower part's last slab on. Votes of the reserved part stay on this machine (KEEP of their own)
-cd /root; L=/root/1447/logs/whole9.log; t() { echo "$(date -u +%H:%M:%S) $*"; }; K=/root/spot/keep; mkdir -p $K/0358vct/home /root/keep-RESERVED; [ -s $K/0358vct/home/sense ] || { cp 0358/w/sense $K/0358vct/home/sense.part; mv $K/0358vct/home/sense.part $K/0358vct/home/sense; }   # the older scan's sense: the two are 23 slices apart, neither is turned over
-until grep -q "slab -21 grid 1" $L || grep -q "ALL DONE\|DEAD" $L; do sleep 5; done; t "0358vct, slabs -12 .. 0"
-KEEP=$K bash pkg/scroll2.sh 0358vct -7 -12 0 > scroll0358vct.log 2>&1 &
-until grep -q "slab -12 grid 1" 0358vct/logs/whole9.log 2> /dev/null || grep -q "FAILED\|below the bar" scroll0358vct.log; do sleep 5; done; t "0358vct-RESERVED, slabs 1 .. 8"
-python3 pkg/lift.py 0358vct --reserved-read && KEEP=/root/keep-RESERVED BIN=/root/bin-0358vct MAX=/root/max-28 bash pkg/run.sh 0358vct-RESERVED 1 8 > scroll0358vct-RESERVED.log 2>&1; t "$(tail -n 1 scroll0358vct-RESERVED.log)"; wait; t "QUEUE4 DONE"

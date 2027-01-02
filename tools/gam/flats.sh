@@ -1,6 +1,0 @@
-#!/bin/bash
-# flats.sh NAME SEGMENT ..: after scan.sh: the map of scan NAME along the bucket's surfaces SEGMENT (folders of SCROLL/segments), each beside the scan and the team's 2D net, into /root/flat/NAME. PICS=SCAN: take the 2D net's pictures from another scan that lies on the same grid (PHerc0139: 20260102150214)
-N=$1; shift; G=$(cd "$(dirname "$0")" && pwd); V=${V:-/root/v/bin/python}; export PYTHONDONTWRITEBYTECODE=1 NT_READ_THREADS=2 PYTHONPATH=${PIL:-/usr/lib/python3/dist-packages}; B=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com; O=/root/flat/$N; mkdir -p $O
-read -r F SCAN <<< "$(awk -F'\t' -v n=$N '$1==n {split($3, a, "-"); print $2, a[1]}' $G/scans.tsv)"; Z=$(ls -d /root/pub/$N/*.zarr | head -1); ls1() { curl -s "$B/?list-type=2&prefix=$1&max-keys=1000$2" | grep -o "<$3>[^<]*" | sed "s/<$3>//"; }
-for S in "$@"; do P=$F/segments/$S; M=$(ls1 "$P/mesh/" "&delimiter=/" Prefix | grep -- "-on-$SCAN" | head -1); J=$(ls1 "$P/ink-detection/downsampled/" "" Key | grep -- "${PICS:-$SCAN}" | head -1); echo "== $S $M $J"; [ -n "$M" ] || continue
-$V $G/flat.py $B/${M%/} $Z $(cat /root/pub/$N/ct) $O/$S | grep -v "^rows" || continue; [ -z "$J" ] || $V $G/beside.py $O/$S "$B/$J"; done

@@ -1,4 +1,0 @@
-# sheetgo.sh S LO HI UM NAME VOLUME A B: when the solves are made, the test with either sense over slabs A .. B; when the strip is laid and has its figures, geocheck and the sheets (no held counts: a sheet claims no turn)
-S=$1; LO=$2; HI=$3; UM=$4; N=$5; V=$6; cd /root; . /root/env.sh; t() { echo "$(date -u +%T) SHEETS $S $*"; }; until grep -q "ready for whole3" logs/from$S.log 2>/dev/null; do sleep 5; done; bash pkg/opentest.sh $S $7 $8 $UM $N $V > logs/opentest-$S.log 2>&1 &
-L() { tac /root/logs/new-$S.log | sed "/lay $S begins/q"; }; until L | grep -q "$S FIGURES DONE\|$S LAYING FAILED"; do sleep 5; done; L | grep -q "$S FIGURES DONE" || { t "NOT LAID: FAILED"; exit 1; }
-bash pkg/geomark.sh $S $UM; [ -e $S/lay/geo.done ] || { t "GEOMARK FAILED"; exit 1; }; rm -rf $S/sheets; python3 -W ignore pkg/sheetcut.py $S/lay/s $S/umb0.txt $S/sheets $N $V --um $UM || { t "FAILED"; exit 1; }; wait; cat logs/opentest-$S.log | tail -n 5; t "SHEETS CUT"
