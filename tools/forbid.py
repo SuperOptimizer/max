@@ -13,6 +13,7 @@ JUDGE2 = "PHerc0125 PHerc0175B PHerc0257 PHerc0268 PHerc0483A PHerc0490A PHerc04
 WHOLE = [("wind,v3,paint,look,judge2,fibre", ["PHerc0332"], "the test scroll"), ("wind,v3,paint,look,judge2,fibre", ["PHerc1218"], "closed: in no training of a winding net and in no choice between nets"), ("wind,v3,look,judge2,fibre", ["PHerc1451"], "the second test scroll"), ("wind,v3,paint,look,run,judge2,fibre", ["PHerc0500P2"], "the sealed box of synth's docs/ladder.md lies in it"),
          ("fibre", ["PHerc0306B", "PHerc0343"], "a scroll the fibre nets are judged on"),
          ("paint,look", ["PHerc0139", "PHerc1667", "PHerc0009B", "PHerc0814", "PHerc0841"], "a scroll of the ladder"),
+         ("paint", ["PHerc0125", "PHerc1203"], "the strip's README and strip.json: no painter learns from it, flat or 3D, nor a critic"),
          ("wind,v3,look", JUDGE2, "a scroll of the winding net's judge: out of all winding training, whoever made the labels"),
          ("wind,v3,look", ["PHerc0846A", "PHerc1203"], "a scroll of the 2.4 um winding judge: out of all winding training, self-taught stages too"),
          ("look", "PHerc0191 PHerc0211 PHerc0358".split(), "a scroll of the winding net's old judge; free for v3's labels, not for looks")]   # 0175A 0483B 0800 0826 0846A 0846B 1545 were released on 27 December 2026 (docs/forbidden.md); their judge's boxes stay barred
