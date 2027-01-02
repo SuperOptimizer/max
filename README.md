@@ -19,7 +19,7 @@ It is a workshop, not a product. Programs come and go, many expect a rented mach
 | **Labels in 3D**: hand labels, infrared, flat maps wound back into the scroll | `tools/labels3d.py`, `src/splat.c`, `src/dense.c`, `tools/dense.sh`, `tools/scribble` | [labels.md](docs/labels.md) |
 | **Fibres**: judging unrolls by them, and pulling a strip back into its sheet | `src/fibre.c`, `src/mend.c`, `tools/onface.py`, `tools/bench/fib` | [fibres.md](docs/fibres.md) |
 | **Checks**: impossible surfaces, slipped turn counts | `tools/uw/geocheck`, `tools/bench/contest` | [unroll.md](docs/unroll.md) |
-| **Ground nobody may learn from** | `tools/forbid.py`, `data/forbidden.tsv`, `data/heldout-ink.tsv` | [forbidden.md](docs/forbidden.md) |
+| **Ground nobody may learn from** | `tools/forbid.h`, `data/forbidden.tsv`, `data/heldout-ink.tsv` | [forbidden.md](docs/forbidden.md) |
 | **Rented cards** that may vanish at any moment | `tools/rent` | [rent.md](docs/rent.md) |
 
 `data/` holds tables: scans, bars, held-out boxes, what every label set is and whose. No scan, no label image and no weights. Tools for another reader exist and are kept apart.
@@ -73,7 +73,7 @@ The last line is `ok`. With a card, leave out the settings before `sh`. The othe
 ## The prize's rules, as kept here
 
 - The 3D ink net sees a cube of at most 2.5 mm a side of the raw scan, one channel, and nothing else: no surface, no winding, no direction.
-- Nothing is learnt from the highest third of the 13 Grand Prize scrolls, in any form. `tools/forbid.py` answers for every program, and a trainer without the table does not start.
+- Nothing is learnt from the highest third of the 13 Grand Prize scrolls, in any form. `tools/forbid.h` answers for every program, and a trainer without the table does not start.
 - No synthetic ink, anywhere.
 
 ## Licence

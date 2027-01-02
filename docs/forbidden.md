@@ -32,12 +32,13 @@ The prize reserves the highest third in z of each of the 13 Grand Prize scrolls.
 
 ## Asking
 
-    python tools/forbid.py boxes ink LIST          # exit 1 if one box is barred
+    sh build.sh forbid; out/forbid ink LIST                                  # a box a line, SCROLL SCAN z y x z y x; exit 1 if one is barred
+    out/forbid ink PHerc0358 20250821151737 9000 0 0 9300 300 300            # free, or why not
 
-In Python: `import forbid; B = forbid.both(); why = B.ask("ink", scroll, scan, lo, hi)`, with corners in level 0 voxels; `None` means free. In C: `src/forbid.h` of https://github.com/SuperOptimizer/synth .
+In C: `#include "tools/forbid.h"`, `fb_open("ink", "data")` once, then `fb_ask("ink", scroll, scan, lo, hi, reach)`, with corners in level 0 voxels; null means free.
 
 Ask for the whole crop, not for its label: a crop whose label ends under the bar may still look over it.
 
 ## Changing it
 
-Never by hand. Change `data/reserved.tsv`, `data/judgeboxes.tsv` or the lists in `tools/forbid.py`, run `python tools/forbid.py make`, then `python tools/wind/check.py`, which reads the sources by a way of its own. Both need the synth repository beside max (`SYNTH=its folder`).
+The two tables are the list itself: a row is put in by hand, with the same place on every other scan of the scroll, carried there by the measured map between the two (`tools/wind/maps.json`, `maps-measured.json`); a scan to which no map is known is barred whole. The last line, `# end N`, counts the rows: a table whose count is wrong opens nothing. Then `sh tests/forbid.sh`: it checks that every bar of `data/reserved.tsv` and every box of `data/judgeboxes.tsv` and `data/judge2.tsv` is closed by the table. (Until 2 January 2027 a Python program made the tables; it lies under the tag `last-with-python`.)
