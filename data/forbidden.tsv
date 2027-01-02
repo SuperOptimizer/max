@@ -71,6 +71,8 @@ not_for	scroll	scan	um	z0	y0	x0	z1	y1	x1	round_um	why
 -	PHerc0813	20261223203449	9.362	-	-	-	-	-	-	0	looked at
 -	PHercParis4	20260323153942	2.4	-	-	-	-	-	-	0	looked at
 -	PHercParis4	20260608103018	1.129	-	-	-	-	-	-	0	looked at
+-	PHercParis4	20230205180739	7.91	-	-	-	-	-	-	0	looked at
+ink,wind,v3,paint,look,judge2,fibre	PHercParis4	20230205180739	7.91	-	-	-	-	-	-	0	measuring only: our closed ink places in Paris 4 are not carried over to this scan
 -	PHerc0191	20261223220531	9.362	-	-	-	-	-	-	0	looked at
 -	PHerc0257	20261223202814	9.362	-	-	-	-	-	-	0	looked at
 -	PHerc0268	20261223214137	8.64	-	-	-	-	-	-	0	looked at
@@ -702,4 +704,4 @@ wind,v3,paint,look,fibre	PHerc0490A	20250521151210	8.64	6287.4	3839.9	3839.8	654
 wind,v3,paint,look,fibre	PHerc0490A	20261223153121	8.64	6272	3840	3840	6528	4096	4096	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
 wind,v3,paint,look,fibre	PHerc0490B	20250521151215	8.64	2710.7	4607.9	6784.3	2965.9	4864.1	7040.4	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a), by map
 wind,v3,paint,look,fibre	PHerc0490B	20261223160523	8.64	2688	4608	6784	2944	4864	7040	3000	the second judge's box or 3 mm round it (judge2.tsv 63503b53df801c3a)
-# end 699
+# end 701

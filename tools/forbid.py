@@ -108,6 +108,7 @@ def make():
     R, J, M, O = rows(H + "/../data/reserved.tsv"), rows(H + "/../data/judgeboxes.tsv"), joined(), []; um0 = {r["scan"]: float(r["um"]) / 2 ** int(r["level"]) for r in R}
     O += [["-", r["scroll"], r["scan"], f"{um0[r['scan']]:g}", *"------", "0", "looked at"] for r in R]
     O += [[u, s, "*", "-", *"------", "0", y] for u, L, y in WHOLE for s in L]
+    O += [["ink,wind,v3,paint,look,judge2,fibre", "PHercParis4", "20230205180739", "7.91", *"------", "0", "measuring only: our closed ink places in Paris 4 are not carried over to this scan"]]
     O += [["ink,wind,v3,paint,look,judge2,fibre", r["scroll"], r["scan"], f"{um0[r['scan']]:g}", str(int(r["first_barred_z"]) * 2 ** int(r["level"])), *"-----", "0", "reserved by the prize"] for r in R if r["first_barred_z"] != "none"]
     for r in J + second():
         a, b = [np.array([float(r[k + str(i)]) for k in "zyx"]) for i in (0, 1)]; use = r.get("use", "wind,v3,judge2,fibre"); c = np.array([[(a, b)[i >> q & 1][q] for q in range(3)] for i in range(8)])
