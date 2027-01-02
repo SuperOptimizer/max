@@ -2,7 +2,7 @@
 
 Two tracks: (1) flatten a stack of traced sheets jointly; (2) solve one winding coordinate S (phi) for a scan box, map it onto a
 perfect spiral and unroll it. Python (numpy, scipy; pypardiso, libigl, pyamg for track 1). Volumes are read and warped by nwc's
-`examples/volwarp` (`VOLWARP=` its path). Each script's docstring gives its arguments. Track 1 also exists in nwc's scripts/unroll.
+`examples/volwarp` (`VOLWARP=` its path). Each script's docstring gives its arguments. Track 1 also existed in nwc's scripts/unroll (its tag last-with-python).
 
 - **Track 1 (sheets):** jflat, jgs (joint ARAP), jrefine, jreg, jmetric, jdist, distmap, midmap, segsmooth; gaps, stackprep, diag, morph.
 - **Tiles and sync:** WSM tiles, then `uw sync`, phslab (slabs of its phase),
