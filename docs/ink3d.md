@@ -1,5 +1,7 @@
 # The 3D ink net
 
+*The Python programs named on this page, and the shell scripts around them, lie under the tag [`last-with-python`](https://github.com/SuperOptimizer/max/tree/last-with-python).*
+
 It is given a cube of the raw scan and says for every voxel of it how likely ink is. Nothing else goes in: no surface, no winding, no direction to the core.
 
 ## The net

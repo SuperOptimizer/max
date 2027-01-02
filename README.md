@@ -35,7 +35,7 @@ It is a workshop, not a product. Programs come and go, many expect a rented mach
 
 ## Build
 
-Everything is C and Python, built with two of our own public repositories: [microc](https://github.com/SuperOptimizer/microc) (the compiler, `mcc`) and
+Everything new is C, built with two of our own public repositories: [microc](https://github.com/SuperOptimizer/microc) (the compiler, `mcc`) and
 [nwc](https://github.com/SuperOptimizer/nwc) (compiles and runs the nets; NVIDIA cards, or the processor alone). Build these two first.
 
 **On Linux** (x86-64; any C compiler for the first step, `make`, `git`, `curl`, `bzip2`):
@@ -51,7 +51,8 @@ Then max itself, in Git Bash or a shell on Linux:
     export MCCDIR=/path/to/the/folder/of/mcc NWC=/path/to/nwc      # C:/... on Windows
     sh build.sh train infer box                                    # out/train, out/infer, out/box; any src/NAME.c goes by its name; uw, stk, synscroll too
 
-The Python programs need Python 3 with numpy; many also scipy, Pillow, zstandard or pyarrow.
+The repository held Python too, until 2 January 2027. What belonged to finished jobs (the unrolling of the corpus, the flat inking, the making of the 3D net's labels) has been taken out and lies under the tag
+[`last-with-python`](https://github.com/SuperOptimizer/max/tree/last-with-python): a `.py` that a page, a table or a comment here names is found there. The few that are left (guards, tests, renting) are being written anew in C; they need Python 3 with numpy, some scipy or zstandard.
 
 ## A small run
 

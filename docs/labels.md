@@ -1,5 +1,7 @@
 # Labels
 
+*The Python programs named on this page, and the shell scripts around them, lie under the tag [`last-with-python`](https://github.com/SuperOptimizer/max/tree/last-with-python).*
+
 What the ink nets learn from. No label lies in this repository, only tables of them and the programs that make them.
 
 ## Which there are

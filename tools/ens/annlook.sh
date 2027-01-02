@@ -1,6 +1,0 @@
-#!/bin/bash
-# annlook.sh NAME=NET.nwc ..: a drawn place on PHerc1447 (ptsann.py: pann.npz, pann.lst; a test place, cut out of all labels and lists) read by saves of the ink net: ann/pic-NAME.npz (now_0 the net, tea_0 the readers' mean) and, beside the start (m-start), the agreement with the readers there. Chooses nothing
-cd /root/arm/ann; . /root/env.sh; export PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=2; NET=8,48,128,256,320,320/0,1,2,2,4,3/0,0,1,1,1,0/8,384,1; S=/root/scans/20261223155235-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr/0
-for a in "$@"; do n=${a%%=*} f=${a#*=}; [ -s pic-$n.npz ] && continue; t=$(date +%s)
-  flock ${LOCK:-/root/arm/card.lock} env -u NWC_ACT NWC_VRAM=${VRAM:-14000M} timeout 1500 /root/maxy/out/infer $f $S m-$n --um 8.64 --list pann.lst --p 256 --net24 $NET --out 2.4 --holes 1 --workers 6 > m-$n.log 2>&1 < /dev/null || { echo "ANNFAILED $n $(tail -n 1 m-$n.log | cut -c1-200)"; continue; }
-  (cd /root/arm; nice python3 ptspic.py ann/t-$n.npz ann/pann.npz now=ann/m-$n > /dev/null) && mv t-$n.npz pic-$n.npz; nice python3 /root/r0211/turnjudge.py score pann.npz .276,.760 start=m-start $n=m-$n 2>&1 | grep "^all" > sc-$n.txt; echo "$(date -u +%T) ANN $n $(($(date +%s)-t)) s $(cut -c1-240 sc-$n.txt)"; done

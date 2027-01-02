@@ -1,7 +1,0 @@
-# layone.sh SCROLL LO HI [both]: one scroll of a chain laid by hand: when its solves (fromvotes.sh, NOLAY) and, with both, the other sense's are through: lay.sh, then the closing figures (fin1.sh). both: only when the sense as read stands by 3 errors. COUNT as lay.sh takes it. No more than LAYS (2) layings at once on a machine: each holds some 50 GB
-S=$1; LO=$2; HI=${3:-0}; cd /root; . /root/env.sh; t() { echo "$(date -u +%T) $*"; }
-until grep -q "ready for whole3" logs/from$S.log; do grep -q "SOLVES FAILED" logs/from$S.log && { t "$S SOLVES FAILED"; exit 1; }; sleep 3; done
-[ -z "$4" ] || { until grep -q "^all:" $S/logs/senseall.txt 2> /dev/null; do sleep 3; done; tail -n 1 $S/logs/senseall.txt; awk '/^all: the sense as read/ {n = $(NF - 1)} END {exit !(n > 3)}' $S/logs/senseall.txt || { t "$S SENSE NOT CLEAR"; exit 1; }; }
-free() { while :; do for i in $(seq ${LAYS:-2}); do exec 8> /root/lay-slot$i; flock -n 8 && return; done; sleep 5; done; }; free
-cd $S; : > logs/layall.log; t "lay $S begins"; PAR=${PAR:-8} bash /root/pkg/lay.sh $S lay Jw $(seq $LO $HI) >> logs/layall.log 2>&1; tail -n 1 logs/layall.log | grep -q "LAY DONE" || { t "$S LAYING FAILED: $(tail -n 2 logs/layall.log | cut -c1-200)"; exit 1; }
-Z=$(awk -v a=$LO -v b=$HI '$1 >= a && $1 <= b {s += $2; n++} END {print int(s / n / 2) * 2}' slabs.txt); t "$S laid: $(grep -h "^GATE" lay/gate.txt); figures at $Z"; cd /root; bash fin1.sh $S lay $Z Jw > logs/fin-$S.log 2>&1; t "$S FIGURES DONE"

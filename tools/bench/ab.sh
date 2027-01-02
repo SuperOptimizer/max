@@ -1,3 +1,0 @@
-# ab.sh "NAME OPTS"...: each setting on o101 (three grids) and on the section z 5560 - 5690
-cd $HOME/wsm; L= Q=; for v in "$@"; do set -- $v; n=$1; shift; sh sh1.sh o101 y-$n "$@" --norm data/o101/norm.f32; L="$L $n=-y-$n"; max/out/uw.exe sheets data/full/Sfield.npy 5560 5696 data/phi/y-$n.npy "$@" --norm data/phi/n5560.f32 > logs/y-$n.log 2>&1; Q="$Q $n=data/phi/y-$n.npy"; done
-venv/Scripts/python max/tools/bench/o1.py o101 field=A@-snap $L; RADII=100,1675 venv/Scripts/python max/tools/wsmfull.py score data/fib/all.npz data/umb/ref.txt data/full/S1222.npy 5560 5690 $Q | sed 's/H198[^;]*;//' | cut -c1-260; echo ABEND

@@ -1,5 +1,7 @@
 # Fibres
 
+*The Python programs named on this page, and the shell scripts around them, lie under the tag [`last-with-python`](https://github.com/SuperOptimizer/max/tree/last-with-python).*
+
 Papyrus is two layers of plant fibres, across and along the roll. They run on where a sheet runs on, so they can tell whether an unrolled strip has stepped onto another sheet.
 
 ## The net

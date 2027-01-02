@@ -1,4 +1,0 @@
-"""repaint.py PREFIX NUMBERS OUT NZ NY NX: other numbers (uw solve's: int32 a patch) painted on the cells of a slab kept with `uw vote --keep 1` (PREFIX.lab.u8, .labt): OUT.num.i16; the phase stays PREFIX.phi.i8. The number most cells have becomes 0"""
-import sys, numpy as np
-P, NF, OUT = sys.argv[1:4]; N = tuple(int(v) // 2 for v in sys.argv[4:7]); f = open(P + ".labt", "rb"); bz, by, bx = map(int, f.readline().split()[1:]); at = np.fromfile(f, "i8", bz * by * bx + 1); tb = np.fromfile(f, "i4"); nu = np.fromfile(NF, "i4")[tb].astype("i8"); nu -= int(np.median(nu)); assert abs(nu).max() < 32000; lab = np.memmap(P + ".lab.u8", "u1", "r", shape=N); o = np.lib.format; out = np.memmap(OUT + ".num.i16", "i2", "w+", shape=N); bi = np.arange(N[1])[:, None] // 16 * bx + np.arange(N[2])[None] // 16
-for z in range(N[0]): l = lab[z].astype("i8"); a = at[(z // 16) * by * bx + bi]; out[z] = np.where(l > 0, nu[np.minimum(a + l - 1, len(nu) - 1)], -32768)

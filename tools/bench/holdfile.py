@@ -1,8 +1,0 @@
-"""holdfile.py S.npy PREFIX Z0 Y0 X0 NZ NY NX OUT.i16: a polar field's whole numbers on uw vote's cells, against the phase of an earlier vote of the same passes (PREFIX.phi.i8), for uw vote --hold; -32768: none"""
-import sys, numpy as np
-f, pre = sys.argv[1:3]; o, n = (np.array([int(v) for v in sys.argv[k:k + 3]]) for k in (3, 6)); h = tuple(n // 2); U = np.loadtxt("data/umb/ref.txt"); phi = np.memmap(pre + ".phi.i8", np.int8, "r", shape=h); coh = np.memmap(pre + ".coh.u8", np.uint8, "r", shape=h); F = np.load(f, mmap_mode="r"); O = open(sys.argv[9], "wb"); y0, x0 = o[1] + 2. * np.arange(h[1]) + 1, o[2] + 2. * np.arange(h[2]) + 1; last = None; have = tot = 0
-for i in range(h[0]):
-    z = o[0] + 2 * i + 1.; q = (z - 616) / 8; j = int(q); e = q - j
-    if last != j: A = [np.concatenate([a, a[:1]]) for a in (np.array(F[j]), np.array(F[j + 1]))]; last = j
-    S = (1 - e) * A[0] + e * A[1] if e else A[0]; cy, cx = (np.interp(z, U[:, 0], U[:, c]) for c in (1, 2)); dy, dx = np.meshgrid(y0 - cy, x0 - cx, indexing="ij"); r = np.hypot(dy, dx).ravel() / 3; th = np.arctan2(dy, dx).ravel() / 2 / np.pi; t = th % 1 * 1024; a, b = np.minimum(t.astype(int), 1023), np.minimum(r.astype(int), 599); u, v = t - a, r - b; v = v.clip(0, 1); s = ((1 - u) * ((1 - v) * S[a, b] + v * S[a, b + 1]) + u * ((1 - v) * S[a + 1, b] + v * S[a + 1, b + 1]) + th).reshape(h[1:]); g = np.isfinite(s) & (coh[i] > 0) & (r.reshape(h[1:]) < 600); k = np.where(g, np.rint(np.nan_to_num(s) - phi[i] / 254.), -32768).astype(np.int16); k.tofile(O); have += g.sum(); tot += (coh[i] > 0).sum()
-print("cells with a number", have / tot)

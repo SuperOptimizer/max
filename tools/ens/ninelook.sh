@@ -1,6 +1,0 @@
-#!/bin/bash
-# ninelook.sh NAME=NET.nwc ..: PHerc1447's nine test places (nine.npz, nine.lst; drawn by lot, taught until part 3 of the long run, cut out of all labels and crops since) read by saves of the ink net, as annlook.sh reads the drawn place: nine/pic-NAME.npz (now_J the net, tea_J the readers' mean, J the place)
-mkdir -p /root/arm/nine; cd /root/arm/nine; . /root/env.sh; export PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=2; NET=8,48,128,256,320,320/0,1,2,2,4,3/0,0,1,1,1,0/8,384,1; S=/root/scans/20261223155235-8.640um-1.2m-116keV-vctomo-pag1000-masked.zarr/0
-for a in "$@"; do n=${a%%=*} f=${a#*=}; [ -s pic-$n.npz ] && continue; t=$(date +%s); until [ "$(df --output=avail -BG /root | tail -1 | tr -dc 0-9)" -gt 10 ]; do echo "$(date -u +%T) NINE $n waits for room"; sleep 60; done
-  flock ${LOCK:-/root/arm/card.lock} env -u NWC_ACT NWC_VRAM=${VRAM:-14000M} timeout 2400 /root/maxy/out/infer $f $S m-$n --um 8.64 --list ../nine.lst --p 256 --net24 $NET --out 2.4 --holes 1 --workers 6 > m-$n.log 2>&1 < /dev/null || { echo "NINEFAILED $n $(tail -n 1 m-$n.log | cut -c1-200)"; continue; }
-  (cd /root/arm; nice python3 ptspic.py nine/t-$n.npz nine.npz now=nine/m-$n > /dev/null) && mv t-$n.npz pic-$n.npz; echo "$(date -u +%T) NINE $n $(($(date +%s)-t)) s, $(du -sm m-$n | cut -f1) MB"; done

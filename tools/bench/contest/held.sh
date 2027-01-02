@@ -1,6 +1,0 @@
-# held.sh J UN OUT LO HI: the same slabs counted again, three times over, each time with some of them left out: the end slabs (OUT-a), the upper and the lower half (OUT-b, OUT-c; three slabs in common). held.py says where the count of a laid strip (UN: lay.sh's u.n of LO .. HI) keeps its turns in all of them. The solve files are enough (packj.sh). Nothing from outside LO .. HI is looked at: of a lower strip nothing above the bar
-J=$1; UN=$2; O=$3; LO=$4; HI=$5; export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1; M=max/tools/bench/p3; U="env UW=${UWIDE:-/root/wide/uw-wide-v3} UW_THREADS=${UW_THREADS:-8} python3 -W ignore $M/units.py $J"
-# COUNT=2 LW=B/lw: with count2.sh's weights and passes, for a strip that was counted by it
-[ "${COUNT:-1}" = 2 ] && { export PURE=.02 APART=2 AGREEW=1 ALONGW=8 LINKW=${LW:?the folder of linkscan.py}; R="256:0:1 256:128:2 256:0:3 64:32:4 64:0:5"; } || R="256:0:1 256:128:2 256:0:3"
-three() { o=$1; shift; [ -e $o.n ] && return; p=; for s in $R; do c=${s%%:*}; r=${s#*:}; q=$o-${r#*:}; env CUBE=$c SHIFT=${r%%:*} ${p:+SPLIT=$p.n} $U $q "$@" || return 1; [ -n "$p" ] && rm -f -- $p.n $p-units.npz; p=$q; done; mv $p-units.npz $o-units.npz; mv $p.n $o.n; }
-m=$(( (LO + HI - 1) / 2 )); three $O-a $(seq $((LO + 1)) $((HI - 1))) & three $O-b $(seq $LO $((m + 1))) & three $O-c $(seq $((m - 1)) $HI) & wait; echo HELD COUNTS DONE

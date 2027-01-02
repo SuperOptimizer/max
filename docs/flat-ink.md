@@ -1,5 +1,7 @@
 # Ink on the flat strip
 
+*The Python programs named on this page, and the shell scripts around them, lie under the tag [`last-with-python`](https://github.com/SuperOptimizer/max/tree/last-with-python).*
+
 ## The three readers
 
 On every strip three nets by others read 17 or more layers of the scan about the written face: **Reader V3** and **Reader V4** (Domenico Russo) and **Studio** (Priyank Aranke). nwc runs all three; `tools/atlas` feeds them:
